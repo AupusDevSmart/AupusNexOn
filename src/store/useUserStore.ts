@@ -1,7 +1,14 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { UsuarioDTO } from '@/types/dtos/usuarios-dto';
-import { type Capacidades, type Papel, capacidadesDoPapel, papelECapacidades } from './papeis';
+import {
+  type Capacidades,
+  type ContaDoUsuario,
+  type Papel,
+  capacidadesDoPapel,
+  contaDoUsuario,
+  papelECapacidades,
+} from './papeis';
 
 type UserStoreState = {
   user: UsuarioDTO | null;
@@ -10,6 +17,8 @@ type UserStoreState = {
   papel: Papel;
   /** O que o papel pode (para esconder botão; quem protege é o backend). */
   capacidades: Capacidades;
+  /** Conta (tenant) do usuário, ADR 0008. Vem do `/auth/me`; null para equipe Aupus e operador. */
+  conta: ContaDoUsuario | null;
   setUser: (newUser: UsuarioDTO) => void;
   updateUser: (partialUser: Partial<UsuarioDTO>) => void;
   clearUser: () => void;
@@ -46,11 +55,14 @@ export const useUserStore = create(
       acessivel: [],
       papel: 'outro',
       capacidades: capacidadesDoPapel('outro'),
+      conta: null,
 
       setUser: (newUser: UsuarioDTO) =>
         set((state) => ({
           user: newUser,
           ...papelECapacidades(newUser),
+          // Resposta sem `conta` (atualizar perfil) mantém a que havia.
+          conta: (newUser as { conta?: unknown }).conta === undefined ? state.conta : contaDoUsuario(newUser),
           // Campo ausente NAO zera o que ja havia. Nem toda resposta que passa
           // por aqui e uma sessao: a de atualizar perfil traz o cadastro, sem
           // permissao nenhuma, e zerar deixaria o usuario preso na tela.
@@ -63,7 +75,7 @@ export const useUserStore = create(
 
       updateUser: (partialUser: Partial<UsuarioDTO>) =>
         set((state) => {
-          if (!state.user) return { user: null, acessivel: [] };
+          if (!state.user) return { user: null, acessivel: [], conta: null };
           const updatedUser = { ...state.user, ...partialUser };
           const papelMudou =
             (partialUser as any).papel !== undefined ||
@@ -78,11 +90,20 @@ export const useUserStore = create(
             user: updatedUser,
             acessivel: newAcessivel,
             ...(papelMudou ? papelECapacidades(updatedUser) : {}),
+            ...((partialUser as { conta?: unknown }).conta !== undefined
+              ? { conta: contaDoUsuario(updatedUser) }
+              : {}),
           };
         }),
 
       clearUser: () =>
-        set({ user: null, acessivel: [], papel: 'outro', capacidades: capacidadesDoPapel('outro') }),
+        set({
+          user: null,
+          acessivel: [],
+          papel: 'outro',
+          capacidades: capacidadesDoPapel('outro'),
+          conta: null,
+        }),
 
       getUserRole: () => {
         const roles = get().user?.roles;
@@ -113,15 +134,17 @@ export const useUserStore = create(
     }),
     {
       name: 'user-storage',
-      // v5 (NEXON-20): papel + capacidades. A migração deriva da sessão salva em
-      // vez de descartá-la — sem migrate o zustand jogaria fora o usuário.
-      version: 5,
+      // v5 (NEXON-20): papel + capacidades. v6 (NEXON-152): conta. A migração
+      // deriva da sessão salva em vez de descartá-la — sem migrate o zustand
+      // jogaria fora o usuário. O /auth/me da abertura completa a conta.
+      version: 6,
       storage: createJSONStorage(() => localStorage),
       migrate: (persisted: any) => {
         const st = (persisted ?? {}) as Partial<UserStoreState>;
         return {
           ...st,
           ...papelECapacidades(st.user ?? null),
+          conta: contaDoUsuario(st.user ?? null),
         } as UserStoreState;
       },
     },
@@ -131,7 +154,10 @@ export const useUserStore = create(
 /** Papel canônico do usuário logado (NEXON-20). */
 export const usePapel = (): Papel => useUserStore((s) => s.papel);
 
+/** Conta (tenant) do usuário logado (NEXON-152). */
+export const useContaDoUsuario = (): ContaDoUsuario | null => useUserStore((s) => s.conta);
+
 /** Capacidades do usuário logado (NEXON-20). */
 export const useCapacidades = (): Capacidades => useUserStore((s) => s.capacidades);
 
-export type { Papel, Capacidades };
+export type { Papel, Capacidades, ContaDoUsuario };

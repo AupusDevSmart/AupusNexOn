@@ -33,7 +33,9 @@ export const usuariosFilterConfig: FilterConfig[] = [
       { value: 'analista_automacao', label: ROTULO_PAPEL.analista_automacao },
       { value: 'analista_operacao', label: ROTULO_PAPEL.analista_operacao },
       { value: 'proprietario', label: ROTULO_PAPEL.proprietario },
+      { value: 'admin_conta', label: ROTULO_PAPEL.admin_conta },
       { value: 'operador', label: ROTULO_PAPEL.operador },
+      { value: 'morador', label: ROTULO_PAPEL.morador },
     ]
   }
 ];

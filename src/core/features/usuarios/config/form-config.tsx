@@ -124,6 +124,8 @@ const getPermissionLabel = (permissao: { value: string; label?: string }): strin
 // cadastrar (`capacidades.cadastra`, do /auth/me). Os nomes legados (gerente,
 // analista, super_admin) não aparecem para criação, mas um usuário antigo com
 // esses papéis continua exibido com o rótulo do papel que vale hoje.
+const PAPEIS_SO_NA_CONTA: readonly string[] = ['admin_conta', 'morador'];
+
 const RoleSelector = ({ value, onChange, disabled, mode }: any) => {
   const { roles, loading, error } = useRoles();
   const { capacidades } = useUserStore();
@@ -132,6 +134,9 @@ const RoleSelector = ({ value, onChange, disabled, mode }: any) => {
   const opcoes = useMemo(() => {
     const nomesNoBanco = new Set(roles.map((r: any) => String(r.value).toLowerCase()));
     return PAPEIS.filter((p) => cadastra.includes(p))
+      // Administrador e morador nascem dentro de uma conta (ADR 0008): são
+      // criados na aba da conta, que já liga a conta e as plantas.
+      .filter((p) => !PAPEIS_SO_NA_CONTA.includes(p))
       // Papel que ainda não existe na tabela `roles` (migração não rodou) fica de fora.
       .filter((p) => roles.length === 0 || nomesNoBanco.has(p))
       .map((p) => ({ value: p as string, label: ROTULO_PAPEL[p] }));
