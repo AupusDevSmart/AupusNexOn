@@ -43,3 +43,18 @@ export const ContasApi = {
     return dados<ContaDetalhe>(await api.delete(`/contas/${id(contaId)}/usuarios/${id(usuarioId)}`));
   },
 };
+
+export interface LinkSenhaResposta {
+  message: string;
+  email: string;
+  enviado: boolean;
+  link: string;
+  expira_em: string;
+}
+
+/** NEXON-151: link para o usuário criar a senha (vale para qualquer papel que você gere). */
+export const UsuariosLinkSenhaApi = {
+  async enviar(usuarioId: string): Promise<LinkSenhaResposta> {
+    return dados<LinkSenhaResposta>(await api.post(`/usuarios/${id(usuarioId)}/link-senha`));
+  },
+};

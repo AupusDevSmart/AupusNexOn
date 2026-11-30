@@ -11,6 +11,7 @@ import type { MembroDaConta, PapelNovoMembro } from '../types';
 import { MembrosTabela } from './MembrosTabela';
 import { NovoUsuarioDialog } from './NovoUsuarioDialog';
 import { EditarContaDialog, PlantasAdminDialog, RemoverMembroDialog } from './DialogosConta';
+import { LinkSenhaDialog } from './LinkSenhaDialog';
 
 type Aba = PapelNovoMembro;
 const ABAS: { aba: Aba; rotulo: string }[] = [
@@ -35,6 +36,7 @@ export function ContaDetalheView({ contaId, onVoltar }: Props) {
   const [editando, setEditando] = useState(false);
   const [plantasDe, setPlantasDe] = useState<MembroDaConta | null>(null);
   const [removendo, setRemovendo] = useState<MembroDaConta | null>(null);
+  const [linkSenha, setLinkSenha] = useState<MembroDaConta | null>(null);
   const [acesso, setAcesso] = useState<{ operador: OperadorBasico; novo: boolean } | null>(null);
 
   // Titular e equipe Aupus podem tudo na conta; o Administrador, só operadores e moradores.
@@ -146,6 +148,7 @@ export function ContaDetalheView({ contaId, onVoltar }: Props) {
               onPlantas={setPlantasDe}
               onAcesso={(m) => setAcesso({ operador: { id: m.id, nome: m.nome, email: m.email }, novo: false })}
               onRemover={setRemovendo}
+              onLinkSenha={setLinkSenha}
             />
           </TabsContent>
         ))}
@@ -191,6 +194,7 @@ export function ContaDetalheView({ contaId, onVoltar }: Props) {
               void recarregar();
             }}
           />
+          <LinkSenhaDialog alvo={linkSenha} onFechar={() => setLinkSenha(null)} />
           <RemoverMembroDialog
             contaId={detalhe.conta.id}
             membro={removendo}

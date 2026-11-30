@@ -22,6 +22,7 @@ import { api } from '@/config/api';
 import { toast } from '@/core/hooks/use-toast';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
 import { exibirCpfCnpj, exibirTelefone } from '@/lib/documentos';
+import { LinkSenhaDialog } from '@/features/usuarios-conta/components/LinkSenhaDialog';
 
 /**
  * Ativos › Proprietários (NEXON-21): os donos das plantas, com contato e
@@ -107,6 +108,7 @@ function FichaProprietario({ p, onFechar }: { p: Proprietario | null; onFechar: 
   const podeReenviarSenha = useUserStore((s) => s.hasPermission('usuarios.manage'));
   const [confirmarSenha, setConfirmarSenha] = useState(false);
   const [enviandoSenha, setEnviandoSenha] = useState(false);
+  const [linkSenhaAberto, setLinkSenhaAberto] = useState(false);
   // NEXON-129: gera senha nova e manda por e-mail. A API só troca a senha se o
   // e-mail sair; a anterior para de valer e as sessões abertas caem.
   const reenviarSenha = async () => {
@@ -178,7 +180,16 @@ function FichaProprietario({ p, onFechar }: { p: Proprietario | null; onFechar: 
               {podeReenviarSenha && (
                 <section className="flex flex-col gap-3">
                   <h3 className="text-sm font-semibold">Acesso</h3>
-                  <div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      className="btn-minimal-outline"
+                      disabled={!p.email}
+                      title={p.email ? 'Ele mesmo cria a senha pelo link' : 'Cadastre um e-mail para mandar o link'}
+                      onClick={() => setLinkSenhaAberto(true)}
+                    >
+                      <Mail className="h-4 w-4 mr-2" />
+                      Enviar link para criar senha
+                    </button>
                     <button
                       className="btn-minimal-outline"
                       disabled={!p.email || enviandoSenha}
@@ -257,6 +268,10 @@ function FichaProprietario({ p, onFechar }: { p: Proprietario | null; onFechar: 
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <LinkSenhaDialog
+        alvo={linkSenhaAberto && p ? { id: p.id.trim(), nome: p.nome, email: p.email ?? null } : null}
+        onFechar={() => setLinkSenhaAberto(false)}
+      />
     </Sheet>
   );
 }
