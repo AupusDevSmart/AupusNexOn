@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Factory, KeyRound, Search, UserMinus, Users } from 'lucide-react';
+import { Factory, KeyRound, Mail, Search, UserMinus, Users } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { BaseTable } from '@/core/components/common/base-table/BaseTable';
 import type { CustomAction, TableColumn } from '@/core/types/base';
@@ -76,6 +76,8 @@ interface Props {
   onPlantas: (m: MembroDaConta) => void;
   onAcesso: (m: MembroDaConta) => void;
   onRemover: (m: MembroDaConta) => void;
+  /** NEXON-151: manda (de novo) o link para criar a senha. */
+  onLinkSenha: (m: MembroDaConta) => void;
 }
 
 const VAZIO: Record<Props['papel'], string> = {
@@ -85,7 +87,7 @@ const VAZIO: Record<Props['papel'], string> = {
 };
 
 /** Lista de membros de um papel da conta, com busca e as ações da linha. */
-export function MembrosTabela({ papel, membros, plantas, carregando, podeAlocarAdmin, meuId, onPlantas, onAcesso, onRemover }: Props) {
+export function MembrosTabela({ papel, membros, plantas, carregando, podeAlocarAdmin, meuId, onPlantas, onAcesso, onRemover, onLinkSenha }: Props) {
   const [busca, setBusca] = useState('');
   const [pagina, setPagina] = useState(1);
 
@@ -189,6 +191,13 @@ export function MembrosTabela({ papel, membros, plantas, carregando, podeAlocarA
       icon: <KeyRound className="h-4 w-4" />,
       condition: (m) => m.papel === 'operador',
       handler: onAcesso,
+    },
+    {
+      key: 'link-senha',
+      label: 'Enviar link para criar senha',
+      icon: <Mail className="h-4 w-4" />,
+      condition: (m) => m.id !== meuId && !!m.email,
+      handler: onLinkSenha,
     },
     {
       key: 'remover',
