@@ -12,6 +12,8 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Input } from '@/components/ui/input';
+import { CpfCnpjInput } from '@/components/ui/input-documento';
+import { erroCpfCnpj, somenteDigitos } from '@/lib/documentos';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { toast } from '@/core/hooks/use-toast';
@@ -46,9 +48,14 @@ export function EditarContaDialog({
       toast({ title: 'Informe o nome da conta.', variant: 'destructive' });
       return;
     }
+    const erroDoc = erroCpfCnpj(documento);
+    if (erroDoc) {
+      toast({ title: erroDoc, variant: 'destructive' });
+      return;
+    }
     setSalvando(true);
     try {
-      const d = await ContasApi.atualizar(conta.id, { nome: nome.trim(), documento: documento.trim() || null });
+      const d = await ContasApi.atualizar(conta.id, { nome: nome.trim(), documento: somenteDigitos(documento) || null });
       toast({ title: 'Conta atualizada' });
       onSalvo(d);
     } catch (e) {
@@ -72,7 +79,7 @@ export function EditarContaDialog({
           </div>
           <div className="space-y-2">
             <Label htmlFor="conta-doc">CPF/CNPJ (opcional)</Label>
-            <Input id="conta-doc" value={documento} maxLength={20} inputMode="numeric" onChange={(e) => setDocumento(e.target.value)} />
+            <CpfCnpjInput id="conta-doc" value={documento} onChange={setDocumento} />
           </div>
         </fieldset>
         <DialogFooter className="gap-2">

@@ -2,6 +2,7 @@
 import { TableColumn } from '@/core/types/base';
 import { Usuario, UsuarioStatus, getUserRoleDisplay, getUserPrimaryRole } from '../types';
 import { papelCanonico } from '@/store/papeis';
+import { exibirTelefone } from '@/lib/documentos';
 
 // Cor por papel (NEXON-143): bater o olho e saber quem é quem.
 const COR_PAPEL: Record<string, string> = {
@@ -85,7 +86,7 @@ export const usuariosTableColumns: TableColumn<Usuario>[] = [
     hideOnMobile: true,
     render: (usuario) => (
       <span className="text-sm text-muted-foreground">
-        {usuario.telefone || '-'}
+        {exibirTelefone(usuario.telefone) || '-'}
       </span>
     )
   }

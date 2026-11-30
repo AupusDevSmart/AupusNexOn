@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { TelefoneInput } from '@/components/ui/input-documento';
+import { erroTelefone, normalizarTelefone } from '@/lib/documentos';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -56,6 +58,8 @@ export function NovoUsuarioDialog({ aberto, contaId, podeCadastrar, plantas, pap
   const problema = (): string | null => {
     if (!form.nome.trim()) return 'Informe o nome.';
     if (!EMAIL_OK.test(form.email.trim())) return 'Informe um e-mail válido.';
+    const erroTel = erroTelefone(form.telefone);
+    if (erroTel) return erroTel + '.';
     if (papel === 'admin' && form.plantaIds.length === 0) return 'Escolha ao menos uma planta para o administrador.';
     if (papel === 'morador' && !form.plantaMorador) return 'Escolha a planta do carregador.';
     return null;
@@ -70,7 +74,7 @@ export function NovoUsuarioDialog({ aberto, contaId, podeCadastrar, plantas, pap
     const corpo: NovoMembroDto = {
       nome: form.nome.trim(),
       email: form.email.trim().toLowerCase(),
-      telefone: form.telefone.trim() || undefined,
+      telefone: normalizarTelefone(form.telefone) || undefined,
       papel,
     };
     if (papel === 'admin') corpo.plantaIds = form.plantaIds;
@@ -141,7 +145,7 @@ export function NovoUsuarioDialog({ aberto, contaId, podeCadastrar, plantas, pap
             </div>
             <div className="space-y-2">
               <Label htmlFor="novo-telefone">Telefone (opcional)</Label>
-              <Input id="novo-telefone" type="tel" inputMode="tel" value={form.telefone} onChange={(e) => set('telefone', e.target.value)} />
+              <TelefoneInput id="novo-telefone" value={form.telefone} onChange={(v) => set('telefone', v)} />
             </div>
           </div>
 

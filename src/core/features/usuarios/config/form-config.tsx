@@ -15,6 +15,10 @@ import {
 import { EstadoSelect } from '@/core/components/common/EstadoSelect';
 import { CidadeSelect } from '@/core/components/common/CidadeSelect';
 import { CEPInput } from '@/core/components/common/CEPInput';
+import { CpfCnpjInput, TelefoneInput } from '@/components/ui/input-documento';
+import { erroCpfCnpj, erroTelefone } from '@/lib/documentos';
+
+type CampoDocumentoProps = { value?: string | null; onChange: (v: string) => void; disabled?: boolean };
 import { GerenteSelect } from '@/core/components/common/GerenteSelect';
 import { ConcessionariaSelect } from '@/core/components/common/ConcessionariaSelect';
 import { OrganizacaoSelect } from '@/core/components/common/OrganizacaoSelect';
@@ -561,16 +565,22 @@ export const usuariosFormFields: FormField[] = [
   {
     key: 'telefone',
     label: 'Telefone',
-    type: 'text',
-    placeholder: '(11) 99999-9999',
-    group: 'informacoes_basicas'
+    type: 'custom',
+    render: ({ value, onChange, disabled }: CampoDocumentoProps) => (
+      <TelefoneInput value={value ?? ''} onChange={onChange} disabled={disabled} mostrarErro={false} />
+    ),
+    group: 'informacoes_basicas',
+    validation: (value) => erroTelefone(value as string),
   },
   {
     key: 'cpfCnpj',
     label: 'CPF/CNPJ',
-    type: 'text',
-    placeholder: '123.456.789-10',
-    group: 'informacoes_basicas'
+    type: 'custom',
+    render: ({ value, onChange, disabled }: CampoDocumentoProps) => (
+      <CpfCnpjInput value={value ?? ''} onChange={onChange} disabled={disabled} mostrarErro={false} />
+    ),
+    group: 'informacoes_basicas',
+    validation: (value) => erroCpfCnpj(value as string),
   },
   
   // ✅ LOCALIZAÇÃO

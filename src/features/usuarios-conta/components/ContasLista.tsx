@@ -6,6 +6,7 @@ import { BaseTable } from '@/core/components/common/base-table/BaseTable';
 import type { TableColumn } from '@/core/types/base';
 import { useContas } from '../hooks/useContas';
 import type { ContaResumo } from '../types';
+import { exibirCpfCnpj } from '@/lib/documentos';
 
 const POR_PAGINA = 15;
 const semAcento = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -23,7 +24,7 @@ const colunas: TableColumn<ContaResumo>[] = [
           {c.nome}
           {!c.ativo && <span className="font-normal text-muted-foreground"> (inativa)</span>}
         </span>
-        {c.documento && <span className="block text-xs text-muted-foreground tabular-nums">{c.documento}</span>}
+        {c.documento && <span className="block text-xs text-muted-foreground tabular-nums">{exibirCpfCnpj(c.documento)}</span>}
       </div>
     ),
   },

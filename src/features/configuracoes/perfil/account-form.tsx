@@ -24,6 +24,8 @@ import {
 import { useUserStore } from '@/store/useUserStore'
 import { useUpdateProfile } from './hooks/useUpdateProfile'
 import { getAvatarUrl } from '@/lib/getAvatarUrl'
+import { CpfCnpjInput, TelefoneInput } from '@/components/ui/input-documento'
+import { erroCpfCnpj, erroTelefone, normalizarTelefone, somenteDigitos } from '@/lib/documentos'
 
 const profileFormSchema = z.object({
   name: z
@@ -36,12 +38,8 @@ const profileFormSchema = z.object({
     }),
   cpf: z
     .string()
-    .min(11, {
-      message: 'CPF inválido.',
-    })
-    .max(14, {
-      message: 'CPF inválido.',
-    }),
+    .refine((v) => !!somenteDigitos(v), { message: 'Informe o CPF ou CNPJ.' })
+    .refine((v) => !erroCpfCnpj(v), (v) => ({ message: erroCpfCnpj(v) ?? 'CPF/CNPJ inválido.' })),
   email: z
     .string()
     .email({
@@ -49,12 +47,8 @@ const profileFormSchema = z.object({
     }),
   phone: z
     .string()
-    .min(10, {
-      message: 'Telefone inválido.',
-    })
-    .max(15, {
-      message: 'Telefone inválido.',
-    }),
+    .refine((v) => !!somenteDigitos(v), { message: 'Informe o telefone.' })
+    .refine((v) => !erroTelefone(v), (v) => ({ message: erroTelefone(v) ?? 'Telefone inválido.' })),
   password: z
     .string()
     .optional(),
@@ -189,9 +183,9 @@ export function AccountForm() {
     // 2. Atualizar dados do perfil
     const profileData = {
       nome: data.name,
-      cpfCnpj: data.cpf,
+      cpfCnpj: somenteDigitos(data.cpf),
       email: data.email,
-      telefone: data.phone,
+      telefone: normalizarTelefone(data.phone),
     }
 
     const profileResult = await updateProfile(profileData)
@@ -328,12 +322,12 @@ export function AccountForm() {
                     name='cpf'
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>CPF</FormLabel>
+                        <FormLabel>CPF / CNPJ</FormLabel>
                         <FormControl>
-                          <Input placeholder='123.456.789-00' {...field} />
+                          <CpfCnpjInput mostrarErro={false} {...field} />
                         </FormControl>
                         <FormDescription>
-                          Seu CPF será usado apenas para fins de identificação.
+                          Seu CPF ou CNPJ será usado apenas para fins de identificação.
                         </FormDescription>
                         <FormMessage />
                       </FormItem>
@@ -376,7 +370,7 @@ export function AccountForm() {
                       <FormItem>
                         <FormLabel>Telefone</FormLabel>
                         <FormControl>
-                          <Input placeholder='(11) 98765-4321' {...field} />
+                          <TelefoneInput mostrarErro={false} {...field} />
                         </FormControl>
                         <FormDescription>
                           Seu telefone para contato.
