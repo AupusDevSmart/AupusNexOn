@@ -21,6 +21,7 @@ import type { TableColumn } from '@/core/types/base';
 import { api } from '@/config/api';
 import { toast } from '@/core/hooks/use-toast';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
+import { exibirCpfCnpj, exibirTelefone } from '@/lib/documentos';
 
 /**
  * Ativos › Proprietários (NEXON-21): os donos das plantas, com contato e
@@ -63,7 +64,7 @@ const colunas: TableColumn<Proprietario>[] = [
   {
     key: 'cpf_cnpj',
     label: 'CPF/CNPJ',
-    render: (p) => <span className="text-sm tabular-nums">{p.cpf_cnpj || '-'}</span>,
+    render: (p) => <span className="text-sm tabular-nums">{exibirCpfCnpj(p.cpf_cnpj) || '-'}</span>,
   },
   {
     key: 'contato',
@@ -72,7 +73,7 @@ const colunas: TableColumn<Proprietario>[] = [
     render: (p) => (
       <div className="min-w-0 text-sm">
         <span className="block truncate max-w-56" title={p.email}>{p.email || '-'}</span>
-        {p.telefone && <span className="block text-xs text-muted-foreground">{p.telefone}</span>}
+        {p.telefone && <span className="block text-xs text-muted-foreground">{exibirTelefone(p.telefone)}</span>}
       </div>
     ),
   },
@@ -132,7 +133,7 @@ function FichaProprietario({ p, onFechar }: { p: Proprietario | null; onFechar: 
     navigate(rota);
   };
   const cidadeUf = p?.cidade ? `${p.cidade}${p.estado ? `/${p.estado}` : ''}` : p?.estado;
-  const doc = p?.cpf_cnpj ? `${p.tipo === 'pessoa_juridica' ? 'CNPJ' : 'CPF'} ${p.cpf_cnpj}` : 'CPF/CNPJ não informado';
+  const doc = p?.cpf_cnpj ? `${p.tipo === 'pessoa_juridica' ? 'CNPJ' : 'CPF'} ${exibirCpfCnpj(p.cpf_cnpj)}` : 'CPF/CNPJ não informado';
 
   return (
     <Sheet open={!!p} onOpenChange={(aberto) => !aberto && onFechar()}>
@@ -166,7 +167,7 @@ function FichaProprietario({ p, onFechar }: { p: Proprietario | null; onFechar: 
                     {p.telefone && (
                       <a href={`tel:${p.telefone.replace(/[^\d+]/g, '')}`} className="inline-flex items-center gap-1.5 hover:underline tabular-nums">
                         <Phone className="h-3.5 w-3.5 shrink-0" />
-                        {p.telefone}
+                        {exibirTelefone(p.telefone)}
                       </a>
                     )}
                   </Campo>

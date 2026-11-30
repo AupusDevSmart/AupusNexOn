@@ -1,5 +1,6 @@
 // src/features/usuarios/components/usuario-modal.tsx
 import { useState, useEffect } from 'react';
+import { normalizarTelefone, somenteDigitos } from '@/lib/documentos';
 import { toast } from 'sonner';
 import { BaseModal } from '@/core/components/common/base-modal/BaseModal';
 import { Button } from '@/core/components/ui/button';
@@ -88,6 +89,8 @@ export function UsuarioModal({
     // PER-3: ninguém concede permissão que não tem. Sem o seletor (proprietário)
     // não manda nada; não-admin manda só as que ele mesmo tem.
     const data = { ...dataBruta };
+    if (typeof data.telefone === 'string') data.telefone = normalizarTelefone(data.telefone);
+    if (typeof data.cpfCnpj === 'string') data.cpfCnpj = somenteDigitos(data.cpfCnpj);
     if (!mostrarPermissoes) {
       delete data.permissions;
       delete data.permissao;

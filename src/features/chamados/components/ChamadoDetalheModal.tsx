@@ -23,6 +23,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
+import { TelefoneInput } from '@/components/ui/input-documento';
+import { telefoneValido } from '@/lib/documentos';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { formatarDataHoraBR } from '@/lib/utils/date-formatters';
@@ -466,13 +468,22 @@ export function ChamadoDetalheModal({
                     <label htmlFor="chamado-contato" className="text-sm font-medium">
                       {destino === 'EMAIL' ? 'E-mail' : 'WhatsApp (DDD + número)'}
                     </label>
-                    <Input
-                      id="chamado-contato"
-                      value={contato}
-                      inputMode={destino === 'EMAIL' ? 'email' : 'tel'}
-                      onChange={(e) => setContato(e.target.value)}
-                      className="text-base sm:text-sm"
-                    />
+                    {destino === 'EMAIL' ? (
+                      <Input
+                        id="chamado-contato"
+                        value={contato}
+                        inputMode="email"
+                        onChange={(e) => setContato(e.target.value)}
+                        className="text-base sm:text-sm"
+                      />
+                    ) : (
+                      <TelefoneInput
+                        id="chamado-contato"
+                        value={contato}
+                        onChange={setContato}
+                        className="text-base sm:text-sm"
+                      />
+                    )}
                     {c.contatos_proprietario && (
                       <p className="text-xs text-muted-foreground">Padrão: contato de {c.contatos_proprietario.nome} (proprietário)</p>
                     )}
@@ -496,7 +507,7 @@ export function ChamadoDetalheModal({
                   {cancelarPainel}
                   <button
                     className="btn-minimal-primary flex-1 touch:h-11 sm:flex-none"
-                    disabled={salvando || (destino !== 'SMART_SERVICE' && !contato.trim())}
+                    disabled={salvando || (destino !== 'SMART_SERVICE' && !contato.trim()) || (destino === 'WHATSAPP' && !telefoneValido(contato))}
                     onClick={() =>
                       agir(
                         () =>

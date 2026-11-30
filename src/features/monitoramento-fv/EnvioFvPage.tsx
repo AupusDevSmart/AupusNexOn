@@ -3,6 +3,8 @@ import { Plus, Trash2, Send, Eye, AlertCircle, CheckCircle2, Power, AlertTriangl
 import { api } from '@/config/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { TelefoneInput } from '@/components/ui/input-documento';
+import { erroTelefone, exibirTelefone, normalizarTelefone } from '@/lib/documentos';
 import { Card, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -94,9 +96,11 @@ export function EnvioFvPage() {
   const addDestinatario = async (unidadeId: string) => {
     const inp = inputUsina(unidadeId);
     if (!inp.nome.trim() || !inp.telefone.trim()) { setStatus({ tipo: 'erro', msg: 'Nome e número obrigatórios' }); return; }
+    const erroTel = erroTelefone(inp.telefone);
+    if (erroTel) { setStatus({ tipo: 'erro', msg: erroTel }); return; }
     try {
       await api.post('/monitoramento-fv/notificacao/envio/destinatarios', {
-        unidade_id: unidadeId, nome: inp.nome.trim(), telefone: inp.telefone.trim(), ativo: true,
+        unidade_id: unidadeId, nome: inp.nome.trim(), telefone: normalizarTelefone(inp.telefone), ativo: true,
       });
       setNovoPorUsina((p) => ({ ...p, [unidadeId]: { nome: '', telefone: '' } }));
       setStatus({ tipo: 'ok', msg: 'Número adicionado.' });
@@ -105,7 +109,7 @@ export function EnvioFvPage() {
   };
 
   const removerDest = async (d: Destinatario) => {
-    if (!confirm(`Remover ${d.nome} (${d.telefone})?`)) return;
+    if (!confirm(`Remover ${d.nome} (${exibirTelefone(d.telefone)})?`)) return;
     await api.delete(`/monitoramento-fv/notificacao/envio/destinatarios/${d.id}`);
     await carregar();
   };
@@ -235,7 +239,7 @@ export function EnvioFvPage() {
                         {nums.map((d) => (
                           <div key={d.id} className="flex items-center gap-2 text-sm">
                             <span className="font-medium">{d.nome}</span>
-                            <span className="text-muted-foreground">{d.telefone}</span>
+                            <span className="text-muted-foreground">{exibirTelefone(d.telefone)}</span>
                             <Button size="sm" variant="ghost" className="h-6 w-6 p-0" onClick={() => removerDest(d)}>
                               <Trash2 className="h-3.5 w-3.5 text-destructive" />
                             </Button>
@@ -244,9 +248,11 @@ export function EnvioFvPage() {
                         <div className="flex flex-wrap items-center gap-2 pt-1">
                           <Input value={inp.nome} onChange={(e) => setInputUsina(u.id, { nome: e.target.value })}
                             placeholder="Nome" className="h-8 w-[140px]" />
-                          <Input value={inp.telefone} onChange={(e) => setInputUsina(u.id, { telefone: e.target.value })}
-                            onKeyDown={(e) => e.key === 'Enter' && addDestinatario(u.id)}
-                            placeholder="(62) 99999-9999" className="h-8 w-[170px]" />
+                          <div className="w-[170px]">
+                            <TelefoneInput value={inp.telefone} onChange={(v) => setInputUsina(u.id, { telefone: v })}
+                              onKeyDown={(e) => e.key === 'Enter' && addDestinatario(u.id)}
+                              mostrarErro={false} className="h-8" />
+                          </div>
                           <Button size="sm" className="h-8" onClick={() => addDestinatario(u.id)}>
                             <Plus className="h-3.5 w-3.5 mr-1" />Adicionar
                           </Button>
