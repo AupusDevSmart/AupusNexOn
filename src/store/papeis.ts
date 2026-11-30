@@ -11,7 +11,9 @@ export type Papel =
   | 'analista_automacao'
   | 'analista_operacao'
   | 'proprietario'
+  | 'admin_conta'
   | 'operador'
+  | 'morador'
   | 'outro';
 
 export const PAPEIS: readonly Exclude<Papel, 'outro'>[] = [
@@ -19,7 +21,9 @@ export const PAPEIS: readonly Exclude<Papel, 'outro'>[] = [
   'analista_automacao',
   'analista_operacao',
   'proprietario',
+  'admin_conta',
   'operador',
+  'morador',
 ];
 
 export const ROTULO_PAPEL: Record<Papel, string> = {
@@ -27,7 +31,9 @@ export const ROTULO_PAPEL: Record<Papel, string> = {
   analista_automacao: 'Analista de automação',
   analista_operacao: 'Analista de operação',
   proprietario: 'Proprietário',
+  admin_conta: 'Administrador',
   operador: 'Operador',
+  morador: 'Morador',
   outro: 'Sem papel',
 };
 
@@ -69,8 +75,12 @@ export function papelCanonico(role?: string | null): Papel {
     case 'proprietario':
     case 'propietario':
       return 'proprietario';
+    case 'admin_conta':
+      return 'admin_conta';
     case 'operador':
       return 'operador';
+    case 'morador':
+      return 'morador';
     default:
       return 'outro';
   }
@@ -84,11 +94,14 @@ export function rotuloDaRole(role?: string | null): string {
 }
 
 const CADASTRA: Record<Papel, readonly Papel[]> = {
-  admin: ['admin', 'analista_automacao', 'analista_operacao', 'proprietario', 'operador'],
-  analista_automacao: ['analista_operacao', 'proprietario', 'operador'],
-  analista_operacao: ['proprietario', 'operador'],
-  proprietario: ['operador'],
+  admin: ['admin', 'analista_automacao', 'analista_operacao', 'proprietario', 'admin_conta', 'operador', 'morador'],
+  analista_automacao: ['analista_operacao', 'proprietario', 'admin_conta', 'operador', 'morador'],
+  analista_operacao: ['proprietario', 'admin_conta', 'operador', 'morador'],
+  // ADR 0008: o titular da conta cria admins, operadores e moradores; o admin, operadores e moradores.
+  proprietario: ['admin_conta', 'operador', 'morador'],
+  admin_conta: ['operador', 'morador'],
   operador: [],
+  morador: [],
   outro: [],
 };
 
@@ -96,9 +109,18 @@ export function isGlobal(papel: Papel): boolean {
   return papel === 'admin' || papel === 'analista_automacao' || papel === 'analista_operacao';
 }
 
+/**
+ * Quem administra uma conta do lado do cliente (ADR 0008): o proprietário
+ * (titular, super usuário) e o Administrador da conta (só nas plantas alocadas).
+ */
+export function isGestorConta(papel: Papel): boolean {
+  return papel === 'proprietario' || papel === 'admin_conta';
+}
+
 export function capacidadesDoPapel(papel: Papel): Capacidades {
   const global = isGlobal(papel);
-  const dono = global || papel === 'proprietario';
+  // Administrador da conta tem os poderes do proprietário, nas plantas alocadas.
+  const dono = global || isGestorConta(papel);
   const operador = papel === 'operador';
   return {
     global,
@@ -106,7 +128,7 @@ export function capacidadesDoPapel(papel: Papel): Capacidades {
     verUnifilar: dono,
     verComunicacao: dono,
     contadorFalhas: global,
-    verNomeProprietario: papel !== 'proprietario',
+    verNomeProprietario: !isGestorConta(papel),
     comandar: dono || operador,
     configTecnica: global,
     configOperacional: dono || operador,
@@ -164,6 +186,32 @@ export function papelECapacidades(user: unknown): { papel: Papel; capacidades: C
       ...vindas,
       cadastra: Array.isArray(vindas.cadastra) ? vindas.cadastra : base.cadastra,
     },
+  };
+}
+
+/**
+ * Conta (tenant, ADR 0008) do usuário logado, vinda do `/auth/me`. `titular` é
+ * o proprietário (super usuário); `admin` é o Administrador da conta, que só vê
+ * as `plantas` alocadas a ele. Equipe Aupus e operadores não têm conta aqui.
+ */
+export interface ContaDoUsuario {
+  id: string;
+  nome: string;
+  papel: 'titular' | 'admin';
+  titular_id: string;
+  plantas: string[];
+}
+
+/** Conta que veio no usuário da API, ou null quando não veio/está malformada. */
+export function contaDoUsuario(user: unknown): ContaDoUsuario | null {
+  const c = (user as { conta?: unknown } | null)?.conta as Partial<ContaDoUsuario> | null | undefined;
+  if (!c || typeof c !== 'object' || typeof c.id !== 'string') return null;
+  return {
+    id: c.id,
+    nome: typeof c.nome === 'string' ? c.nome : '',
+    papel: c.papel === 'titular' ? 'titular' : 'admin',
+    titular_id: typeof c.titular_id === 'string' ? c.titular_id : '',
+    plantas: Array.isArray(c.plantas) ? c.plantas.filter((p): p is string => typeof p === 'string') : [],
   };
 }
 

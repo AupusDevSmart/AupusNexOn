@@ -12,7 +12,6 @@ import { useUserStore } from "@/store/useUserStore";
 // Paginas do nucleo (src/core, antes o pacote @aupus/shared-pages)
 import {
   EquipamentosPage,
-  UsuariosPage,
   PlantasPage,
   ConcessionariasPage,
 } from "@/core";
@@ -136,6 +135,7 @@ const ImprimirRelatorioOperacaoPage = lazy(() => import("@/features/relatorios/o
 const ChamadosPage = lazy(() => import("@/features/chamados/ChamadosPage"));
 // NEXON-21: Ativos › Proprietários e Ativos › Instalações
 const ProprietariosPage = lazy(() => import("@/features/ativos/ProprietariosPage"));
+const ContaUsuariosPage = lazy(() => import("@/features/usuarios-conta/ContaUsuariosPage"));
 const InstalacoesPage = lazy(() => import("@/features/ativos/InstalacoesPage"));
 
 
@@ -369,8 +369,11 @@ export const appRoutes = createBrowserRouter(comErroDeRota([
         element: (
           <RequireCadastraUsuario>
             <FeatureWrapper feature="Usuarios">
-            <UsuariosPage />
-          </FeatureWrapper>
+              {/* NEXON-152: gestor vê a conta dele; equipe Aupus, Contas + Todos os usuários */}
+              <Suspense fallback={<PaginaSkeleton />}>
+                <ContaUsuariosPage />
+              </Suspense>
+            </FeatureWrapper>
           </RequireCadastraUsuario>
         ),
       },

@@ -9,7 +9,9 @@ const COR_PAPEL: Record<string, string> = {
   analista_automacao: 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300',
   analista_operacao: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-300',
   proprietario: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300',
+  admin_conta: 'bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300',
   operador: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300',
+  morador: 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300',
   outro: 'bg-muted text-muted-foreground',
 };
 
