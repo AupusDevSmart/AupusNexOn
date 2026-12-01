@@ -238,7 +238,7 @@ figure.img img[src*=regua] { width:120mm; padding:0; }
 </tr>
 <tr>
 <td>Saídas PWM</td>
-<td>— (reservada, não habilitada)</td>
+<td>1</td>
 <td>8</td>
 </tr>
 <tr>
@@ -384,7 +384,7 @@ aplicação precisa de mais de 6 entradas ou relés, de saídas PWM, ou de leitu
 </tr>
 <tr>
 <td>Saídas PWM</td>
-<td>1 canal na placa, <strong>não habilitado no firmware atual</strong></td>
+<td>1 canal (X8)</td>
 <td>8, open-drain, 0–100 %. Limites: <span class="conf">⚠ CONFIRMAR</span></td>
 </tr>
 <tr>
@@ -907,7 +907,7 @@ aplicação precisa de mais de 6 entradas ou relés, de saídas PWM, ou de leitu
 </tr>
 <tr>
 <td>PWM</td>
-<td><strong>X8</strong> (reservado, não habilitado)</td>
+<td><strong>X8</strong> (1 canal)</td>
 <td><strong>X88</strong> (saídas 1 a 8, open-drain)</td>
 <td></td>
 </tr>
@@ -1156,7 +1156,6 @@ na V2, <strong>X8 é o relé 8</strong>, as analógicas ficam no <strong>X77</st
 <li class="todo"><span class="cb"></span>Serigrafia: A/B do RS485 (X9 na V1, borne RS485 na V2) e ordem dos pinos do X7 da V1.</li>
 <li class="todo"><span class="cb"></span>Limites de tensão/corrente das saídas PWM (X88) da V2.</li>
 <li class="todo"><span class="cb"></span>Consumo medido (TON 4 e TON 400 com todos os relés + LoRa transmitindo + Ethernet) para fixar a fonte mínima de cada linha.</li>
-<li class="todo"><span class="cb"></span>Significado dos LEDs da placa (se houver indicação para o usuário).</li>
 <li class="todo"><span class="cb"></span>Grau de proteção / caixa, garantia, certificações (Anatel para o LoRa/WiFi).</li>
 <li class="todo"><span class="cb"></span>Contato de suporte.</li>
 <li class="done"><span class="cb">✓</span>Código do SN definido em 01/12/2026: <code>TS &lt;modelo&gt;-&lt;sequencial de 6 dígitos&gt;</code> (ex.: <code>TS 400-000042</code>, <code>TS 1-000042</code>), substituindo o formato <code>4-V1-00007</code>.</li>
@@ -1164,7 +1163,6 @@ na V2, <strong>X8 é o relé 8</strong>, as analógicas ficam no <strong>X77</st
 <li class="done"><span class="cb">✓</span>Fonte: 5 V / 5 A como padrão para as duas linhas (decisão de 01/12/2026).</li>
 <li class="done"><span class="cb">✓</span>Figuras das placas V1 e V2 (§1 e §5): representação visual, sem foto.</li>
 <li class="todo"><span class="cb"></span>Borne de GND das entradas digitais na linha 1–4 e polaridade dos bornes SSU no medidor.</li>
-<li class="todo"><span class="cb"></span>Manter ou não a menção à saída PWM (X8) não habilitada da V1.</li>
 </ul></section>
 </main>
 </body></html>

@@ -31,7 +31,7 @@ Existem duas linhas de hardware. Dentro de cada linha, todos os modelos usam a m
 | Entradas digitais (contato seco) | 6 | 8 |
 | Relés (modelos com comando) | 6 | 8 |
 | Entradas analógicas 0–24 V | 2 | 2 |
-| Saídas PWM | — (reservada, não habilitada) | 8 |
+| Saídas PWM | 1 | 8 |
 | Saídas a transistor | 4 | 4 |
 | Entrada SU+ (medidor da concessionária / contato) | — | ✔ |
 | Ethernet + WiFi + RS485 + microSD | ✔ | ✔ |
@@ -65,7 +65,7 @@ aplicação precisa de mais de 6 entradas ou relés, de saídas PWM, ou de leitu
 | Entradas analógicas | 2 (AN1, AN2), 0–24 V (máx. ~26 V), 12 bits | igual, impedância ~25 kΩ |
 | Entradas 4–20 mA | — | AN_C1, AN_C2 presentes na placa, **não disponíveis nesta revisão** |
 | Entrada SU+ | — | SSU do medidor (NBR 14522) ou contato seco |
-| Saídas PWM | 1 canal na placa, **não habilitado no firmware atual** | 8, open-drain, 0–100 %. Limites: ⚠ CONFIRMAR |
+| Saídas PWM | 1 canal (X8) | 8, open-drain, 0–100 %. Limites: ⚠ CONFIRMAR |
 | Saídas a transistor | 4 (TR1–TR4), coletor aberto, até 30 V / 300 mA por canal | igual |
 | Memória offline | microSD (até ~5 MB de mensagens guardadas sem conexão) | igual |
 | Dimensões | 120 × 100 mm, 4 furos de fixação | igual |
@@ -97,7 +97,7 @@ aplicação precisa de mais de 6 entradas ou relés, de saídas PWM, ou de leitu
 | Saídas a transistor TR1–TR4 + GND | **X11** | **X11** | Coletor aberto |
 | Analógicas | **X7** (AN1, AN2, GND — ⚠ CONFIRMAR ordem) | **X77**: X77-3 = AN1 · X77-1 = AN2 · X77-2 = GND · X77-5 = AN_C1 · X77-4 = AN_C2 | AN_C (4–20 mA) não disponíveis |
 | SU+ | — | **X14**: X14-2 = SU+ · X14-1 = GND | |
-| PWM | **X8** (reservado, não habilitado) | **X88** (saídas 1 a 8, open-drain) | |
+| PWM | **X8** (1 canal) | **X88** (saídas 1 a 8, open-drain) | |
 | Antena LoRa | **SMA** (modelos 2/4) | **SMA** (modelos 200/400) | Nunca transmitir sem antena |
 | Cartão de memória | **microSD** | **microSD** | Guarda mensagens quando falta conexão |
 | Botões | **RESET / BOOT** | **RESET / BOOT** | RESET reinicia; BOOT só em gravação manual |
@@ -222,8 +222,6 @@ Aupus Energia · ⚠ CONFIRMAR telefone/e-mail/site de suporte.
 - [ ] Serigrafia: A/B do RS485 (X9 na V1, borne RS485 na V2) e ordem dos pinos do X7 da V1.
 - [ ] Limites de tensão/corrente das saídas PWM (X88) da V2.
 - [ ] Consumo medido (TON 4 e TON 400 com todos os relés + LoRa transmitindo + Ethernet) para fixar a fonte mínima de cada linha.
-- [ ] Significado dos LEDs da placa (se houver indicação para o usuário).
 - [ ] Grau de proteção / caixa, garantia, certificações (Anatel para o LoRa/WiFi).
 - [ ] Contato de suporte.
 - [ ] Código do SN com o nome novo (`400-V2-…` ou `4-V2-…`, como já impresso nas etiquetas atuais).
-- [ ] Manter ou não a menção à saída PWM (X8) não habilitada da V1.
