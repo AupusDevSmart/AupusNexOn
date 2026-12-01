@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Factory, KeyRound, Mail, UserMinus, Users } from 'lucide-react';
 import { BaseFilters } from '@/core/components/common/base-filters/BaseFilters';
-import { BaseTable } from '@/core/components/common/base-table/BaseTable';
+import { BaseTable, limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
 import type { CustomAction, FilterConfig, TableColumn } from '@/core/types/base';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
 import type { MembroDaConta, PapelNaConta, PlantaDaConta } from '../types';
@@ -96,7 +96,9 @@ const VAZIO: Record<Props['papel'], string> = {
 /** Lista de membros de um papel da conta, com busca e as ações da linha. */
 export function MembrosTabela({ papel, membros, plantas, carregando, podeAlocarAdmin, meuId, onPlantas, onAcesso, onRemover, onLinkSenha }: Props) {
   const [filtros, setFiltros] = useFiltrosNaUrl(`usuarios:membros:${papel}`, FILTROS_INICIAIS);
-  const { mbusca: busca, mpagina: pagina, mlimite: porPagina } = filtros;
+  const busca = String(filtros.mbusca ?? '');
+  const pagina = paginaValida(filtros.mpagina);
+  const porPagina = limiteValido(filtros.mlimite, FILTROS_INICIAIS.mlimite);
   const filtrosConfig = useMemo<FilterConfig[]>(
     () => [
       {

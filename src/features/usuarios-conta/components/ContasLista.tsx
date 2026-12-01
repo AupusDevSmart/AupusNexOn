@@ -4,7 +4,7 @@ import { TitleCard } from '@/core/components/common/TitleCard';
 import { BaseFilters } from '@/core/components/common/base-filters/BaseFilters';
 import type { FilterConfig } from '@/core/types/base';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
-import { BaseTable } from '@/core/components/common/base-table/BaseTable';
+import { BaseTable, limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
 import type { TableColumn } from '@/core/types/base';
 import { useContas } from '../hooks/useContas';
 import type { ContaResumo } from '../types';
@@ -55,7 +55,9 @@ const colunas: TableColumn<ContaResumo>[] = [
 export function ContasLista({ onAbrir, abas }: { onAbrir: (id: string) => void; abas?: ReactNode }) {
   const { contas, carregando, recarregar } = useContas();
   const [filtros, setFiltros] = useFiltrosNaUrl('usuarios:contas', FILTROS_INICIAIS);
-  const { search: busca, limit: limite } = filtros;
+  const busca = String(filtros.search ?? '');
+  const limite = limiteValido(filtros.limit, FILTROS_INICIAIS.limit);
+  const pagina = paginaValida(filtros.page);
 
   const filtradas = useMemo(() => {
     const termo = semAcento(busca.trim());
@@ -70,7 +72,7 @@ export function ContasLista({ onAbrir, abas }: { onAbrir: (id: string) => void; 
 
   const totalPaginas = Math.max(1, Math.ceil(filtradas.length / limite));
   // Enquanto carrega, mantém a página pedida (a lista ainda está vazia).
-  const atual = carregando && contas.length === 0 ? filtros.page : Math.min(filtros.page, totalPaginas);
+  const atual = carregando && contas.length === 0 ? pagina : Math.min(pagina, totalPaginas);
 
   return (
     <div className="flex flex-col w-full">

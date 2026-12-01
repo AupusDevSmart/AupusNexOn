@@ -1,6 +1,7 @@
 // src/features/usuarios/hooks/useUsuarios.ts - COMPATÍVEL COM DTO
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
+import { limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
 import { api } from '@/config/api';
 import { 
   Usuario, 
@@ -335,7 +336,16 @@ export function useUsuarios(opcoes: OpcoesUseUsuarios = {}) {
   const [error, setError] = useState<string | null>(null);
   const [filtrosTela, setFiltrosTela] = useFiltrosNaUrl(opcoes.naUrl ? 'cadastros:usuarios' : null, filtrosDaTela);
   const filters = useMemo<UsuariosFilters>(
-    () => ({ ...initialFilters, ...filtrosTela, status: filtrosTela.status as UsuariosFilters['status'], role: filtrosTela.role as UsuariosFilters['role'] }),
+    () => ({
+      ...initialFilters,
+      ...filtrosTela,
+      search: String(filtrosTela.search ?? ''),
+      status: filtrosTela.status as UsuariosFilters['status'],
+      role: filtrosTela.role as UsuariosFilters['role'],
+      // URL/memória adulterada (?limit=0, ?page=-1) volta ao padrão.
+      page: paginaValida(filtrosTela.page),
+      limit: limiteValido(filtrosTela.limit, filtrosDaTela.limit),
+    }),
     [filtrosTela],
   );
   const setFilters = useCallback(
