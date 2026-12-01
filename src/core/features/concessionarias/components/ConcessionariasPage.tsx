@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
 import { Layout } from '@/core/components/common/Layout';
 import { TitleCard } from '@/core/components/common/title-card';
-import { BaseTable } from '@/core/components/common/base-table/BaseTable';
+import { BaseTable, limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
 import { BaseFilters } from '@/core/components/common/base-filters/BaseFilters';
 import { BaseModal } from '@/core/components/common/base-modal/BaseModal';
 import { Plus, Zap, RefreshCw, Filter } from 'lucide-react';
@@ -97,8 +97,8 @@ export function ConcessionariasPage() {
       setLoading(true);
 
       const params = {
-        page: currentFilters.page,
-        limit: currentFilters.limit,
+        page: paginaValida(currentFilters.page),
+        limit: limiteValido(currentFilters.limit, 10),
         search: currentFilters.search || undefined,
         estado: currentFilters.estado !== 'all' ? currentFilters.estado : undefined,
         orderBy: 'nome',
@@ -158,6 +158,11 @@ export function ConcessionariasPage() {
   // ✅ HANDLER: Mudança de página
   const handlePageChange = (newPage: number) => {
     handleFilterChange({ page: newPage });
+  };
+
+  // Itens por página (NEXON-158): volta para a primeira página.
+  const handleLimitChange = (limit: number) => {
+    handleFilterChange({ limit, page: 1 });
   };
 
   // ✅ HANDLER: Refresh manual
@@ -297,17 +302,18 @@ export function ConcessionariasPage() {
   };
 
   // ✅ CALCULAR PAGINAÇÃO
+  const limite = limiteValido(filters.limit, 10);
   const pagination = {
-    page: filters.page || 1,
-    limit: filters.limit || 10,
+    page: paginaValida(filters.page),
+    limit: limite,
     total: totalConcessionarias,
-    totalPages: Math.ceil(totalConcessionarias / (filters.limit || 10))
+    totalPages: Math.max(1, Math.ceil(totalConcessionarias / limite))
   };
 
   return (
     <Layout>
       <Layout.Main>
-        <div className="flex flex-col h-full w-full">
+        <div className="flex flex-col w-full sm:h-full">
           <TitleCard
             title="Concessionárias"
             description="Gerencie as concessionárias de energia e suas tarifas"
@@ -360,13 +366,14 @@ export function ConcessionariasPage() {
           )}
 
           {/* ✅ Tabela */}
-          <div className="flex-1 min-h-0">
+          <div className="sm:flex-1 sm:min-h-64">
             <BaseTable
               data={concessionarias}
               columns={concessionariasTableColumns}
               pagination={pagination}
               loading={loading}
               onPageChange={handlePageChange}
+              onLimitChange={handleLimitChange}
               onView={handleView}
               onEdit={podeEditar ? handleEdit : undefined}
               emptyMessage={

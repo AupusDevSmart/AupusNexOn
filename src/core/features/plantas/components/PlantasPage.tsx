@@ -3,7 +3,7 @@ import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Layout } from '@/core/components/common/Layout';
 import { TitleCard } from '@/core/components/common/title-card';
-import { BaseTable } from '@/core/components/common/base-table/BaseTable';
+import { BaseTable, limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
 import { Share2, Unlink } from 'lucide-react';
 import { useSincronizacao, OUTRO_PRODUTO } from '@/core/features/sincronizacao';
 import { BaseFilters } from '@/core/components/common/base-filters/BaseFilters';
@@ -162,8 +162,8 @@ export function PlantasPage({ mostrarTarifacao = false }: PlantasPageProps = {})
       setLoading(true);
 
       const params: any = {
-        page: currentFilters.page,
-        limit: currentFilters.limit,
+        page: paginaValida(currentFilters.page),
+        limit: limiteValido(currentFilters.limit, 15),
         search: currentFilters.search || undefined,
         proprietarioId: currentFilters.proprietarioId !== 'all' ? currentFilters.proprietarioId : undefined,
         orderBy: 'nome',
@@ -217,6 +217,11 @@ export function PlantasPage({ mostrarTarifacao = false }: PlantasPageProps = {})
   // ✅ HANDLER: Mudança de página
   const handlePageChange = (newPage: number) => {
     handleFilterChange({ page: newPage });
+  };
+
+  // Itens por página (NEXON-158): volta para a primeira página.
+  const handleLimitChange = (limit: number) => {
+    handleFilterChange({ limit, page: 1 });
   };
 
   // ✅ HANDLER: Refresh manual
@@ -307,17 +312,18 @@ export function PlantasPage({ mostrarTarifacao = false }: PlantasPageProps = {})
 
 
   // ✅ CALCULAR PAGINAÇÃO
+  const limite = limiteValido(filters.limit, 15);
   const pagination = {
-    page: filters.page || 1,
-    limit: filters.limit || 10,
+    page: paginaValida(filters.page),
+    limit: limite,
     total: totalPlantas,
-    totalPages: Math.ceil(totalPlantas / (filters.limit || 10))
+    totalPages: Math.max(1, Math.ceil(totalPlantas / limite))
   };
 
   return (
     <Layout>
       <Layout.Main>
-        <div className="flex flex-col h-full w-full">
+        <div className="flex flex-col w-full sm:h-full">
           <TitleCard
             title="Plantas"
             description="Gerencie as plantas cadastradas no sistema"
@@ -378,13 +384,14 @@ export function PlantasPage({ mostrarTarifacao = false }: PlantasPageProps = {})
           )}
 
           {/* ✅ Tabela */}
-          <div className="flex-1 min-h-0">
+          <div className="sm:flex-1 sm:min-h-64">
             <BaseTable
               data={plantas}
               columns={plantasTableColumnsPara(verNomeProprietario)}
               pagination={pagination}
               loading={loading}
               onPageChange={handlePageChange}
+              onLimitChange={handleLimitChange}
               onView={handleView}
               onEdit={podeCadastrar ? handleEdit : undefined}
               customActions={

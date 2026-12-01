@@ -15,7 +15,7 @@ import {
 import { useUserStore } from '@/store/useUserStore';
 import { Layout } from '@/core/components/common/Layout';
 import { TitleCard } from '@/core/components/common/title-card';
-import { BaseTable } from '@/core/components/common/base-table/BaseTable';
+import { BaseTable, limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
 import { BaseFilters } from '@/core/components/common/base-filters/BaseFilters';
 import type { TableColumn } from '@/core/types/base';
 import { api } from '@/config/api';
@@ -279,6 +279,9 @@ function FichaProprietario({ p, onFechar }: { p: Proprietario | null; onFechar: 
 export default function ProprietariosPage() {
   const navigate = useNavigate();
   const [filtros, setFiltros] = useFiltrosNaUrl('ativos:proprietarios', inicial);
+  // Página e itens por página da URL saneados (NEXON-158).
+  const limite = limiteValido(filtros.limit, inicial.limit);
+  const paginaAtual = paginaValida(filtros.page);
   const [lista, setLista] = useState<Proprietario[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [aberto, setAberto] = useState<Proprietario | null>(null);
@@ -321,12 +324,12 @@ export default function ProprietariosPage() {
     );
   }, [lista, filtros.search]);
 
-  const pagina = filtrados.slice((filtros.page - 1) * filtros.limit, filtros.page * filtros.limit);
+  const pagina = filtrados.slice((paginaAtual - 1) * limite, paginaAtual * limite);
   const pagination = {
-    page: filtros.page,
-    limit: filtros.limit,
+    page: paginaAtual,
+    limit: limite,
     total: filtrados.length,
-    totalPages: Math.max(1, Math.ceil(filtrados.length / filtros.limit)),
+    totalPages: Math.max(1, Math.ceil(filtrados.length / limite)),
   };
 
   const filterConfig = useMemo(
@@ -344,7 +347,7 @@ export default function ProprietariosPage() {
   return (
     <Layout>
       <Layout.Main>
-        <div className="flex flex-col h-full w-full">
+        <div className="flex flex-col w-full sm:h-full">
           <TitleCard title="Proprietários" description="Donos das plantas e quantas plantas cada um tem" />
 
           <div className="flex flex-col lg:flex-row gap-3 mb-6 lg:items-start">
@@ -367,13 +370,14 @@ export default function ProprietariosPage() {
             </div>
           </div>
 
-          <div className="flex-1 min-h-0">
+          <div className="sm:flex-1 sm:min-h-64">
             <BaseTable
               data={pagina}
               columns={colunas}
               pagination={pagination}
               loading={carregando}
               onPageChange={(page) => setFiltros((f) => ({ ...f, page }))}
+              onLimitChange={(limit) => setFiltros((f) => ({ ...f, limit, page: 1 }))}
               onView={(p) => setAberto(p)}
               customActions={[
                 {

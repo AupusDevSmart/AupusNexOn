@@ -7,7 +7,9 @@ import { TelefoneInput } from '@/components/ui/input-documento';
 import { erroTelefone, exibirTelefone, normalizarTelefone } from '@/lib/documentos';
 import { Card, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { BaseTable, limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
+import type { TableColumn } from '@/core/types/base';
+import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
 
 // A API responde { data: <payload> }. NAO descer um nivel a mais: o payload do
 // disparo tem um campo `data` (a data do boletim, string), e a busca gulosa de 3
@@ -30,6 +32,9 @@ interface Destinatario {
 }
 interface Alvo { destino: string; tipo: string; nome?: string; status: string; texto?: string; erro?: string }
 
+/** Página e itens por página na URL com prefixo da aba (`?envioPage=&envioLimit=`), NEXON-158. */
+const FILTROS_INICIAIS = { envioPage: 1, envioLimit: 15 };
+
 const hojeSP = () =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
@@ -40,6 +45,9 @@ export function EnvioFvPage() {
   const [dests, setDests] = useState<Destinatario[]>([]);
   const [status, setStatus] = useState<{ tipo: 'ok' | 'erro'; msg: string } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [filtros, setFiltros] = useFiltrosNaUrl('monitoramento-fv:envio', FILTROS_INICIAIS);
+  const limite = limiteValido(filtros.envioLimit, FILTROS_INICIAIS.envioLimit);
+  const pagina = paginaValida(filtros.envioPage);
 
   // input de "adicionar número" por usina (keyed por unidade_id)
   const [novoPorUsina, setNovoPorUsina] = useState<Record<string, { nome: string; telefone: string }>>({});
@@ -138,10 +146,64 @@ export function EnvioFvPage() {
     finally { setEnviando(false); }
   };
 
-  if (loading) return <p className="text-sm text-muted-foreground">Carregando…</p>;
+  if (loading && !cfg) return <p className="text-sm text-muted-foreground">Carregando…</p>;
+
+  const totalPages = Math.max(1, Math.ceil(unidades.length / limite));
+  const atual = Math.min(pagina, totalPages);
+
+  // O campo de "adicionar número" é por usina (keyed por id): trocar de página não perde o que foi digitado.
+  const colunas: TableColumn<Unidade>[] = [
+    {
+      key: 'nome',
+      label: 'Usina',
+      primaryOnMobile: true,
+      className: 'w-[240px] align-top',
+      render: (u) => (
+        <div>
+          <div className="font-medium">{u.nome}</div>
+          {u.provedor && <div className="text-[11px] text-muted-foreground">{u.provedor}</div>}
+        </div>
+      ),
+    },
+    {
+      key: 'numeros',
+      label: 'Números',
+      render: (u) => {
+        const nums = dests.filter((d) => d.unidade_id === u.id);
+        const inp = inputUsina(u.id);
+        return (
+          <div className="flex flex-col gap-1.5 text-left">
+            {nums.length === 0 && <span className="text-xs text-muted-foreground">— não recebe —</span>}
+            {nums.map((d) => (
+              <div key={d.id} className="flex items-center gap-2 text-sm">
+                <span className="font-medium">{d.nome}</span>
+                <span className="text-muted-foreground">{exibirTelefone(d.telefone)}</span>
+                <Button size="sm" variant="ghost" className="h-6 w-6 p-0" onClick={() => removerDest(d)}>
+                  <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                </Button>
+              </div>
+            ))}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <Input value={inp.nome} onChange={(e) => setInputUsina(u.id, { nome: e.target.value })}
+                placeholder="Nome" className="h-8 w-[140px]" />
+              <div className="w-[170px]">
+                <TelefoneInput value={inp.telefone} onChange={(v) => setInputUsina(u.id, { telefone: v })}
+                  onKeyDown={(e) => e.key === 'Enter' && addDestinatario(u.id)}
+                  mostrarErro={false} className="h-8" />
+              </div>
+              <Button size="sm" className="h-8" onClick={() => addDestinatario(u.id)}>
+                <Plus className="h-3.5 w-3.5 mr-1" />Adicionar
+              </Button>
+            </div>
+          </div>
+        );
+      },
+    },
+  ];
 
   return (
-    <div className="space-y-4">
+    // Desktop: a aba ocupa a altura e só a tabela de destinatários rola (NEXON-158).
+    <div className="space-y-4 sm:flex sm:h-full sm:flex-col sm:space-y-0 sm:gap-4">
       <p className="text-sm text-muted-foreground">
         Envio do boletim diário de geração por WhatsApp (grupo + individual por dono). Os dados são os já
         consolidados no NexON. Enquanto <b>Ativo</b> estiver desligado, nada é enviado automaticamente.
@@ -208,62 +270,23 @@ export function EnvioFvPage() {
       </Card>
 
       {/* Destinatários por usina */}
-      <Card>
-        <CardContent className="p-4 space-y-3">
+      <Card className="sm:flex sm:flex-1 sm:flex-col">
+        <CardContent className="p-4 space-y-3 sm:flex sm:flex-1 sm:flex-col sm:space-y-0 sm:gap-3">
           <h3 className="text-sm font-medium">Destinatários por usina (envio individual)</h3>
           <p className="text-xs text-muted-foreground">
             Cada usina envia só para os números listados. <b>Usina sem número não recebe.</b> Pode adicionar
             mais de um por usina. Só aparecem as usinas cadastradas no sync — o que não está em nenhuma API não tem geração pra enviar.
           </p>
-          <Table className="table-minimal min-w-full">
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-[240px]">Usina</TableHead>
-                <TableHead>Números</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {unidades.length === 0 && <TableRow><TableCell colSpan={2} className="text-sm text-muted-foreground">Nenhuma usina cadastrada no sync.</TableCell></TableRow>}
-              {unidades.map((u) => {
-                const nums = dests.filter((d) => d.unidade_id === u.id);
-                const inp = inputUsina(u.id);
-                return (
-                  <TableRow key={u.id}>
-                    <TableCell className="align-top">
-                      <div className="font-medium">{u.nome}</div>
-                      {u.provedor && <div className="text-[11px] text-muted-foreground">{u.provedor}</div>}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex flex-col gap-1.5">
-                        {nums.length === 0 && <span className="text-xs text-muted-foreground">— não recebe —</span>}
-                        {nums.map((d) => (
-                          <div key={d.id} className="flex items-center gap-2 text-sm">
-                            <span className="font-medium">{d.nome}</span>
-                            <span className="text-muted-foreground">{exibirTelefone(d.telefone)}</span>
-                            <Button size="sm" variant="ghost" className="h-6 w-6 p-0" onClick={() => removerDest(d)}>
-                              <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                            </Button>
-                          </div>
-                        ))}
-                        <div className="flex flex-wrap items-center gap-2 pt-1">
-                          <Input value={inp.nome} onChange={(e) => setInputUsina(u.id, { nome: e.target.value })}
-                            placeholder="Nome" className="h-8 w-[140px]" />
-                          <div className="w-[170px]">
-                            <TelefoneInput value={inp.telefone} onChange={(v) => setInputUsina(u.id, { telefone: v })}
-                              onKeyDown={(e) => e.key === 'Enter' && addDestinatario(u.id)}
-                              mostrarErro={false} className="h-8" />
-                          </div>
-                          <Button size="sm" className="h-8" onClick={() => addDestinatario(u.id)}>
-                            <Plus className="h-3.5 w-3.5 mr-1" />Adicionar
-                          </Button>
-                        </div>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
+          <div className="sm:flex-1 sm:min-h-64">
+            <BaseTable
+              data={unidades.slice((atual - 1) * limite, atual * limite)}
+              columns={colunas}
+              pagination={{ page: atual, limit: limite, total: unidades.length, totalPages }}
+              onPageChange={(envioPage) => setFiltros((f) => ({ ...f, envioPage }))}
+              onLimitChange={(envioLimit) => setFiltros((f) => ({ ...f, envioLimit, envioPage: 1 }))}
+              emptyMessage="Nenhuma usina cadastrada no sync."
+            />
+          </div>
         </CardContent>
       </Card>
 
@@ -282,7 +305,7 @@ export function EnvioFvPage() {
           </div>
 
           {alvos && (
-            <div className="space-y-2">
+            <div className="space-y-2 sm:max-h-80 sm:overflow-y-auto">
               {alvos.length === 0 && <p className="text-sm text-muted-foreground">Nenhum alvo (sem grupo/destinatários ou sem dados no dia).</p>}
               {alvos.map((a, i) => (
                 <div key={i} className="rounded-md border p-2">

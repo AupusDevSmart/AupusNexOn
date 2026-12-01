@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { RefreshCw, AlertTriangle, Clock, CheckCircle2, AlertCircle, Plus, Search } from 'lucide-react';
+import { RefreshCw, AlertTriangle, Clock, CheckCircle2, AlertCircle, Plus, Search, Zap } from 'lucide-react';
 import { api } from '@/config/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Layout } from '@/components/common/Layout';
 import { TitleCard } from '@/components/common/title-card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { useEstadoLembrado } from '@/hooks/useEstadoLembrado';
+import { BaseTable, limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
+import type { TableColumn } from '@/core/types/base';
+import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
 
 const unwrap = (r: any) => r?.data?.data?.data ?? r?.data?.data ?? r?.data;
 
@@ -27,6 +28,87 @@ interface Evento {
   valor: number | null;
   equipamento_nome: string | null;
 }
+/** Filtro por relé, página e itens por página na URL e lembrados (NEXON-158). */
+const FILTROS_INICIAIS = { device: '', page: 1, limit: 15 };
+
+const fmtHora = (ts: string | null) => {
+  if (!ts) return '—';
+  // "YYYY-MM-DD HH:MM:SS.mmm" -> "DD/MM HH:MM:SS.mmm"
+  const [d, h] = ts.split(' ');
+  const [, mo, da] = d.split('-');
+  return `${da}/${mo} ${h ?? ''}`;
+};
+
+const colunas: TableColumn<Evento>[] = [
+  {
+    key: 'ts_fonte',
+    label: 'Hora (relé)',
+    className: 'w-[150px]',
+    render: (e) => (
+      <div className="flex items-center gap-1 font-mono text-xs">
+        {!e.hora_confiavel && (
+          <span title="Relógio do relé não estava setado — hora não confiável">
+            <AlertTriangle className="h-3 w-3 text-amber-500 shrink-0" />
+          </span>
+        )}
+        {fmtHora(e.ts_fonte)}
+      </div>
+    ),
+  },
+  {
+    key: 'device',
+    label: 'Relé',
+    render: (e) => (
+      <div className="text-xs">
+        <div className="font-medium">{e.device}</div>
+        {e.equipamento_nome && <div className="text-[11px] text-muted-foreground">{e.equipamento_nome}</div>}
+      </div>
+    ),
+  },
+  {
+    key: 'evento',
+    label: 'Evento',
+    primaryOnMobile: true,
+    render: (e) => (
+      <span className="text-xs">
+        {e.evento ?? <span className="text-muted-foreground font-mono">FUN={e.fun} INF={e.inf} <span className="text-amber-600">(sem tradução)</span></span>}
+      </span>
+    ),
+  },
+  {
+    key: 'estado',
+    label: 'Estado',
+    className: 'w-[70px]',
+    render: (e) =>
+      e.estado ? (
+        <span className={`text-[11px] px-1.5 py-0.5 rounded ${e.estado === 'on' ? 'bg-red-500/15 text-red-600' : 'bg-muted text-muted-foreground'}`}>
+          {e.estado.toUpperCase()}
+        </span>
+      ) : null,
+  },
+  {
+    key: 'tempo_relativo_ms',
+    label: 'T. relativo',
+    className: 'w-[90px]',
+    render: (e) =>
+      e.tempo_relativo_ms != null && e.tempo_relativo_ms !== 65535 ? (
+        <span className="flex items-center gap-1 text-xs font-mono"><Clock className="h-3 w-3 text-muted-foreground" />{e.tempo_relativo_ms} ms</span>
+      ) : <span className="text-xs font-mono">—</span>,
+  },
+  {
+    key: 'falta_num',
+    label: 'Falta',
+    className: 'w-[70px]',
+    render: (e) => <span className="text-xs font-mono">{e.falta_num ? e.falta_num : '—'}</span>,
+  },
+  {
+    key: 'valor',
+    label: 'Valor',
+    className: 'w-[90px]',
+    render: (e) => <span className="text-xs font-mono">{e.valor != null ? e.valor.toFixed(3) : '—'}</span>,
+  },
+];
+
 interface CodigoDesconhecido { protocolo: string; fun: number; inf: number; ocorrencias: number }
 
 /**
@@ -37,7 +119,9 @@ export function ReleEventosPage() {
   const [eventos, setEventos] = useState<Evento[]>([]);
   const [desconhecidos, setDesconhecidos] = useState<CodigoDesconhecido[]>([]);
   const [loading, setLoading] = useState(true);
-  const [device, setDevice] = useEstadoLembrado('rele-eventos:device', '');
+  const [filtros, setFiltros] = useFiltrosNaUrl('rele-eventos', FILTROS_INICIAIS);
+  const device = String(filtros.device ?? '');
+  const setDevice = (valor: string) => setFiltros((f) => ({ ...f, device: valor, page: 1 }));
   const [status, setStatus] = useState<{ tipo: 'ok' | 'erro'; msg: string } | null>(null);
   const [nomeando, setNomeando] = useState<Record<string, string>>({});
   const [auto, setAuto] = useState(true);
@@ -77,18 +161,18 @@ export function ReleEventosPage() {
     }
   };
 
-  const fmtHora = (ts: string | null) => {
-    if (!ts) return '—';
-    // "YYYY-MM-DD HH:MM:SS.mmm" -> "DD/MM HH:MM:SS.mmm"
-    const [d, h] = ts.split(' ');
-    const [, mo, da] = d.split('-');
-    return `${da}/${mo} ${h ?? ''}`;
-  };
+  // Paginação no cliente sobre os 200 eventos mais recentes que a API devolve.
+  const limite = limiteValido(filtros.limit, FILTROS_INICIAIS.limit);
+  const pagina = paginaValida(filtros.page);
+  const totalPaginas = Math.max(1, Math.ceil(eventos.length / limite));
+  // Enquanto carrega, mantém a página pedida (a lista ainda está vazia).
+  const atual = loading && eventos.length === 0 ? pagina : Math.min(pagina, totalPaginas);
 
   return (
     <Layout>
       <Layout.Main>
-        <div className="flex flex-col w-full">
+        {/* Desktop: a tela ocupa a altura e só a tabela rola (NEXON-158). */}
+        <div className="flex flex-col w-full sm:h-full">
           <TitleCard
             title="Alarmes e Eventos"
             description="Hora carimbada pelo próprio relé (ms). Ordenado pela hora da fonte, não a de chegada."
@@ -118,9 +202,10 @@ export function ReleEventosPage() {
             </div>
           )}
 
-          {/* Fila de curadoria: códigos vistos em campo sem tradução */}
+          {/* Fila de curadoria: códigos vistos em campo sem tradução. No desktop
+              tem altura máxima para não empurrar a tabela para fora da tela. */}
           {desconhecidos.length > 0 && (
-            <div className="mb-4 rounded-md border border-amber-500/40 bg-card p-3 space-y-2">
+            <div className="mb-4 rounded-md border border-amber-500/40 bg-card p-3 space-y-2 sm:max-h-48 sm:overflow-y-auto sm:shrink-0">
               <p className="text-xs text-amber-600 dark:text-amber-500 flex items-center gap-1.5">
                 <AlertTriangle className="h-3.5 w-3.5" />
                 <span><b>{desconhecidos.length} código(s) sem tradução.</b> Nomeie e o histórico é reprocessado — nada se perde.</span>
@@ -146,67 +231,22 @@ export function ReleEventosPage() {
             </div>
           )}
 
-          {loading ? (
-            <p className="text-sm text-muted-foreground">Carregando…</p>
-          ) : (
-            <div className="border rounded-md bg-card overflow-x-auto">
-            <Table className="table-minimal min-w-full">
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-[150px]">Hora (relé)</TableHead>
-                  <TableHead>Relé</TableHead>
-                  <TableHead>Evento</TableHead>
-                  <TableHead className="w-[70px]">Estado</TableHead>
-                  <TableHead className="w-[90px]">T. relativo</TableHead>
-                  <TableHead className="w-[70px]">Falta</TableHead>
-                  <TableHead className="w-[90px]">Valor</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {eventos.length === 0 && (
-                  <TableRow><TableCell colSpan={7} className="text-sm text-muted-foreground">
-                    Nenhum evento ainda. A TON drena o buffer do relé e publica aqui assim que houver trip/pickup.
-                  </TableCell></TableRow>
-                )}
-                {eventos.map((e) => (
-                  <TableRow key={e.id}>
-                    <TableCell className="font-mono text-xs">
-                      <div className="flex items-center gap-1">
-                        {!e.hora_confiavel && (
-                          <span title="Relógio do relé não estava setado — hora não confiável">
-                            <AlertTriangle className="h-3 w-3 text-amber-500 shrink-0" />
-                          </span>
-                        )}
-                        {fmtHora(e.ts_fonte)}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      <div className="font-medium">{e.device}</div>
-                      {e.equipamento_nome && <div className="text-[11px] text-muted-foreground">{e.equipamento_nome}</div>}
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      {e.evento ?? <span className="text-muted-foreground font-mono">FUN={e.fun} INF={e.inf} <span className="text-amber-600">(sem tradução)</span></span>}
-                    </TableCell>
-                    <TableCell>
-                      {e.estado && (
-                        <span className={`text-[11px] px-1.5 py-0.5 rounded ${e.estado === 'on' ? 'bg-red-500/15 text-red-600' : 'bg-muted text-muted-foreground'}`}>
-                          {e.estado.toUpperCase()}
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-xs font-mono">
-                      {e.tempo_relativo_ms != null && e.tempo_relativo_ms !== 65535 ? (
-                        <span className="flex items-center gap-1"><Clock className="h-3 w-3 text-muted-foreground" />{e.tempo_relativo_ms} ms</span>
-                      ) : '—'}
-                    </TableCell>
-                    <TableCell className="text-xs font-mono">{e.falta_num ? e.falta_num : '—'}</TableCell>
-                    <TableCell className="text-xs font-mono">{e.valor != null ? e.valor.toFixed(3) : '—'}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-            </div>
-          )}
+          <div className="sm:flex-1 sm:min-h-64">
+            <BaseTable
+              data={eventos.slice((atual - 1) * limite, atual * limite)}
+              columns={colunas}
+              pagination={{ page: atual, limit: limite, total: eventos.length, totalPages: totalPaginas }}
+              loading={loading}
+              onPageChange={(page) => setFiltros((f) => ({ ...f, page }))}
+              onLimitChange={(n) => setFiltros((f) => ({ ...f, limit: n, page: 1 }))}
+              emptyMessage={
+                device.trim()
+                  ? `Nenhum evento do relé "${device.trim()}".`
+                  : 'Nenhum evento ainda. A TON drena o buffer do relé e publica aqui assim que houver trip/pickup.'
+              }
+              emptyIcon={<Zap className="h-8 w-8 text-muted-foreground/50" />}
+            />
+          </div>
         </div>
       </Layout.Main>
     </Layout>

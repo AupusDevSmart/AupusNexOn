@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders, sonnerMockFactory } from '@/test-utils';
@@ -74,6 +74,10 @@ vi.mock('sonner', () => sonnerMockFactory());
 // Importa o componente DEPOIS dos mocks (vi.mock eh hoisted, entao OK qualquer ordem).
 import { IotCatalogPage } from './IotCatalogPage';
 
+// A BaseTable desenha a tabela (desktop) e os cartoes (celular) ao mesmo tempo;
+// no jsdom as duas existem, entao as contagens olham so a tabela.
+const tabela = () => within(screen.getByRole('table'));
+
 describe('IotCatalogPage', () => {
   // A tela lembra busca, filtro, página e aba no localStorage (useEstadoLembrado, 19/10/2026):
   // sem limpar, a busca "goodwe" do primeiro teste ficava para os seguintes
@@ -85,17 +89,16 @@ describe('IotCatalogPage', () => {
     const user = userEvent.setup();
     renderWithProviders(<IotCatalogPage />);
 
-    // Por default abre na aba "Modelos" — todos os 20 visiveis (com paginacao).
-    // Primeira pagina tem 15 itens. Sungrow tem 12, todos cabem na pagina 1.
-    const sungrowAntes = screen.getAllByText(/Sungrow/).length;
-    expect(sungrowAntes).toBeGreaterThan(0);
+    // Por default abre na aba "Modelos". Sungrow tem 12, todos cabem na pagina 1.
+    expect(tabela().getAllByText('Sungrow').length).toBeGreaterThan(0);
 
     const search = screen.getByPlaceholderText(/Buscar por fabricante ou modelo/i);
     await user.type(search, 'goodwe');
 
     // Apos filtro: so 1 modelo (GoodWe GW-MT).
-    expect(screen.getByText('GoodWe')).toBeInTheDocument();
-    // Confirma que outros fabricantes nao aparecem mais.
+    expect(tabela().getByText('GoodWe')).toBeInTheDocument();
+    expect(tabela().getAllByRole('row')).toHaveLength(2); // cabecalho + 1 linha
+    // Outros fabricantes nao aparecem mais (nem na tabela nem nos cartoes).
     expect(screen.queryByText('Sungrow')).not.toBeInTheDocument();
     expect(screen.queryByText('CHINT')).not.toBeInTheDocument();
   });
@@ -104,17 +107,18 @@ describe('IotCatalogPage', () => {
     const user = userEvent.setup();
     renderWithProviders(<IotCatalogPage />);
 
-    // Antes: ha modelos de Inversor Solar (Sungrow, GoodWe, etc.) e Medidor (CHINT).
-    // Aplicar filtro "Medidor de Energia" deve mostrar SO CHINT na tabela.
-    const tipoSelect = screen.getByRole('combobox');
-    await user.click(tipoSelect);
+    // Ha dois combobox: o filtro de tipo e o "Itens por pagina" do rodape.
+    const tipoSelect = screen
+      .getAllByRole('combobox')
+      .find((c) => c.getAttribute('aria-label') !== 'Itens por página');
+    expect(tipoSelect).toBeDefined();
+    await user.click(tipoSelect!);
 
-    // Opcao "Medidor de Energia" no dropdown.
     const option = await screen.findByRole('option', { name: /Medidor de Energia/i });
     await user.click(option);
 
-    // Apos filtro: CHINT visivel, Sungrow/GoodWe/Huawei/WEG nao.
-    expect(screen.getAllByText('CHINT').length).toBeGreaterThan(0);
+    // Apos filtro: so os 5 CHINT; Sungrow/GoodWe nao.
+    expect(tabela().getAllByText('CHINT')).toHaveLength(5);
     expect(screen.queryByText('Sungrow')).not.toBeInTheDocument();
     expect(screen.queryByText('GoodWe')).not.toBeInTheDocument();
   });
@@ -123,28 +127,25 @@ describe('IotCatalogPage', () => {
     const user = userEvent.setup();
     renderWithProviders(<IotCatalogPage />);
 
-    // PAGE_SIZE = 15. Pagina 1 deve mostrar contador "Mostrando 1 a 15 de 20".
-    expect(screen.getByText(/Mostrando/)).toHaveTextContent(/de 20 resultados/);
-    expect(screen.getByText(/Mostrando/).textContent).toContain('1');
-    expect(screen.getByText(/Mostrando/).textContent).toContain('15');
+    // 15 por pagina: "Mostrando 1 a 15 de 20 resultados".
+    const rodape = () => screen.getByText(/Mostrando/);
+    expect(rodape()).toHaveTextContent(/Mostrando\s*1\s*a\s*15\s*de\s*20\s*resultados/);
+    expect(tabela().getAllByRole('row')).toHaveLength(16); // cabecalho + 15
 
-    // Sungrow tem 12 modelos — todos devem caber na pagina 1.
-    const sungrowAntes = screen.getAllByText('Sungrow').length;
-    expect(sungrowAntes).toBe(12);
+    // Sungrow tem 12 modelos — todos na pagina 1.
+    expect(tabela().getAllByText('Sungrow')).toHaveLength(12);
 
-    // Botao "proxima pagina" — segundo chevron (chevron-right).
-    // Localiza pelo title attribute do botao (usando text proximo).
+    // Botao "proxima pagina" (chevron-right do rodape).
     const nextBtn = screen.getAllByRole('button').find(
       (b) => b.querySelector('svg.lucide-chevron-right'),
     );
     expect(nextBtn).toBeDefined();
     await user.click(nextBtn!);
 
-    // Pagina 2: 5 itens restantes (16-20). Sungrow nao deveria aparecer mais
-    // (todos 12 ficaram na pagina 1).
-    expect(screen.getByText(/Mostrando/)).toHaveTextContent(/de 20 resultados/);
+    // Pagina 2: os 5 restantes (16-20), todos CHINT.
+    expect(rodape()).toHaveTextContent(/Mostrando\s*16\s*a\s*20\s*de\s*20\s*resultados/);
+    expect(tabela().getAllByRole('row')).toHaveLength(6);
     expect(screen.queryByText('Sungrow')).not.toBeInTheDocument();
-    // CHINT tem 5 itens — todos devem aparecer.
-    expect(screen.getAllByText('CHINT').length).toBe(5);
+    expect(tabela().getAllByText('CHINT')).toHaveLength(5);
   });
 });

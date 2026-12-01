@@ -51,7 +51,7 @@ export function LogsMqttPage() {
   return (
     <Layout>
       <Layout.Main>
-        <div className="flex flex-col h-full w-full">
+        <div className="flex flex-col w-full sm:h-full">
           <TitleCard
             title="Logs MQTT"
             description="Logs gerados pelas regras de monitoramento MQTT"
@@ -91,7 +91,7 @@ export function LogsMqttPage() {
             </div>
           )}
 
-          <div className="flex-1 min-h-0 overflow-hidden">
+          <div className="sm:flex-1 sm:min-h-64">
             <BaseTable
               data={logs as any}
               columns={logsMqttTableColumns as any}
@@ -100,9 +100,10 @@ export function LogsMqttPage() {
                 page: filters.page,
                 limit: filters.limit,
                 total,
-                totalPages: Math.ceil(total / filters.limit),
+                totalPages: Math.max(1, Math.ceil(total / filters.limit)),
               }}
               onPageChange={(page) => setFilters({ page })}
+              onLimitChange={(limit) => setFilters({ limit, page: 1 })}
               onView={(log: any) => openModal('view', log)}
               // Log não se apaga (spec NEXON-20, PER-44): comando nunca; alarme só equipe Aupus.
               onDelete={capacidades.global ? (log: any) => {

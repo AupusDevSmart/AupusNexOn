@@ -1,28 +1,15 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, Copy, Trash2, Pencil, Cpu, Tag, Search, ChevronLeft, ChevronRight, Download, Upload } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Plus, Copy, Cpu, Tag, Download, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { baixarTemplateModelo, parseModeloPlanilha, type ModeloImportado } from './catalogo-planilha';
-import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Layout } from '@/components/common/Layout';
 import { TitleCard } from '@/components/common/title-card';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+import { BaseFilters } from '@/core/components/common/base-filters/BaseFilters';
+import { BaseTable, limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
+import type { FilterConfig, TableColumn } from '@/core/types/base';
 import {
   useDuplicateIotDeviceModelo,
   useIotDeviceModelos,
@@ -37,74 +24,213 @@ import type {
 import { formatApiError } from '@/utils/api-error';
 import { TipoFormModal } from './TipoFormModal';
 import { ModeloFormModal } from './ModeloFormModal';
-import { useEstadoLembrado } from '@/hooks/useEstadoLembrado';
+import { useEstadoLembrado, useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
 
 type TipoModalState = { open: false } | { open: true; tipo: IotDeviceTipo | null };
 type ModeloModalState =
   | { open: false }
   | { open: true; modelo: IotDeviceModelo | null; importData?: ModeloImportado };
 
-const PAGE_SIZE = 15;
+type Aba = 'modelos' | 'tipos';
 
-interface PaginationBarProps {
-  page: number;
-  totalPages: number;
-  total: number;
-  pageSize: number;
-  onPageChange: (page: number) => void;
+/** Busca, filtro, página e itens por página na URL e lembrados, um conjunto por aba (NEXON-158). */
+const FILTROS_MODELOS = { search: '', tipo: 'all', page: 1, limit: 15 };
+const FILTROS_TIPOS = { search: '', page: 1, limit: 15 };
+
+/** Paginação no cliente: página dentro do fim e o recorte da lista. */
+function paginar<T>(lista: T[], page: unknown, limit: unknown, padrao: number, carregando: boolean) {
+  const limite = limiteValido(limit, padrao);
+  const pedida = paginaValida(page);
+  const totalPages = Math.max(1, Math.ceil(lista.length / limite));
+  // Enquanto carrega, mantém a página pedida (a lista ainda está vazia).
+  const atual = carregando && lista.length === 0 ? pedida : Math.min(pedida, totalPages);
+  return {
+    itens: lista.slice((atual - 1) * limite, atual * limite),
+    pagination: { page: atual, limit: limite, total: lista.length, totalPages },
+  };
 }
 
-function PaginationBar({ page, totalPages, total, pageSize, onPageChange }: PaginationBarProps) {
-  if (totalPages <= 1) return null;
+interface ModelosTabProps {
+  modelos: IotDeviceModelo[];
+  tipos: IotDeviceTipo[];
+  carregando: boolean;
+  onNovo: () => void;
+  onEditar: (m: IotDeviceModelo) => void;
+  onDuplicar: (m: IotDeviceModelo) => void;
+  onExcluir: (m: IotDeviceModelo) => void;
+  onTemplate: () => void;
+  onImportar: (file: File) => void;
+}
 
-  const from = (page - 1) * pageSize + 1;
-  const to = Math.min(page * pageSize, total);
+function ModelosTab({ modelos, tipos, carregando, onNovo, onEditar, onDuplicar, onExcluir, onTemplate, onImportar }: ModelosTabProps) {
+  const [filtros, setFiltros] = useFiltrosNaUrl('iot:modelos', FILTROS_MODELOS);
+  const fileImportRef = useRef<HTMLInputElement>(null);
+  const busca = String(filtros.search ?? '');
+  const tipoFiltro = String(filtros.tipo ?? 'all');
+  const tipoById = useMemo(() => new Map(tipos.map((t) => [t.id, t])), [tipos]);
 
-  const visiblePages = Array.from({ length: totalPages }, (_, i) => i + 1).filter(
-    (p) => p === 1 || p === totalPages || Math.abs(p - page) <= 1,
-  );
+  const filtrados = useMemo(() => {
+    const q = busca.trim().toLowerCase();
+    return modelos.filter((m) => {
+      if (tipoFiltro !== 'all' && tipoById.get(m.tipo_id)?.codigo !== tipoFiltro) return false;
+      if (q && !`${m.fabricante} ${m.modelo}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [modelos, busca, tipoFiltro, tipoById]);
+
+  const { itens, pagination } = paginar(filtrados, filtros.page, filtros.limit, FILTROS_MODELOS.limit, carregando);
+
+  const filtrosConfig: FilterConfig[] = [
+    { key: 'search', label: 'Buscar', type: 'search', placeholder: 'Buscar por fabricante ou modelo...' },
+    {
+      key: 'tipo',
+      label: 'Tipo',
+      type: 'select',
+      placeholder: 'Filtrar por tipo',
+      options: [{ value: 'all', label: 'Todos os tipos' }, ...tipos.map((t) => ({ value: t.codigo, label: t.nome }))],
+    },
+  ];
+
+  const colunas: TableColumn<IotDeviceModelo>[] = [
+    { key: 'fabricante', label: 'Fabricante', render: (m) => <span className="font-medium">{m.fabricante}</span> },
+    { key: 'modelo', label: 'Modelo', primaryOnMobile: true, render: (m) => <span className="font-medium">{m.modelo}</span> },
+    {
+      key: 'tipo',
+      label: 'Tipo',
+      render: (m) => {
+        const tipo = tipoById.get(m.tipo_id);
+        return tipo
+          ? <span className="text-muted-foreground">{`${tipo.nome} (${tipo.codigo})`}</span>
+          : <span className="text-destructive">tipo órfão</span>;
+      },
+    },
+    { key: 'protocolo', label: 'Protocolo', render: (m) => <span className="text-muted-foreground uppercase text-xs">{m.protocolo}</span> },
+  ];
+
+  const semTipos = tipos.length === 0;
 
   return (
-    <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-2 sm:px-4 py-3 border-t">
-      <div className="text-sm text-muted-foreground">
-        Mostrando <span className="font-medium">{from}</span> a{' '}
-        <span className="font-medium">{to}</span> de{' '}
-        <span className="font-medium">{total}</span> resultados
-      </div>
-      <div className="flex items-center space-x-2">
-        <button
-          className="btn-minimal-outline h-8 w-8 p-0 flex items-center justify-center overflow-visible"
-          onClick={() => onPageChange(page - 1)}
-          disabled={page === 1}
-        >
-          <ChevronLeft className="h-4 w-4 shrink-0" />
-        </button>
-        <div className="flex items-center space-x-1">
-          {visiblePages.map((p, idx, arr) => {
-            const showEllipsisBefore = idx > 0 && p - arr[idx - 1] > 1;
-            const btnClass =
-              page === p
-                ? 'btn-minimal-primary w-8 h-8 p-0 flex items-center justify-center'
-                : 'btn-minimal-outline w-8 h-8 p-0 flex items-center justify-center';
-            return (
-              <Fragment key={p}>
-                {showEllipsisBefore && (
-                  <span className="px-2 text-muted-foreground">...</span>
-                )}
-                <button className={btnClass} onClick={() => onPageChange(p)}>
-                  {p}
-                </button>
-              </Fragment>
-            );
-          })}
+    <div className="flex flex-col w-full sm:flex-1 sm:min-h-0">
+      <div className="flex flex-col lg:flex-row gap-3 mb-6 lg:items-start">
+        <div className="flex-1">
+          <BaseFilters
+            filters={filtros}
+            config={filtrosConfig}
+            onFilterChange={(m) => setFiltros((f) => ({ ...f, ...m, page: 1 }))}
+          />
         </div>
-        <button
-          className="btn-minimal-outline h-8 w-8 p-0 flex items-center justify-center overflow-visible"
-          onClick={() => onPageChange(page + 1)}
-          disabled={page === totalPages}
-        >
-          <ChevronRight className="h-4 w-4 shrink-0" />
+        <div className="flex flex-row gap-2 w-full lg:w-auto">
+          <button className="btn-minimal-outline flex-1 lg:flex-none whitespace-nowrap" onClick={onTemplate} disabled={semTipos}>
+            <Download className="h-4 w-4 md:mr-2" /><span className="hidden md:inline">Template</span>
+          </button>
+          <button className="btn-minimal-outline flex-1 lg:flex-none whitespace-nowrap" onClick={() => fileImportRef.current?.click()} disabled={semTipos}>
+            <Upload className="h-4 w-4 md:mr-2" /><span className="hidden md:inline">Importar</span>
+          </button>
+          <input ref={fileImportRef} type="file" accept=".xlsx" className="hidden"
+            onChange={(e) => { const f = e.target.files?.[0]; if (f) onImportar(f); e.currentTarget.value = ''; }} />
+          <button
+            className="btn-minimal-primary flex-1 lg:flex-none whitespace-nowrap"
+            onClick={onNovo}
+            disabled={semTipos}
+            title={semTipos ? 'Crie um tipo antes' : undefined}
+          >
+            <Plus className="h-4 w-4 md:mr-2" /><span className="hidden md:inline">Novo modelo</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Desktop: só a tabela rola (NEXON-158). */}
+      <div className="sm:flex-1 sm:min-h-64">
+        <BaseTable
+          data={itens}
+          columns={colunas}
+          pagination={pagination}
+          loading={carregando}
+          onPageChange={(page) => setFiltros((f) => ({ ...f, page }))}
+          onLimitChange={(n) => setFiltros((f) => ({ ...f, limit: n, page: 1 }))}
+          onEdit={onEditar}
+          onDelete={onExcluir}
+          customActions={[{ key: 'duplicar', label: 'Duplicar', icon: Copy, handler: onDuplicar }]}
+          emptyMessage={modelos.length === 0 ? 'Nenhum modelo cadastrado.' : 'Nenhum modelo corresponde aos filtros.'}
+          emptyIcon={<Cpu className="h-8 w-8 text-muted-foreground/50" />}
+        />
+      </div>
+    </div>
+  );
+}
+
+interface TiposTabProps {
+  tipos: IotDeviceTipo[];
+  modelos: IotDeviceModelo[];
+  carregando: boolean;
+  onNovo: () => void;
+  onEditar: (t: IotDeviceTipo) => void;
+  onExcluir: (t: IotDeviceTipo) => void;
+}
+
+function TiposTab({ tipos, modelos, carregando, onNovo, onEditar, onExcluir }: TiposTabProps) {
+  const [filtros, setFiltros] = useFiltrosNaUrl('iot:tipos', FILTROS_TIPOS);
+  const busca = String(filtros.search ?? '');
+
+  const modelosPorTipo = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const x of modelos) m.set(x.tipo_id, (m.get(x.tipo_id) ?? 0) + 1);
+    return m;
+  }, [modelos]);
+
+  const filtrados = useMemo(() => {
+    const q = busca.trim().toLowerCase();
+    if (!q) return tipos;
+    return tipos.filter((t) => t.nome.toLowerCase().includes(q) || t.codigo.toLowerCase().includes(q));
+  }, [tipos, busca]);
+
+  const { itens, pagination } = paginar(filtrados, filtros.page, filtros.limit, FILTROS_TIPOS.limit, carregando);
+
+  const filtrosConfig: FilterConfig[] = [
+    { key: 'search', label: 'Buscar', type: 'search', placeholder: 'Buscar por nome ou código...' },
+  ];
+
+  const colunas: TableColumn<IotDeviceTipo>[] = [
+    { key: 'codigo', label: 'Código', render: (t) => <span className="font-mono text-xs">{t.codigo}</span> },
+    { key: 'nome', label: 'Nome', primaryOnMobile: true },
+    {
+      key: 'modelos',
+      label: 'Modelos',
+      align: 'right',
+      className: 'text-right',
+      render: (t) => <span className="text-muted-foreground tabular-nums">{modelosPorTipo.get(t.id) ?? 0}</span>,
+    },
+  ];
+
+  return (
+    <div className="flex flex-col w-full sm:flex-1 sm:min-h-0">
+      <div className="flex flex-col lg:flex-row gap-3 mb-6 lg:items-start">
+        <div className="flex-1">
+          <BaseFilters
+            filters={filtros}
+            config={filtrosConfig}
+            onFilterChange={(m) => setFiltros((f) => ({ ...f, ...m, page: 1 }))}
+          />
+        </div>
+        <button className="btn-minimal-primary w-full lg:w-auto whitespace-nowrap" onClick={onNovo}>
+          <Plus className="mr-2 h-4 w-4" /><span>Novo tipo</span>
         </button>
+      </div>
+
+      {/* Desktop: só a tabela rola (NEXON-158). */}
+      <div className="sm:flex-1 sm:min-h-64">
+        <BaseTable
+          data={itens}
+          columns={colunas}
+          pagination={pagination}
+          loading={carregando}
+          onPageChange={(page) => setFiltros((f) => ({ ...f, page }))}
+          onLimitChange={(n) => setFiltros((f) => ({ ...f, limit: n, page: 1 }))}
+          onEdit={onEditar}
+          onDelete={onExcluir}
+          emptyMessage={tipos.length === 0 ? 'Nenhum tipo cadastrado.' : 'Nenhum tipo corresponde ao filtro.'}
+          emptyIcon={<Tag className="h-8 w-8 text-muted-foreground/50" />}
+        />
       </div>
     </div>
   );
@@ -121,7 +247,6 @@ export function IotCatalogPage() {
   const [tipoModal, setTipoModal] = useState<TipoModalState>({ open: false });
   const [modeloModal, setModeloModal] = useState<ModeloModalState>({ open: false });
   const [templateDialog, setTemplateDialog] = useState(false);
-  const fileImportRef = useRef<HTMLInputElement>(null);
 
   const baixarTemplate = async (tipo: IotDeviceTipo) => {
     setTemplateDialog(false);
@@ -136,74 +261,20 @@ export function IotCatalogPage() {
     } catch (e: any) { toast.error('Falha ao importar: ' + (e?.message || e)); }
   };
 
-  // Filtros
-  // Busca, filtro, página e aba lembrados para a próxima visita.
-  const [modeloSearch, setModeloSearch] = useEstadoLembrado('iot:modelos:busca', '');
-  const [modeloTipoFilter, setModeloTipoFilter] = useEstadoLembrado<string>('iot:modelos:tipo', 'all');
-  const [tipoSearch, setTipoSearch] = useEstadoLembrado('iot:tipos:busca', '');
-
-  // Paginação
-  const [modeloPage, setModeloPage] = useEstadoLembrado('iot:modelos:pagina', 1);
-  const [tipoPage, setTipoPage] = useEstadoLembrado('iot:tipos:pagina', 1);
-  const [aba, setAba] = useEstadoLembrado('iot:aba', 'modelos');
+  // Aba no endereço (`?aba=tipos`) e lembrada; cada aba guarda a própria busca e página (NEXON-158).
+  const [params, setParams] = useSearchParams();
+  const [abaLembrada, setAbaLembrada] = useEstadoLembrado<Aba>('iot:aba', 'modelos');
+  const abaUrl = params.get('aba');
+  const aba: Aba = abaUrl === 'tipos' || abaUrl === 'modelos' ? abaUrl : abaLembrada === 'tipos' ? 'tipos' : 'modelos';
+  // Trocar de aba limpa a URL da outra; a nova volta com o que tinha da última vez.
+  const trocarAba = (nova: string) => {
+    const proxima: Aba = nova === 'tipos' ? 'tipos' : 'modelos';
+    setAbaLembrada(proxima);
+    setParams({ aba: proxima }, { replace: true });
+  };
 
   const tipos = tiposQuery.data ?? [];
   const modelos = modelosQuery.data ?? [];
-  const tipoById = new Map(tipos.map((t) => [t.id, t]));
-
-  const modelosFiltrados = useMemo(() => {
-    const q = modeloSearch.trim().toLowerCase();
-    return modelos.filter((m) => {
-      if (modeloTipoFilter !== 'all') {
-        const tipo = tipoById.get(m.tipo_id);
-        if (tipo?.codigo !== modeloTipoFilter) return false;
-      }
-      if (q) {
-        const hay = `${m.fabricante} ${m.modelo}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [modelos, modeloSearch, modeloTipoFilter, tipoById]);
-
-  const tiposFiltrados = useMemo(() => {
-    const q = tipoSearch.trim().toLowerCase();
-    if (!q) return tipos;
-    return tipos.filter(
-      (t) =>
-        t.nome.toLowerCase().includes(q) || t.codigo.toLowerCase().includes(q),
-    );
-  }, [tipos, tipoSearch]);
-
-  // Resetar para página 1 quando filtros mudam ou lista encolhe. Pula o
-  // mount: a página lembrada da última visita tem que sobreviver.
-  const filtroModeloRef = useRef(`${modeloSearch}|${modeloTipoFilter}`);
-  useEffect(() => {
-    const atual = `${modeloSearch}|${modeloTipoFilter}`;
-    if (filtroModeloRef.current === atual) return;
-    filtroModeloRef.current = atual;
-    setModeloPage(1);
-  }, [modeloSearch, modeloTipoFilter, setModeloPage]);
-  const filtroTipoRef = useRef(tipoSearch);
-  useEffect(() => {
-    if (filtroTipoRef.current === tipoSearch) return;
-    filtroTipoRef.current = tipoSearch;
-    setTipoPage(1);
-  }, [tipoSearch, setTipoPage]);
-
-  const modelosTotalPages = Math.max(1, Math.ceil(modelosFiltrados.length / PAGE_SIZE));
-  const tiposTotalPages = Math.max(1, Math.ceil(tiposFiltrados.length / PAGE_SIZE));
-  // A página lembrada pode passar do fim se a lista encolheu desde a última visita.
-  const paginaModelo = Math.min(modeloPage, modelosTotalPages);
-  const paginaTipo = Math.min(tipoPage, tiposTotalPages);
-  const modelosPagina = modelosFiltrados.slice(
-    (paginaModelo - 1) * PAGE_SIZE,
-    paginaModelo * PAGE_SIZE,
-  );
-  const tiposPagina = tiposFiltrados.slice(
-    (paginaTipo - 1) * PAGE_SIZE,
-    paginaTipo * PAGE_SIZE,
-  );
 
   const handleDeleteTipo = async (t: IotDeviceTipo) => {
     const linked = modelos.filter((m) => m.tipo_id === t.id).length;
@@ -242,7 +313,8 @@ export function IotCatalogPage() {
   return (
     <Layout>
       <Layout.Main>
-        <Tabs value={aba} onValueChange={setAba} className="w-full">
+        {/* Desktop: a tela ocupa a altura e só a tabela rola (NEXON-158). */}
+        <Tabs value={aba} onValueChange={trocarAba} className="flex flex-col w-full sm:h-full">
           <TitleCard
             title="Drivers de Equipamento"
             description="Tipos de dispositivo e modelos (Modbus mapping) consumidos pelo editor de topologia e pelo gerador de firmware."
@@ -258,227 +330,28 @@ export function IotCatalogPage() {
             }
           />
 
-          {/* MODELOS */}
-          <TabsContent value="modelos" className="mt-0">
-            <div className="flex flex-col lg:flex-row gap-3 mb-6 lg:items-start">
-              <div className="grid flex-1 gap-3 grid-cols-[repeat(auto-fit,minmax(14rem,1fr))]">
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    placeholder="Buscar por fabricante ou modelo..."
-                    value={modeloSearch}
-                    onChange={(e) => setModeloSearch(e.target.value)}
-                    className="pl-9"
-                  />
-                </div>
-                <Select value={modeloTipoFilter} onValueChange={setModeloTipoFilter}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Filtrar por tipo" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Todos os tipos</SelectItem>
-                    {tipos.map((t) => (
-                      <SelectItem key={t.id} value={t.codigo}>
-                        {t.nome}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex flex-row gap-2 w-full lg:w-auto">
-                <button className="btn-minimal-outline flex-1 lg:flex-none whitespace-nowrap" onClick={() => setTemplateDialog(true)} disabled={tipos.length === 0}>
-                  <Download className="h-4 w-4 md:mr-2" /><span className="hidden md:inline">Template</span>
-                </button>
-                <button className="btn-minimal-outline flex-1 lg:flex-none whitespace-nowrap" onClick={() => fileImportRef.current?.click()} disabled={tipos.length === 0}>
-                  <Upload className="h-4 w-4 md:mr-2" /><span className="hidden md:inline">Importar</span>
-                </button>
-                <input ref={fileImportRef} type="file" accept=".xlsx" className="hidden"
-                  onChange={(e) => { const f = e.target.files?.[0]; if (f) onImportPlanilha(f); e.currentTarget.value = ''; }} />
-                <button
-                  className="btn-minimal-primary flex-1 lg:flex-none whitespace-nowrap"
-                  onClick={() => setModeloModal({ open: true, modelo: null })}
-                  disabled={tipos.length === 0}
-                  title={tipos.length === 0 ? 'Crie um tipo antes' : undefined}
-                >
-                  <Plus className="h-4 w-4 md:mr-2" /><span className="hidden md:inline">Novo modelo</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="border rounded-md bg-card overflow-x-auto">
-                <Table className="table-minimal min-w-full">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Fabricante</TableHead>
-                      <TableHead>Modelo</TableHead>
-                      <TableHead>Tipo</TableHead>
-                      <TableHead>Protocolo</TableHead>
-                      <TableHead className="text-right">Acoes</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {modelosQuery.isLoading ? (
-                      <TableRow>
-                        <TableCell colSpan={5} className="text-center text-muted-foreground py-6">
-                          Carregando...
-                        </TableCell>
-                      </TableRow>
-                    ) : modelos.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={5} className="text-center text-muted-foreground py-6">
-                          Nenhum modelo cadastrado
-                        </TableCell>
-                      </TableRow>
-                    ) : modelosFiltrados.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={5} className="text-center text-muted-foreground py-6">
-                          Nenhum modelo corresponde aos filtros
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      modelosPagina.map((m) => {
-                        const tipo = tipoById.get(m.tipo_id);
-                        return (
-                          <TableRow key={m.id} className="hover:bg-muted/50">
-                            <TableCell className="font-medium">{m.fabricante}</TableCell>
-                            <TableCell>{m.modelo}</TableCell>
-                            <TableCell className="text-muted-foreground">
-                              {tipo ? `${tipo.nome} (${tipo.codigo})` : <span className="text-destructive">tipo orfao</span>}
-                            </TableCell>
-                            <TableCell className="text-muted-foreground uppercase text-xs">{m.protocolo}</TableCell>
-                            <TableCell className="text-right">
-                              <div className="flex justify-end gap-1">
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={() => setModeloModal({ open: true, modelo: m })}
-                                  title="Editar"
-                                >
-                                  <Pencil className="h-4 w-4" />
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={() => handleDuplicate(m)}
-                                  title="Duplicar"
-                                >
-                                  <Copy className="h-4 w-4" />
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={() => handleDeleteModelo(m)}
-                                  title="Deletar"
-                                >
-                                  <Trash2 className="h-4 w-4 text-destructive" />
-                                </Button>
-                              </div>
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })
-                    )}
-                  </TableBody>
-                </Table>
-                <PaginationBar
-                  page={paginaModelo}
-                  totalPages={modelosTotalPages}
-                  total={modelosFiltrados.length}
-                  pageSize={PAGE_SIZE}
-                  onPageChange={setModeloPage}
-                />
-            </div>
-          </TabsContent>
-
-          {/* TIPOS */}
-          <TabsContent value="tipos" className="mt-0">
-            <div className="flex flex-col lg:flex-row gap-3 mb-6 lg:items-start">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Buscar por nome ou codigo..."
-                  value={tipoSearch}
-                  onChange={(e) => setTipoSearch(e.target.value)}
-                  className="pl-9"
-                />
-              </div>
-              <button className="btn-minimal-primary w-full lg:w-auto whitespace-nowrap" onClick={() => setTipoModal({ open: true, tipo: null })}>
-                <Plus className="mr-2 h-4 w-4" /><span>Novo tipo</span>
-              </button>
-            </div>
-
-            <div className="border rounded-md bg-card overflow-x-auto">
-                <Table className="table-minimal min-w-full">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Codigo</TableHead>
-                      <TableHead>Nome</TableHead>
-                      <TableHead className="text-right">Modelos</TableHead>
-                      <TableHead className="text-right">Acoes</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {tiposQuery.isLoading ? (
-                      <TableRow>
-                        <TableCell colSpan={4} className="text-center text-muted-foreground py-6">
-                          Carregando...
-                        </TableCell>
-                      </TableRow>
-                    ) : tipos.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={4} className="text-center text-muted-foreground py-6">
-                          Nenhum tipo cadastrado
-                        </TableCell>
-                      </TableRow>
-                    ) : tiposFiltrados.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={4} className="text-center text-muted-foreground py-6">
-                          Nenhum tipo corresponde ao filtro
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      tiposPagina.map((t) => {
-                        const count = modelos.filter((m) => m.tipo_id === t.id).length;
-                        return (
-                          <TableRow key={t.id} className="hover:bg-muted/50">
-                            <TableCell className="font-mono text-xs">{t.codigo}</TableCell>
-                            <TableCell>{t.nome}</TableCell>
-                            <TableCell className="text-right text-muted-foreground">{count}</TableCell>
-                            <TableCell className="text-right">
-                              <div className="flex justify-end gap-1">
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={() => setTipoModal({ open: true, tipo: t })}
-                                  title="Editar"
-                                >
-                                  <Pencil className="h-4 w-4" />
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={() => handleDeleteTipo(t)}
-                                  title="Deletar"
-                                >
-                                  <Trash2 className="h-4 w-4 text-destructive" />
-                                </Button>
-                              </div>
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })
-                    )}
-                  </TableBody>
-                </Table>
-                <PaginationBar
-                  page={paginaTipo}
-                  totalPages={tiposTotalPages}
-                  total={tiposFiltrados.length}
-                  pageSize={PAGE_SIZE}
-                  onPageChange={setTipoPage}
-                />
-            </div>
-          </TabsContent>
+          {aba === 'modelos' ? (
+            <ModelosTab
+              modelos={modelos}
+              tipos={tipos}
+              carregando={modelosQuery.isLoading}
+              onNovo={() => setModeloModal({ open: true, modelo: null })}
+              onEditar={(m) => setModeloModal({ open: true, modelo: m })}
+              onDuplicar={(m) => void handleDuplicate(m)}
+              onExcluir={(m) => void handleDeleteModelo(m)}
+              onTemplate={() => setTemplateDialog(true)}
+              onImportar={(f) => void onImportPlanilha(f)}
+            />
+          ) : (
+            <TiposTab
+              tipos={tipos}
+              modelos={modelos}
+              carregando={tiposQuery.isLoading}
+              onNovo={() => setTipoModal({ open: true, tipo: null })}
+              onEditar={(t) => setTipoModal({ open: true, tipo: t })}
+              onExcluir={(t) => void handleDeleteTipo(t)}
+            />
+          )}
         </Tabs>
 
         {tipoModal.open && (

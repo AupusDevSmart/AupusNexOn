@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useMemo } from 'react';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
+import { limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
 import { RegraNotificacaoLinha, RegrasNotificacaoService } from '@/services/regras-notificacao.services';
 
 const initialFilters = {
@@ -8,7 +9,7 @@ const initialFilters = {
   canal: 'all',
   ativo: 'all',
   page: 1,
-  limit: 20,
+  limit: 25,
 };
 
 export type FiltrosRegras = typeof initialFilters;
@@ -17,7 +18,12 @@ export function useRegrasNotificacao() {
   const [regras, setRegras] = useState<RegraNotificacaoLinha[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [filters, setFilters] = useFiltrosNaUrl('configuracoes:notificacoes', initialFilters);
+  const [filtrosBrutos, setFilters] = useFiltrosNaUrl('configuracoes:notificacoes', initialFilters);
+  // Página e itens por página da URL saneados (NEXON-158).
+  const filters = useMemo(
+    () => ({ ...filtrosBrutos, page: paginaValida(filtrosBrutos.page), limit: limiteValido(filtrosBrutos.limit, initialFilters.limit) }),
+    [filtrosBrutos],
+  );
 
   const fetchRegras = useCallback(async () => {
     try {

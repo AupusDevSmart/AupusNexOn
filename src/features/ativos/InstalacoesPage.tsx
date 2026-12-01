@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Boxes, Factory, MapPin, RefreshCw } from 'lucide-react';
 import { Layout } from '@/core/components/common/Layout';
 import { TitleCard } from '@/core/components/common/title-card';
-import { BaseTable } from '@/core/components/common/base-table/BaseTable';
+import { BaseTable, limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
 import { BaseFilters } from '@/core/components/common/base-filters/BaseFilters';
 import { UnidadeModal } from '@/core/features/unidades/components/unidade-modal';
 import type { Unidade } from '@/core/features/unidades/types';
@@ -85,6 +85,9 @@ export default function InstalacoesPage() {
   const navigate = useNavigate();
   const { isAdmin } = useUserStore();
   const [filtros, setFiltros] = useFiltrosNaUrl('ativos:instalacoes', inicial);
+  // Página e itens por página da URL saneados (NEXON-158).
+  const limite = limiteValido(filtros.limit, inicial.limit);
+  const paginaAtual = paginaValida(filtros.page);
 
   const {
     unidades,
@@ -97,8 +100,8 @@ export default function InstalacoesPage() {
   } = useUnidades({
     search: filtros.search || undefined,
     proprietarioId: filtros.proprietarioId !== 'all' ? filtros.proprietarioId : undefined,
-    page: filtros.page,
-    limit: filtros.limit,
+    page: paginaAtual,
+    limit: limite,
     orderBy: 'nome',
     orderDirection: 'asc',
   });
@@ -119,10 +122,10 @@ export default function InstalacoesPage() {
 
   const total = paginacaoApi?.total ?? (unidades as Unidade[]).length;
   const pagination = {
-    page: filtros.page,
-    limit: filtros.limit,
+    page: paginaAtual,
+    limit: limite,
     total,
-    totalPages: Math.max(1, Math.ceil(total / filtros.limit)),
+    totalPages: Math.max(1, Math.ceil(total / limite)),
   };
 
   const verEquipamentos = useCallback(
@@ -138,7 +141,7 @@ export default function InstalacoesPage() {
   return (
     <Layout>
       <Layout.Main>
-        <div className="flex flex-col h-full w-full">
+        <div className="flex flex-col w-full sm:h-full">
           <TitleCard title="Instalações" description="Instalações de todas as plantas" />
 
           <div className="flex flex-col lg:flex-row gap-3 mb-6 lg:items-start">
@@ -173,13 +176,14 @@ export default function InstalacoesPage() {
             </div>
           )}
 
-          <div className="flex-1 min-h-0">
+          <div className="sm:flex-1 sm:min-h-64">
             <BaseTable
               data={unidades as Unidade[]}
               columns={colunas}
               pagination={pagination}
               loading={isLoading}
               onPageChange={(page) => setFiltros((f) => ({ ...f, page }))}
+              onLimitChange={(limit) => setFiltros((f) => ({ ...f, limit, page: 1 }))}
               onView={(u) => openModal('view', u)}
               onEdit={isAdmin() ? (u) => openModal('edit', u) : undefined}
               customActions={[
