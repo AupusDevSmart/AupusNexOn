@@ -28,7 +28,8 @@ enum Estado : uint8_t { PARADO = 0, PARTINDO = 1, GIRANDO = 2 };
 const char* estadoNome(Estado e);
 
 // Passo da partida (dentro de PARTINDO)
-enum Passo : uint8_t { P_NENHUM = 0, P_PRESSAO = 1, P_GIRO = 2 };
+// P_LIBERA (01/12/2026, Pivo 11): BO "pivo ligado" (libera parte aerea) ja' alta, esperando tensao/seguranca
+enum Passo : uint8_t { P_NENHUM = 0, P_PRESSAO = 1, P_GIRO = 2, P_LIBERA = 3 };
 const char* passoNome(Passo p);
 
 // Motivo da ultima parada (spec 8.6) + extras desta implementacao (9..)
@@ -68,6 +69,10 @@ struct Config {
     uint32_t tol_lado_ms        = 0;        // girando: retorno do sentido em 0 por isto -> desliga
     uint32_t sem_posicao_ms     = 30000;    // sem leitura do encoder por isto -> alerta erro_posicao (nao para)
     uint32_t janela_giro_ms     = 600000;   // "angulo mudando" dentro desta janela
+    // Partida com liberacao da parte aerea (glue: so' quando ha' BO "pivo ligado"): o ligar NAO confere
+    // tensao/seguranca na hora; espera ate' isto as duas irem a 1 (com a BO ja' alta) antes da bomba.
+    // 0 = confere na hora e recusa (condicao_partida), como antes.
+    uint32_t espera_libera_ms   = 0;
 };
 
 static const int MAX_FAIXAS = 4;   // trechos sem canhao por ordem
@@ -154,6 +159,7 @@ private:
     void _ir(Estado e);
     void _evento(const char* t, const char* d) { if (_ouv) _ouv->aoEvento(t, d); }
     void _acionarLado(uint32_t now);
+    void _iniciarPartida(uint32_t now);
     void _entrarGirando(uint32_t now);
     void _avaliarCanhao(uint32_t now);
     bool _canhaoNaFaixaOff() const;

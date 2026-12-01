@@ -269,6 +269,34 @@ int main() {
         CHECK(b.m.saidas().esq && !b.m.saidas().dir && b.dirJuntas == 0, "18 so' a esquerda");
     }
 
+    // 19-21) Liberacao da parte aerea (BO "pivo ligado", 01/12): liga sem conferir tensao/seguranca,
+    //        espera ate' 5 s as duas irem a 1; so' entao a bomba. Sem vir: desliga (condicao_partida).
+    {
+        Config c; c.espera_libera_ms = 5000; Painel b(c); b.tensao = false; b.seguranca = false; b.rodar(200);
+        char mot[40] = "x";
+        CHECK(b.ligar(plano(), mot) && !mot[0], "19 sem tensao/seguranca: ACEITA o ligar");
+        b.rodar(500);
+        CHECK(b.m.estado() == PARTINDO && b.m.passo() == P_LIBERA && !b.m.saidas().bomba, "19 esperando a liberacao, bomba OFF");
+        b.rodar(1500); b.tensao = true; b.seguranca = true; b.rodar(200);
+        CHECK(b.m.passo() == P_PRESSAO && b.m.saidas().bomba, "19 tensao veio em 2 s: bomba liga");
+        CHECK(b.ate(GIRANDO, 10000), "19 segue ate' girando");
+    }
+    {
+        Config c; c.espera_libera_ms = 5000; Painel b(c); b.tensao = false; b.rodar(200);
+        CHECK(b.ligar(plano()), "20 aceita");
+        b.rodar(4800);
+        CHECK(b.m.estado() == PARTINDO && !b.m.saidas().bomba, "20 ainda esperando em 4,8 s");
+        b.rodar(400);
+        CHECK(b.m.estado() == PARADO && b.m.motivo() == M_CONDICAO_PARTIDA, "20 sem tensao em 5 s: desliga condicao_partida");
+        CHECK(!b.m.saidas().bomba && !b.m.saidas().dir && !b.m.saidas().esq, "20 nada ligou");
+    }
+    {
+        Config c; c.espera_libera_ms = 5000; Painel b(c);
+        CHECK(b.ligar(plano()), "21 tensao ja' ok: aceita");
+        b.rodar(100);
+        CHECK(b.m.saidas().bomba && b.m.passo() == P_PRESSAO, "21 bomba no 1o tick");
+    }
+
     printf("\n%d/%d ok\n", total - falhas, total);
     return falhas ? 1 : 0;
 }

@@ -19,6 +19,7 @@ const char* passoNome(Passo p) {
         case P_NENHUM:  return "";
         case P_PRESSAO: return "pressao";
         case P_GIRO:    return "giro";
+        case P_LIBERA:  return "libera";
     }
     return "?";
 }
@@ -112,7 +113,8 @@ bool Maquina::ligar(const Plano& p, uint32_t now, char* motivo, size_t msz) {
         return false;
     }
     // Condicao de partida (spec 6.2 item 1): tensao e seguranca ok, senao NAO executa.
-    if ((_cfg.tem_tensao && !_in.tensao) || (_cfg.tem_seguranca && !_in.seguranca)) {
+    // Com liberacao da parte aerea (espera_libera_ms > 0) a conferencia fica para o P_LIBERA.
+    if (!_cfg.espera_libera_ms && ((_cfg.tem_tensao && !_in.tensao) || (_cfg.tem_seguranca && !_in.seguranca))) {
         _motivo = M_CONDICAO_PARTIDA;
         _evento("parado", "condicao_partida");
         copia(motivo, "condicao_partida", msz);
@@ -130,6 +132,16 @@ bool Maquina::ligar(const Plano& p, uint32_t now, char* motivo, size_t msz) {
     _out = Saidas();
     _evento("ligar", _plano.id);
     _ir(PARTINDO);
+    if (_cfg.espera_libera_ms) {
+        // BO "pivo ligado" sobe ja' (glue: estado != PARADO); bomba so' depois de tensao/seguranca ok.
+        _passo = P_LIBERA; _t_passo = now;
+        _evento("passo", "libera_aerea");
+    } else _iniciarPartida(now);
+    if (motivo && msz) motivo[0] = 0;
+    return true;
+}
+
+void Maquina::_iniciarPartida(uint32_t now) {
     if (_plano.com_agua) {
         _out.bomba = true;                       // spec 6.2 item 2: BO1 e BO2 juntas
         _out.valvula = _cfg.tem_valvula;
@@ -138,8 +150,6 @@ bool Maquina::ligar(const Plano& p, uint32_t now, char* motivo, size_t msz) {
     } else {
         _acionarLado(now);                       // spec 6.3: sem agua nao liga bomba nem espera pressao
     }
-    if (motivo && msz) motivo[0] = 0;
-    return true;
 }
 
 void Maquina::desligar(uint8_t motivo, uint32_t now) {
@@ -229,6 +239,14 @@ void Maquina::_avaliarCanhao(uint32_t now) {
 void Maquina::tick(uint32_t now, const Entradas& in) {
     _in = in;
     if (_st == PARADO) return;
+
+    // Liberacao da parte aerea: espera tensao e seguranca (nao desliga por elas aqui; so' no prazo)
+    if (_st == PARTINDO && _passo == P_LIBERA) {
+        bool ok = (!_cfg.tem_tensao || in.tensao) && (!_cfg.tem_seguranca || in.seguranca);
+        if (ok) _iniciarPartida(now);
+        else if (now - _t_passo >= _cfg.espera_libera_ms) desligar(M_CONDICAO_PARTIDA, now);
+        return;
+    }
 
     // Seguranca (BI5): 0 ou sem sinal -> desliga NA HORA (spec 6.4), em qualquer etapa
     if (_cfg.tem_seguranca && !in.seguranca) { desligar(M_SEGURANCA, now); return; }

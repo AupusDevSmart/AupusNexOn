@@ -179,8 +179,13 @@ struct OuvinteGlue : Ouvinte {
 };
 static OuvinteGlue _ouv;
 
+static bool _ligValida();
+#define PIVO_ESPERA_LIBERA_MS 5000UL   // BO "pivo ligado" (libera parte aerea): espera tensao/seguranca (01/12)
+
 static Config _montarConfig() {
     Config c;
+    // Com BO "pivo ligado": ela sobe no ligar SEM conferir tensao/seguranca; a lib espera as duas ate' 5 s.
+    c.espera_libera_ms = _ligValida() ? PIVO_ESPERA_LIBERA_MS : 0;
     c.tem_valvula   = _bo[BO_VALVULA] != 0;
     c.tem_canhao    = _bo[BO_CANHAO] != 0;
     c.tem_pressao   = _bi[BI_PRESSAO] != 0;
@@ -720,6 +725,7 @@ int pivo_cmd(const String& cmd, char* msg, size_t sz) {
         if (_ligValida()) relay_set(_bo_lig, false);
         _bo_lig = (uint8_t)n; _apl_lig = -1;
         _salvarCfg();
+        _m->configurar(_montarConfig());
         snprintf(msg, sz, "pivo_ligado_bo %d%s", n, n && !_ligValida() ? " inerte" : "");
         return 1;
     }
