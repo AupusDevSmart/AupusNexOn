@@ -1,5 +1,5 @@
 // src/features/plantas/components/planta-modal.tsx
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { BaseModal } from '@/core/components/common/base-modal/BaseModal';
 import { Button } from '@/core/components/ui/button';
 import {
@@ -12,7 +12,6 @@ import { ModalMode } from '../types';
 import { plantasFormFields } from '../config/form-config';
 import { useHttpClient } from '@/core/context/hooks';
 import { CNPJUtils } from '@/core/components/ui/cnpj-input';
-import { PlantaOperadoresTab, type PlantaOperadoresTabHandle } from './PlantaOperadoresTab';
 import { ConfirmarExclusao } from '@/core/features/sincronizacao/ConfirmarExclusao';
 
 interface PlantaModalProps {
@@ -77,10 +76,6 @@ export function PlantaModal({
   const [isDeleting, setIsDeleting] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Ref pra aba de operadores: as mudancas ficam em buffer local e so vao
-  // pro backend depois do save da planta via tabRef.current.flush(plantaId).
-  const operadoresTabRef = useRef<PlantaOperadoresTabHandle>(null);
-
   const handleSubmit = async (data: any) => {
 
     // Limpar erros anteriores
@@ -102,21 +97,6 @@ export function PlantaModal({
         const response = await httpClient.put(`/plantas/${planta.id}`, transformedData);
         resultado = response.data;
         setSubmitSuccess(`Planta ${resultado.nome} atualizada com sucesso!`);
-      }
-
-      // Aplicar mudancas pendentes de operadores (se houver) usando o id da planta
-      // (recem-criada em create, existente em edit).
-      const plantaIdParaFlush = (resultado?.id || planta?.id || '').toString().trim();
-      if (plantaIdParaFlush && operadoresTabRef.current?.hasPendingChanges()) {
-        try {
-          await operadoresTabRef.current.flush(plantaIdParaFlush);
-        } catch (opErr: any) {
-          console.error('⚠️ Erro ao sincronizar operadores:', opErr);
-          // Mostrar warning mas nao bloquear o save da planta
-          setSubmitError(
-            `Planta salva, mas houve erro ao atualizar operadores: ${opErr?.response?.data?.message || opErr?.message || 'erro desconhecido'}`,
-          );
-        }
       }
 
       // Aguardar um momento para mostrar a mensagem
@@ -268,18 +248,6 @@ export function PlantaModal({
           </div>
         </div>
       )}
-
-      {/* OPERADORES - aba inline: edit/view usam planta.id, create usa null
-          (buffer local + flush apos POST /plantas). */}
-      {!isViewMode || planta?.id ? (
-        <div className="mt-6 pt-4 border-t border-border">
-          <PlantaOperadoresTab
-            ref={operadoresTabRef}
-            plantaId={planta?.id ?? null}
-            readOnly={isViewMode}
-          />
-        </div>
-      ) : null}
 
       {/* BOTÃO DE DELETAR - Apenas no modo de edição */}
       {isEditMode && planta && (
