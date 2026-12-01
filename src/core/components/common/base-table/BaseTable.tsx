@@ -84,6 +84,14 @@ interface BaseTableProps<T extends BaseEntity> {
 
 export const OPCOES_POR_PAGINA = [10, 15, 25, 50, 100];
 
+/** Itens por página vindos da URL/memória: só valores da lista; fora dela, o padrão. */
+export const limiteValido = (n: unknown, padrao: number, opcoes: number[] = OPCOES_POR_PAGINA) =>
+  typeof n === 'number' && opcoes.includes(n) ? n : padrao;
+
+/** Página vinda da URL/memória: inteiro a partir de 1. */
+export const paginaValida = (n: unknown) =>
+  typeof n === 'number' && Number.isFinite(n) && n >= 1 ? Math.floor(n) : 1;
+
 export function BaseTable<T extends BaseEntity>({
   data,
   columns,
@@ -105,6 +113,10 @@ export function BaseTable<T extends BaseEntity>({
   onLimitChange,
   limitOptions = OPCOES_POR_PAGINA,
 }: BaseTableProps<T>) {
+  // Paginação vinda de URL/memória adulterada não pode travar a tela (Array.from de Infinity).
+  if (!Number.isFinite(pagination.totalPages) || pagination.totalPages < 0 || pagination.limit < 1) {
+    pagination = { ...pagination, totalPages: 1, limit: Math.max(1, pagination.limit || 1) };
+  }
   const selecionavel = !!onSelectionChange;
   const selecionados = new Set((selectedIds ?? []).map((id) => String(id)));
   const idsPagina = data.map((e) => String(e.id));
