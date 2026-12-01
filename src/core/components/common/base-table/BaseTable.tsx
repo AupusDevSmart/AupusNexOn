@@ -27,6 +27,7 @@ import {
   MoreHorizontal
 } from 'lucide-react';
 import { Skeleton } from '@/core/components/ui/skeleton';
+import { ScrollArea } from '@/core/components/ui/scroll-area';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/core/components/ui/select';
 import { BaseEntity, TableColumn, Pagination, TableAction } from '@/core/types/base';
 
@@ -81,6 +82,9 @@ interface BaseTableProps<T extends BaseEntity> {
   onLimitChange?: (limit: number) => void;
   limitOptions?: number[];
 }
+
+/** Cabeçalho que gruda no topo da área de rolagem da tabela. */
+const CABECALHO_FIXO = 'sticky top-0 z-[1] bg-card shadow-[inset_0_-1px_0_var(--border)]';
 
 export const OPCOES_POR_PAGINA = [10, 15, 25, 50, 100];
 
@@ -309,9 +313,9 @@ export function BaseTable<T extends BaseEntity>({
           ))}
         </div>
 
-        <div className="hidden flex-1 overflow-auto sm:block">
-          <Table className="table-minimal min-w-full">
-            <TableHeader>
+        <ScrollArea horizontal className="hidden min-h-0 flex-1 sm:block">
+          <Table className="table-minimal min-w-full" containerClassName="overflow-visible">
+            <TableHeader className={CABECALHO_FIXO}>
               <TableRow>
                 {selecionavel && <TableHead className="w-10" />}
                 {isExpandableTable && <TableHead className="w-10" />}
@@ -350,7 +354,7 @@ export function BaseTable<T extends BaseEntity>({
               ))}
             </TableBody>
           </Table>
-        </div>
+        </ScrollArea>
       </div>
     );
   }
@@ -474,9 +478,12 @@ export function BaseTable<T extends BaseEntity>({
       </div>
 
       {/* DESKTOP: a tabela de sempre. */}
-      <div className="hidden flex-1 overflow-x-auto overflow-y-auto sm:block">
-        <Table className="table-minimal min-w-full">
-          <TableHeader>
+      {/* Rolagem só da tabela (NEXON-156): cabeçalho fixo, barra discreta e a
+          paginação sempre visível embaixo. A tela que amarra a altura (h-full,
+          flex-1 min-h-0) não rola; sem altura amarrada a tabela cresce como antes. */}
+      <ScrollArea horizontal className="hidden min-h-0 flex-1 sm:block">
+        <Table className="table-minimal min-w-full" containerClassName="overflow-visible">
+          <TableHeader className={CABECALHO_FIXO}>
             <TableRow>
               {selecionavel && (
                 <TableHead className="w-10">
@@ -572,7 +579,7 @@ export function BaseTable<T extends BaseEntity>({
           )}
         </TableBody>
       </Table>
-      </div>
+      </ScrollArea>
 
       {/* Paginação */}
       {(pagination.totalPages > 1 || (!!onLimitChange && pagination.total > Math.min(...limitOptions))) && (

@@ -91,7 +91,8 @@ export function UsuariosPage({ abas }: UsuariosPageProps = {}) {
   return (
     <Layout>
       <Layout.Main>
-        <div className="flex flex-col h-full w-full">
+        {/* Desktop: a tela ocupa a altura e só a tabela rola (NEXON-156). Celular: a página rola, com cartões. */}
+        <div className="flex flex-col w-full sm:h-full">
           <TitleCard
             title="Usuários"
             description={
@@ -124,7 +125,7 @@ export function UsuariosPage({ abas }: UsuariosPageProps = {}) {
           </div>
 
           {/* Tabela */}
-          <div className="flex-1 min-h-0 overflow-hidden">
+          <div className="sm:flex-1 sm:min-h-64">
             <UsuariosTable
               usuarios={usuarios}
               loading={loading}

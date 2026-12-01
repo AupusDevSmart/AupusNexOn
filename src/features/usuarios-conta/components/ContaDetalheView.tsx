@@ -102,8 +102,9 @@ export function ContaDetalheView({ contaId, onVoltar }: Props) {
     );
   }
 
+  // Desktop: a tela ocupa a altura e só a tabela da aba rola (NEXON-156).
   return (
-    <div className="flex flex-col w-full">
+    <div className="flex flex-col w-full sm:h-full">
       {voltar}
       <TitleCard
         title={detalhe?.conta.nome || (carregando ? 'Carregando conta...' : 'Conta')}
@@ -129,7 +130,7 @@ export function ContaDetalheView({ contaId, onVoltar }: Props) {
         }
       />
 
-      <Tabs value={aba} onValueChange={(v) => irPara(v as Aba)} className="w-full">
+      <Tabs value={aba} onValueChange={(v) => irPara(v as Aba)} className="w-full sm:flex sm:min-h-0 sm:flex-1 sm:flex-col">
         <TabsList className="mb-4">
           {abas.map(({ aba: a, rotulo }) => (
             <TabsTrigger key={a} value={a}>
@@ -139,7 +140,7 @@ export function ContaDetalheView({ contaId, onVoltar }: Props) {
           ))}
         </TabsList>
         {abas.map(({ aba: a }) => (
-          <TabsContent key={a} value={a} className="mt-0">
+          <TabsContent key={a} value={a} className="mt-0 sm:min-h-0 sm:flex-1">
             <MembrosTabela
               papel={a}
               membros={porPapel(a)}
