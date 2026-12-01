@@ -2,7 +2,7 @@
 
 **Aupus Energia** · Linhas **Smart TON 1 · 2 · 3 · 4** (hardware V1) e **Smart TON 100 · 200 · 300 · 400** (hardware V2) · Manual rev. 1.0 · dezembro/2026
 
-> **Nota para o layout (remover na versão publicada):** marcadores `🖼 FIGURA` indicam onde entra uma imagem.
+> **Nota para o layout (remover na versão publicada):** marcadores `🖼 FIGURA` indicam onde entra uma representação visual (ilustração vetorial, não foto). As figuras prontas estão em `imagens/`.
 > Itens marcados com `⚠ CONFIRMAR` ainda não foram verificados em bancada e não devem ser impressos como estão
 > (lista completa no fim do documento). Onde as duas linhas diferem, o texto traz uma coluna ou um bloco para cada;
 > sugestão de layout: cor/ícone próprio para "V1 (1–4)" e "V2 (100–400)".
@@ -20,7 +20,7 @@ A Smart TON é o equipamento de campo da plataforma **NexON**. Ela fica no quadr
 
 A configuração é feita no NexON: o diagrama IoT da instalação define o que a TON lê e comanda, e o NexON gera e grava o firmware.
 
-🖼 FIGURA: foto lado a lado da Smart TON 4 e da Smart TON 400 montadas, com bornes identificados.
+🖼 FIGURA (`imagens/fig-linhas.svg`): representação visual da Smart TON 4 e da Smart TON 400 lado a lado (entradas, relés e recursos de cada linha).
 
 ## 2. Linhas e modelos
 
@@ -82,9 +82,9 @@ aplicação precisa de mais de 6 entradas ou relés, de saídas PWM, ou de leitu
 
 ## 5. Bornes e conectores
 
-🖼 FIGURA: vista superior da placa V1 com cada borne numerado (J1, X1–X6, X12, X11, X7, X8, X9, RJ45, USB-C, SMA, microSD, botões).
+🖼 FIGURA (`imagens/fig-placa-v1.svg`): representação visual da placa V1 vista de cima, desenhada a partir do layout da placa, com cada borne identificado (J1, X1–X6, X12, X11, X7, X8, X9, RJ45, USB-C, SMA, microSD, botões).
 
-🖼 FIGURA: vista superior da placa V2 com cada borne numerado (J1, X1–X8, X12, X11, X77, X14, X88, RS485, RJ45, USB-C, SMA, microSD, botões).
+🖼 FIGURA (`imagens/fig-placa-v2.svg`): representação visual (ilustrativa) da placa V2 vista de cima, com cada borne identificado; posição e ordem dos pinos seguem a serigrafia (J1, X1–X8, X12, X11, X77, X14, X88, RS485, RJ45, USB-C, SMA, microSD, botões).
 
 | Função | Linha 1–4 (V1) | Linha 100–400 (V2) | Observação |
 |---|---|---|---|

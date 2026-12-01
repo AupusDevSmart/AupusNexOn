@@ -1,0 +1,1170 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>Smart TON — Manual do usuário</title>
+<link rel="stylesheet" href="lexend.css">
+<style>:root { --azul:#161633; --verde:#70C04B; --verde-esc:#177A3C; --smart:#2F4DA0; --sec:#5A5B70; --linha:#D5D7DE; --fundo2:#F1F2F6; --amb:#F5B301; --amb-f:#FFF4D1; }
+@font-face { font-family:"JBM"; src:url(JetBrainsMono-Medium.ttf); }
+@page {
+  size:A4; margin:22mm 18mm 20mm 18mm;
+  @top-left { content:"Smart TON · Manual do usuário"; font:400 7.5pt "Lexend"; color:#5A5B70; vertical-align:bottom; padding-bottom:3mm; }
+  @top-right { content:"Rev. 1.0"; font:400 7.5pt "Lexend"; color:#5A5B70; vertical-align:bottom; padding-bottom:3mm; }
+  @bottom-left { content:"Aupus Energia · Smart NexON"; font:400 7.5pt "Lexend"; color:#5A5B70; vertical-align:top; padding-top:3mm; border-top:1.2mm solid #70C04B; }
+  @bottom-right { content:counter(page) " / " counter(pages); font:500 7.5pt "Lexend"; color:#161633; vertical-align:top; padding-top:3mm; border-top:1.2mm solid #70C04B; }
+}
+body.rascunho { }
+@page cover { margin:0; @top-left{content:none} @top-right{content:none} @bottom-left{content:none;border:none} @bottom-right{content:none;border:none} }
+* { box-sizing:border-box; }
+html, body { margin:0; padding:0; background:#fff; }
+body { font-family:"Lexend","Segoe UI",sans-serif; font-weight:300; color:var(--azul); font-size:9.6pt; line-height:1.5; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+strong, b { font-weight:500; }
+code { font-family:"JBM",monospace; font-size:8.6pt; background:var(--fundo2); padding:.2mm 1.2mm; border-radius:1mm; white-space:nowrap; }
+
+/* capa */
+.cover { page:cover; width:210mm; height:297mm; position:relative; overflow:hidden; break-after:page; }
+.wm { position:absolute; left:50%; top:55%; width:175mm; transform:translate(-50%,-50%); opacity:.05; }
+.cv-nexon { position:absolute; top:16mm; right:16mm; width:68mm; }
+.selo { position:absolute; top:19mm; left:18mm; border:1.5px solid #C0392B; color:#C0392B; font-weight:500; font-size:8.5pt; letter-spacing:.14em; text-transform:uppercase; padding:1.6mm 3.5mm; border-radius:1.5mm; }
+.cv-body { position:absolute; left:18mm; right:18mm; top:62mm; }
+.kicker { font-size:9pt; letter-spacing:.18em; text-transform:uppercase; color:var(--verde-esc); font-weight:500; }
+.cover h1 { font-weight:500; font-size:42pt; line-height:1.05; margin:4mm 0 2mm; letter-spacing:-.01em; }
+.cover .sub { font-size:13pt; color:var(--sec); margin:0; }
+.linhas { margin-top:9mm; display:flex; flex-direction:column; gap:3mm; }
+.linhas div { display:flex; align-items:center; gap:2.2mm; }
+.linhas .tag { width:24mm; text-align:center; }
+.mod { display:inline-block; min-width:13mm; text-align:center; font-weight:700; font-size:12pt; color:#fff; background:var(--azul); border-radius:1.4mm; padding:1mm 2.5mm; }
+.data { margin:10mm 0 0; border-top:1px solid var(--linha); width:110mm; }
+.data div { display:flex; padding:2.6mm 0; border-bottom:1px solid var(--linha); }
+.data dt { width:32mm; color:var(--sec); font-size:8pt; text-transform:uppercase; letter-spacing:.08em; padding-top:.6mm; }
+.data dd { margin:0; font-weight:400; font-size:10.5pt; }
+.sum { margin-top:10mm; }
+.sum-t { font-size:8pt; letter-spacing:.14em; text-transform:uppercase; color:var(--sec); font-weight:500; margin-bottom:2mm; }
+.sum ol { list-style:none; margin:0; padding:0; columns:2; column-gap:10mm; font-size:9.5pt; }
+.sum li { padding:1mm 0; break-inside:avoid; }
+.sum .n { color:var(--verde-esc); font-weight:500; display:inline-block; width:8mm; }
+.aupus-sign { position:absolute; left:18mm; bottom:22mm; display:flex; align-items:center; gap:6mm; }
+.aupus-sign img { width:44mm; }
+.aupus-sign p { margin:0; font-size:11pt; font-weight:400; border-left:2px solid var(--verde); padding-left:5mm; }
+.cv-bar { position:absolute; left:18mm; right:18mm; bottom:12mm; width:174mm; height:6px; }
+
+/* miolo */
+main > h2:first-of-type { margin-top:0; }
+h2 { display:flex; align-items:baseline; gap:4mm; font-size:13pt; font-weight:500; letter-spacing:.05em; text-transform:uppercase; margin:9mm 0 3.5mm; padding-bottom:2mm; border-bottom:1px solid var(--linha); break-after:avoid; }
+h2 .n { color:#fff; background:var(--verde-esc); font-size:10pt; padding:.6mm 2mm; border-radius:1.2mm; letter-spacing:0; }
+h3 { font-size:10.5pt; font-weight:500; margin:5mm 0 2mm; break-after:avoid; }
+h3 .n { color:var(--verde-esc); margin-right:2.5mm; }
+p { margin:0 0 2.2mm; }
+ul, ol { margin:0 0 2.5mm; padding-left:5.5mm; }
+li { padding:.5mm 0; }
+li::marker { color:var(--verde-esc); }
+table { width:100%; border-collapse:collapse; font-size:8.7pt; margin:2mm 0 3.5mm; line-height:1.4; }
+thead { display:table-header-group; }
+tr { break-inside:avoid; }
+th { text-align:left; font-weight:500; font-size:7.6pt; text-transform:uppercase; letter-spacing:.06em; color:var(--sec); border-bottom:1.5px solid var(--azul); padding:1.8mm 2mm 1.5mm; vertical-align:bottom; }
+td { padding:1.8mm 2mm; border-bottom:1px solid var(--linha); vertical-align:top; }
+td:first-child { font-weight:400; }
+tbody tr:nth-child(even) td { background:#FAFAFC; }
+.tag { display:inline-block; font-size:7.4pt; font-weight:500; letter-spacing:.06em; text-transform:uppercase; color:#fff; padding:.5mm 2mm; border-radius:1mm; }
+.t1 { background:var(--smart); } .t2 { background:var(--verde-esc); }
+.ok { color:var(--verde-esc); font-weight:700; }
+.conf { display:inline-block; background:var(--amb-f); border:1px solid var(--amb); color:#7A5600; font-weight:500; font-size:7.6pt; letter-spacing:.03em; padding:0 1.5mm; border-radius:1mm; white-space:nowrap; }
+blockquote { margin:3mm 0; padding:3mm 4mm; background:var(--fundo2); border-left:1.2mm solid var(--smart); border-radius:0 1.5mm 1.5mm 0; break-inside:avoid; }
+blockquote p:last-child { margin:0; }
+blockquote.warn { background:#FDEDEA; border-left-color:#C0392B; }
+.rasc { margin:0 0 6mm; padding:3mm 4mm; background:var(--amb-f); border:1px solid var(--amb); border-radius:1.5mm; font-size:8.8pt; }
+
+.fig-res { display:flex; align-items:center; gap:5mm; min-height:46mm; margin:3mm 0 4mm; padding:6mm 8mm; border:1.6px dashed #9AA0B5; border-radius:2mm; background:repeating-linear-gradient(135deg,#F7F8FB 0 6px,#EEF0F5 6px 12px); break-inside:avoid; }
+.fig-ico { font-size:22pt; opacity:.55; }
+.fig-tit { font-size:7.6pt; letter-spacing:.14em; text-transform:uppercase; font-weight:500; color:var(--sec); }
+.fig-desc { font-size:9.2pt; font-weight:400; margin-top:1mm; }
+figure.img { margin:3mm 0 4mm; break-inside:avoid; }
+figure.img img { display:block; width:105mm; border:1px solid var(--linha); border-radius:1.5mm; padding:3mm; background:#fff; }
+figure.img figcaption { font-size:8pt; color:var(--sec); margin-top:2mm; }
+
+.pend { margin-top:8mm; break-inside:avoid; padding:5mm 6mm; border:1.5px solid var(--amb); background:var(--amb-f); border-radius:2mm; }
+.pend h3 { margin-top:0; font-size:11pt; color:#7A5600; }
+.pend ul { list-style:none; padding:0; }
+.pend li { position:relative; padding:1.3mm 0 1.3mm 7mm; }
+.pend .cb { position:absolute; left:0; top:1.9mm; width:3.6mm; height:3.6mm; border:1.3px solid #7A5600; border-radius:.7mm; font-size:7pt; line-height:3.3mm; text-align:center; font-weight:700; }
+.pend li.done { color:var(--sec); }
+.pend li.done .cb { background:var(--verde-esc); border-color:var(--verde-esc); color:#fff; }
+figure.svg svg { display:block; width:160mm; height:auto; }
+figure.placa svg { width:140mm; }
+figure.img img[src*=regua] { width:120mm; padding:0; }
+</style></head><body class="rascunho">
+
+<div class="cover">
+  <img class="wm" src="aupus.png" alt="">
+  <img class="cv-nexon" src="nexon.png" alt="Smart NexON">
+  <div class="selo">Rascunho · não publicar</div>
+  <div class="cv-body">
+    <div class="kicker">Manual do usuário</div>
+    <h1>Smart TON</h1>
+    <p class="sub">Controlador de campo da plataforma NexON</p>
+    <div class="linhas">
+      <div><span class="tag t1">Linha V1</span><span class="mod m1">1</span><span class="mod m1">2</span><span class="mod m1">3</span><span class="mod m1">4</span></div>
+      <div><span class="tag t2">Linha V2</span><span class="mod m2">100</span><span class="mod m2">200</span><span class="mod m2">300</span><span class="mod m2">400</span></div>
+    </div>
+    <dl class="data">
+      <div><dt>Revisão</dt><dd>1.0 · rascunho</dd></div>
+      <div><dt>Data</dt><dd>dezembro/2026</dd></div>
+    </dl>
+    <div class="sum"><div class="sum-t">Conteúdo</div><ol><li><span class="n">01</span>O que é a Smart TON</li><li><span class="n">02</span>Linhas e modelos</li><li><span class="n">03</span>Especificações técnicas</li><li><span class="n">04</span>Segurança</li><li><span class="n">05</span>Bornes e conectores</li><li><span class="n">06</span>Instalação</li><li><span class="n">07</span>Configuração no NexON</li><li><span class="n">08</span>LoRa — TON sem internet (modelos 2/4 · 200/400)</li><li><span class="n">09</span>Funcionamento</li><li><span class="n">10</span>Aplicações típicas</li><li><span class="n">11</span>Solução de problemas</li><li><span class="n">12</span>Identificação</li><li><span class="n">13</span>Suporte</li></ol></div>
+  </div>
+  <div class="aupus-sign"><img src="aupus.png" alt="Aupus Energia"><p>Interligando você com o futuro!</p></div>
+  <svg class="cv-bar" viewBox="0 0 600 6" preserveAspectRatio="none"><g fill="#70C04B"><rect x="0" y="1" width="3" height="4"/><rect x="6" y="1" width="3" height="4"/><rect x="12" y="1" width="4" height="4"/><rect x="19" y="1" width="5" height="4"/><rect x="27" y="1" width="6" height="4"/><rect x="36" y="1" width="8" height="4"/><rect x="47" y="1" width="553" height="4"/></g></svg>
+</div>
+
+<main>
+<div class="rasc"><b>Rascunho.</b> Os itens marcados ⚠ CONFIRMAR ainda não foram verificados em bancada. Essas marcações e a lista de pendências do fim saem na versão final.</div>
+<h2 id="s1"><span class="n">01</span>O que é a Smart TON</h2>
+<p>A Smart TON é o equipamento de campo da plataforma <strong>NexON</strong>. Ela fica no quadro elétrico do cliente e:</p>
+<ul>
+<li><strong>lê</strong> inversores solares, medidores de energia, relés de proteção e outros equipamentos por Modbus (RS485 ou rede);</li>
+<li><strong>lê</strong> contatos (entradas digitais), sinais analógicos e, na linha 100–400, o medidor da concessionária (SSU);</li>
+<li><strong>comanda</strong> cargas pelos relés (modelos 3, 4, 300 e 400);</li>
+<li><strong>envia</strong> tudo para o NexON pela internet (Ethernet ou WiFi), ou por rádio LoRa até outra Smart TON que tenha internet (modelos 2, 4, 200 e 400).</li>
+</ul>
+<p>A configuração é feita no NexON: o diagrama IoT da instalação define o que a TON lê e comanda, e o NexON gera e grava o firmware.</p>
+<figure class="img svg"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 220" font-family="Lexend, sans-serif" role="img" aria-label="Smart TON 4 e Smart TON 400 lado a lado">
+<rect x="30" y="20" width="270" height="170" rx="12" fill="#FBFCFD" stroke="#161633" stroke-width="1.8" />
+<rect x="30" y="20" width="270" height="34" rx="12" fill="#161633" stroke="#161633" stroke-width="1.2" />
+<rect x="30" y="40" width="270" height="14" rx="0" fill="#161633" stroke="#161633" stroke-width="1.2" />
+<text x="46" y="43" font-size="13" font-weight="500" fill="#fff" text-anchor="start">Smart TON 4</text>
+<text x="284" y="43" font-size="9" font-weight="500" fill="#B9F59A" text-anchor="end">LINHA 1–4 · V1</text>
+<text x="46" y="74" font-size="8.5" font-weight="400" fill="#5A5B70" text-anchor="start">6 entradas</text>
+<circle cx="50" cy="86" r="4.6" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="50" cy="86" r="1.8" fill="#fff" stroke="none" stroke-width="0"/>
+<circle cx="64" cy="86" r="4.6" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="64" cy="86" r="1.8" fill="#fff" stroke="none" stroke-width="0"/>
+<circle cx="78" cy="86" r="4.6" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="78" cy="86" r="1.8" fill="#fff" stroke="none" stroke-width="0"/>
+<circle cx="92" cy="86" r="4.6" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="92" cy="86" r="1.8" fill="#fff" stroke="none" stroke-width="0"/>
+<circle cx="106" cy="86" r="4.6" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="106" cy="86" r="1.8" fill="#fff" stroke="none" stroke-width="0"/>
+<circle cx="120" cy="86" r="4.6" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="120" cy="86" r="1.8" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="46" y="112" font-size="8.5" font-weight="400" fill="#5A5B70" text-anchor="start">6 relés</text>
+<rect x="46" y="118" width="26" height="20" rx="2" fill="#F1F2F6" stroke="#5A5B70" stroke-width="1.2" />
+<circle cx="59" cy="128" r="3" fill="#177A3C" stroke="none" stroke-width="0"/>
+<rect x="76" y="118" width="26" height="20" rx="2" fill="#F1F2F6" stroke="#5A5B70" stroke-width="1.2" />
+<circle cx="89" cy="128" r="3" fill="#177A3C" stroke="none" stroke-width="0"/>
+<rect x="106" y="118" width="26" height="20" rx="2" fill="#F1F2F6" stroke="#5A5B70" stroke-width="1.2" />
+<circle cx="119" cy="128" r="3" fill="#177A3C" stroke="none" stroke-width="0"/>
+<rect x="136" y="118" width="26" height="20" rx="2" fill="#F1F2F6" stroke="#5A5B70" stroke-width="1.2" />
+<circle cx="149" cy="128" r="3" fill="#177A3C" stroke="none" stroke-width="0"/>
+<rect x="166" y="118" width="26" height="20" rx="2" fill="#F1F2F6" stroke="#5A5B70" stroke-width="1.2" />
+<circle cx="179" cy="128" r="3" fill="#177A3C" stroke="none" stroke-width="0"/>
+<rect x="196" y="118" width="26" height="20" rx="2" fill="#F1F2F6" stroke="#5A5B70" stroke-width="1.2" />
+<circle cx="209" cy="128" r="3" fill="#177A3C" stroke="none" stroke-width="0"/>
+<rect x="46" y="152" width="78" height="22" rx="11" fill="#fff" stroke="#70C04B" stroke-width="1.2" />
+<text x="85" y="167" font-size="8.5" font-weight="500" fill="#161633" text-anchor="middle">LoRa</text>
+<rect x="130" y="152" width="78" height="22" rx="11" fill="#fff" stroke="#70C04B" stroke-width="1.2" />
+<text x="169" y="167" font-size="8.5" font-weight="500" fill="#161633" text-anchor="middle">RS485</text>
+<rect x="214" y="152" width="78" height="22" rx="11" fill="#fff" stroke="#70C04B" stroke-width="1.2" />
+<text x="253" y="167" font-size="8.5" font-weight="500" fill="#161633" text-anchor="middle">Ethernet</text>
+<rect x="340" y="20" width="270" height="170" rx="12" fill="#FBFCFD" stroke="#161633" stroke-width="1.8" />
+<rect x="340" y="20" width="270" height="34" rx="12" fill="#161633" stroke="#161633" stroke-width="1.2" />
+<rect x="340" y="40" width="270" height="14" rx="0" fill="#161633" stroke="#161633" stroke-width="1.2" />
+<text x="356" y="43" font-size="13" font-weight="500" fill="#fff" text-anchor="start">Smart TON 400</text>
+<text x="594" y="43" font-size="9" font-weight="500" fill="#B9F59A" text-anchor="end">LINHA 100–400 · V2</text>
+<text x="356" y="74" font-size="8.5" font-weight="400" fill="#5A5B70" text-anchor="start">8 entradas</text>
+<circle cx="360" cy="86" r="4.6" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="360" cy="86" r="1.8" fill="#fff" stroke="none" stroke-width="0"/>
+<circle cx="374" cy="86" r="4.6" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="374" cy="86" r="1.8" fill="#fff" stroke="none" stroke-width="0"/>
+<circle cx="388" cy="86" r="4.6" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="388" cy="86" r="1.8" fill="#fff" stroke="none" stroke-width="0"/>
+<circle cx="402" cy="86" r="4.6" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="402" cy="86" r="1.8" fill="#fff" stroke="none" stroke-width="0"/>
+<circle cx="416" cy="86" r="4.6" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="416" cy="86" r="1.8" fill="#fff" stroke="none" stroke-width="0"/>
+<circle cx="430" cy="86" r="4.6" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="430" cy="86" r="1.8" fill="#fff" stroke="none" stroke-width="0"/>
+<circle cx="444" cy="86" r="4.6" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="444" cy="86" r="1.8" fill="#fff" stroke="none" stroke-width="0"/>
+<circle cx="458" cy="86" r="4.6" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="458" cy="86" r="1.8" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="356" y="112" font-size="8.5" font-weight="400" fill="#5A5B70" text-anchor="start">8 relés</text>
+<rect x="356" y="118" width="26" height="20" rx="2" fill="#F1F2F6" stroke="#5A5B70" stroke-width="1.2" />
+<circle cx="369" cy="128" r="3" fill="#177A3C" stroke="none" stroke-width="0"/>
+<rect x="386" y="118" width="26" height="20" rx="2" fill="#F1F2F6" stroke="#5A5B70" stroke-width="1.2" />
+<circle cx="399" cy="128" r="3" fill="#177A3C" stroke="none" stroke-width="0"/>
+<rect x="416" y="118" width="26" height="20" rx="2" fill="#F1F2F6" stroke="#5A5B70" stroke-width="1.2" />
+<circle cx="429" cy="128" r="3" fill="#177A3C" stroke="none" stroke-width="0"/>
+<rect x="446" y="118" width="26" height="20" rx="2" fill="#F1F2F6" stroke="#5A5B70" stroke-width="1.2" />
+<circle cx="459" cy="128" r="3" fill="#177A3C" stroke="none" stroke-width="0"/>
+<rect x="476" y="118" width="26" height="20" rx="2" fill="#F1F2F6" stroke="#5A5B70" stroke-width="1.2" />
+<circle cx="489" cy="128" r="3" fill="#177A3C" stroke="none" stroke-width="0"/>
+<rect x="506" y="118" width="26" height="20" rx="2" fill="#F1F2F6" stroke="#5A5B70" stroke-width="1.2" />
+<circle cx="519" cy="128" r="3" fill="#177A3C" stroke="none" stroke-width="0"/>
+<rect x="536" y="118" width="26" height="20" rx="2" fill="#F1F2F6" stroke="#5A5B70" stroke-width="1.2" />
+<circle cx="549" cy="128" r="3" fill="#177A3C" stroke="none" stroke-width="0"/>
+<rect x="566" y="118" width="26" height="20" rx="2" fill="#F1F2F6" stroke="#5A5B70" stroke-width="1.2" />
+<circle cx="579" cy="128" r="3" fill="#177A3C" stroke="none" stroke-width="0"/>
+<rect x="356" y="152" width="78" height="22" rx="11" fill="#fff" stroke="#70C04B" stroke-width="1.2" />
+<text x="395" y="167" font-size="8.5" font-weight="500" fill="#161633" text-anchor="middle">LoRa · RS485</text>
+<rect x="440" y="152" width="78" height="22" rx="11" fill="#fff" stroke="#70C04B" stroke-width="1.2" />
+<text x="479" y="167" font-size="8.5" font-weight="500" fill="#161633" text-anchor="middle">SU+ (SSU)</text>
+<rect x="524" y="152" width="78" height="22" rx="11" fill="#fff" stroke="#70C04B" stroke-width="1.2" />
+<text x="563" y="167" font-size="8.5" font-weight="500" fill="#161633" text-anchor="middle">8 PWM</text>
+<text x="320" y="210" font-size="9" font-weight="400" fill="#5A5B70" text-anchor="middle">Representação ilustrativa, fora de escala.</text>
+</svg><figcaption>As duas linhas da Smart TON: à esquerda a linha 1–4 (V1), à direita a linha 100–400 (V2).</figcaption></figure>
+<h2 id="s2"><span class="n">02</span>Linhas e modelos</h2>
+<p>Existem duas linhas de hardware. Dentro de cada linha, todos os modelos usam a mesma placa; muda o que vem montado.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th class="v1"><span class="tag t1">Linha 1–4 (V1)</span></th>
+<th class="v2"><span class="tag t2">Linha 100–400 (V2)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Entradas digitais (contato seco)</td>
+<td>6</td>
+<td>8</td>
+</tr>
+<tr>
+<td>Relés (modelos com comando)</td>
+<td>6</td>
+<td>8</td>
+</tr>
+<tr>
+<td>Entradas analógicas 0–24 V</td>
+<td>2</td>
+<td>2</td>
+</tr>
+<tr>
+<td>Saídas PWM</td>
+<td>— (reservada, não habilitada)</td>
+<td>8</td>
+</tr>
+<tr>
+<td>Saídas a transistor</td>
+<td>4</td>
+<td>4</td>
+</tr>
+<tr>
+<td>Entrada SU+ (medidor da concessionária / contato)</td>
+<td>—</td>
+<td><span class="ok">✔</span></td>
+</tr>
+<tr>
+<td>Ethernet + WiFi + RS485 + microSD</td>
+<td><span class="ok">✔</span></td>
+<td><span class="ok">✔</span></td>
+</tr>
+</tbody>
+</table>
+<p>O último dígito/centena indica o que vem montado, igual nas duas linhas:</p>
+<table>
+<thead>
+<tr>
+<th>Modelo</th>
+<th style="text-align:center"><span class="tag t1">V1</span></th>
+<th style="text-align:center"><span class="tag t2">V2</span></th>
+<th style="text-align: center;">Rádio LoRa</th>
+<th style="text-align: center;">Relés</th>
+<th>Uso</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Leitura</td>
+<td style="text-align: center;"><strong>1</strong></td>
+<td style="text-align: center;"><strong>100</strong></td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;">—</td>
+<td>Só leitura, com internet no local</td>
+</tr>
+<tr>
+<td>Leitura + LoRa</td>
+<td style="text-align: center;"><strong>2</strong></td>
+<td style="text-align: center;"><strong>200</strong></td>
+<td style="text-align: center;"><span class="ok">✔</span></td>
+<td style="text-align: center;">—</td>
+<td>Só leitura, sem internet no local (fala por LoRa com outra TON)</td>
+</tr>
+<tr>
+<td>Comando</td>
+<td style="text-align: center;"><strong>3</strong></td>
+<td style="text-align: center;"><strong>300</strong></td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;"><span class="ok">✔</span></td>
+<td>Leitura e comando, com internet</td>
+</tr>
+<tr>
+<td>Comando + LoRa</td>
+<td style="text-align: center;"><strong>4</strong></td>
+<td style="text-align: center;"><strong>400</strong></td>
+<td style="text-align: center;"><span class="ok">✔</span></td>
+<td style="text-align: center;"><span class="ok">✔</span></td>
+<td>Leitura e comando, sem internet</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Qual linha escolher:</strong> a <strong>100–400</strong> é a linha atual e atende tudo o que a 1–4 atende. Ela é obrigatória quando a
+aplicação precisa de mais de 6 entradas ou relés, de saídas PWM, ou de leitura do medidor da concessionária (SSU).</p>
+<h2 id="s3"><span class="n">03</span>Especificações técnicas</h2>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th class="v1"><span class="tag t1">Linha 1–4 (V1)</span></th>
+<th class="v2"><span class="tag t2">Linha 100–400 (V2)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Processador</td>
+<td>ESP32-S3, dual-core 240 MHz, 8 MB de flash</td>
+<td>igual</td>
+</tr>
+<tr>
+<td>Alimentação</td>
+<td><strong>5 V CC</strong> (borne J1 ou USB-C). <strong>Não ligar 12 V nem 24 V</strong></td>
+<td>igual</td>
+</tr>
+<tr>
+<td>Fonte recomendada</td>
+<td><strong>5 V / 5 A</strong> (padrão)</td>
+<td><strong>5 V / 5 A</strong> (padrão)</td>
+</tr>
+<tr>
+<td>Ethernet</td>
+<td>RJ45 10/100 Mbit/s</td>
+<td>igual</td>
+</tr>
+<tr>
+<td>WiFi</td>
+<td>2,4 GHz, 802.11 b/g/n (não opera em 5 GHz). Até 4 redes cadastradas, troca automática</td>
+<td>igual</td>
+</tr>
+<tr>
+<td>RS485</td>
+<td>half-duplex, ESD ±15 kV, Modbus RTU mestre, padrão 9600 bps 8N1</td>
+<td>igual</td>
+</tr>
+<tr>
+<td>LoRa (2/4 · 200/400)</td>
+<td>850–930 MHz, até 30 dBm (1 W), antena SMA. Vários km com visada; até ~10 km em condições ideais</td>
+<td>igual</td>
+</tr>
+<tr>
+<td>Relés</td>
+<td>6, bobina 5 V</td>
+<td>8, bobina 5 V</td>
+</tr>
+<tr>
+<td>Contato dos relés</td>
+<td><span class="conf">⚠ CONFIRMAR</span> (datasheet cita 5 A / 250 V CA)</td>
+<td>igual</td>
+</tr>
+<tr>
+<td>Entradas digitais</td>
+<td>6, optoacopladas, <strong>contato seco</strong></td>
+<td>8, optoacopladas, <strong>contato seco</strong></td>
+</tr>
+<tr>
+<td>Entradas analógicas</td>
+<td>2 (AN1, AN2), 0–24 V (máx. ~26 V), 12 bits</td>
+<td>igual, impedância ~25 kΩ</td>
+</tr>
+<tr>
+<td>Entradas 4–20 mA</td>
+<td>—</td>
+<td>AN_C1, AN_C2 presentes na placa, <strong>não disponíveis nesta revisão</strong></td>
+</tr>
+<tr>
+<td>Entrada SU+</td>
+<td>—</td>
+<td>SSU do medidor (NBR 14522) ou contato seco</td>
+</tr>
+<tr>
+<td>Saídas PWM</td>
+<td>1 canal na placa, <strong>não habilitado no firmware atual</strong></td>
+<td>8, open-drain, 0–100 %. Limites: <span class="conf">⚠ CONFIRMAR</span></td>
+</tr>
+<tr>
+<td>Saídas a transistor</td>
+<td>4 (TR1–TR4), coletor aberto, até 30 V / 300 mA por canal</td>
+<td>igual</td>
+</tr>
+<tr>
+<td>Memória offline</td>
+<td>microSD (até ~5 MB de mensagens guardadas sem conexão)</td>
+<td>igual</td>
+</tr>
+<tr>
+<td>Dimensões</td>
+<td>120 × 100 mm, 4 furos de fixação</td>
+<td>igual</td>
+</tr>
+<tr>
+<td>Temperatura de operação</td>
+<td>0 a 60 °C</td>
+<td>igual</td>
+</tr>
+<tr>
+<td>Atualização de firmware</td>
+<td>remota (OTA) pela internet, ou USB-C</td>
+<td>igual</td>
+</tr>
+</tbody>
+</table>
+<h2 id="s4"><span class="n">04</span>Segurança</h2>
+<ul>
+<li><strong>Alimente somente com 5 V CC.</strong> A placa não tem conversor de 12/24 V: tensão maior queima o regulador e o processador. É o erro mais comum em quadro, onde a fonte disponível costuma ser de 24 V.</li>
+<li><strong>Entradas digitais são contato seco.</strong> Não aplique tensão nos bornes das entradas: ligue apenas um contato (relé, chave, boia) entre a entrada e o GND da placa.</li>
+<li><strong>Relés comandados remotamente</strong> podem ligar e desligar cargas sem aviso local. Sinalize o quadro (ver §12) e desenergize a carga antes de mexer na fiação.</li>
+<li>Instalação feita por profissional qualificado, com o quadro desenergizado.</li>
+<li><strong>Não troque firmware entre as linhas.</strong> Um firmware da linha 1–4 gravado numa TON 100–400 (ou o contrário) aciona o relé errado, porque a numeração dos relés e das entradas é diferente. O NexON gera o firmware certo pelo modelo escolhido no diagrama.</li>
+</ul>
+<h2 id="s5"><span class="n">05</span>Bornes e conectores</h2>
+<figure class="img svg placa"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" font-family="Lexend, sans-serif" role="img" aria-label="Placa V1 · Smart TON 1 a 4: representação dos bornes">
+<rect x="40" y="46" width="560" height="392" rx="10" fill="#FBFCFD" stroke="#161633" stroke-width="1.8" />
+<circle cx="56" cy="62" r="6" fill="#fff" stroke="#161633" stroke-width="1.2"/>
+<circle cx="584" cy="62" r="6" fill="#fff" stroke="#161633" stroke-width="1.2"/>
+<circle cx="56" cy="422" r="6" fill="#fff" stroke="#161633" stroke-width="1.2"/>
+<circle cx="584" cy="422" r="6" fill="#fff" stroke="#161633" stroke-width="1.2"/>
+<text x="320" y="410" font-size="8" font-weight="400" fill="#161633" text-anchor="start"></text>
+<rect x="92" y="92" width="85" height="20" rx="2" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<circle cx="100.5" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="100.5" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="100.5" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">GND</text>
+<circle cx="117.5" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="117.5" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="117.5" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">TR1</text>
+<circle cx="134.5" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="134.5" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="134.5" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">TR2</text>
+<circle cx="151.5" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="151.5" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="151.5" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">TR3</text>
+<circle cx="168.5" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="168.5" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="168.5" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">TR4</text>
+<text x="134.5" y="75" font-size="10" font-weight="500" fill="#161633" text-anchor="middle">X11 · saídas TR</text>
+<rect x="214" y="92" width="51" height="20" rx="2" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<circle cx="222.5" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="222.5" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="222.5" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">AN1</text>
+<circle cx="239.5" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="239.5" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="239.5" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">GND</text>
+<circle cx="256.5" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="256.5" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="256.5" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">AN2</text>
+<text x="239.5" y="75" font-size="10" font-weight="500" fill="#161633" text-anchor="middle">X7 · analógicas</text>
+<rect x="300" y="92" width="119" height="20" rx="2" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<circle cx="308.5" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="308.5" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="308.5" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">E6</text>
+<circle cx="325.5" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="325.5" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="325.5" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">E5</text>
+<circle cx="342.5" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="342.5" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="342.5" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">E4</text>
+<circle cx="359.5" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="359.5" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="359.5" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">E3</text>
+<circle cx="376.5" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="376.5" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="376.5" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">E2</text>
+<circle cx="393.5" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="393.5" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="393.5" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">E1</text>
+<circle cx="410.5" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="410.5" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="410.5" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">GND</text>
+<text x="359.5" y="75" font-size="10" font-weight="500" fill="#161633" text-anchor="middle">X12 · entradas</text>
+<rect x="30" y="140" width="26" height="22" rx="4" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<text x="64" y="155" font-size="9" font-weight="500" fill="#161633" text-anchor="start">USB-C</text>
+<rect x="30" y="216" width="46" height="56" rx="3" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<text x="53" y="249" font-size="8.5" font-weight="500" fill="#161633" text-anchor="middle">RJ45</text>
+<text x="84" y="242" font-size="9" font-weight="500" fill="#161633" text-anchor="start">Ethernet</text>
+<rect x="100" y="150" width="46" height="28" rx="3" fill="#F1F2F6" stroke="#5A5B70" stroke-width="1.2" />
+<text x="123" y="168" font-size="7.5" font-weight="500" fill="#161633" text-anchor="middle">microSD</text>
+<circle cx="130" cy="300" r="7" fill="#fff" stroke="#161633" stroke-width="1.2"/>
+<text x="142" y="304" font-size="8" font-weight="400" fill="#5A5B70" text-anchor="start">RESET</text>
+<rect x="200" y="172" width="120" height="90" rx="4" fill="#F1F2F6" stroke="#5A5B70" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="260.0" y="217.0" font-size="9.5" font-weight="500" fill="#161633" text-anchor="middle">ESP32-S3</text>
+<text x="260.0" y="230.0" font-size="7.5" font-weight="400" fill="#5A5B70" text-anchor="middle">processador</text>
+<rect x="350" y="162" width="120" height="70" rx="4" fill="#F1F2F6" stroke="#5A5B70" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="410.0" y="197.0" font-size="9.5" font-weight="500" fill="#161633" text-anchor="middle">LoRa</text>
+<text x="410.0" y="210.0" font-size="7.5" font-weight="400" fill="#5A5B70" text-anchor="middle">modelos com rádio</text>
+<circle cx="250" cy="150" r="7" fill="#fff" stroke="#161633" stroke-width="1.2"/>
+<text x="262" y="154" font-size="8" font-weight="400" fill="#5A5B70" text-anchor="start">BOOT</text>
+<rect x="470" y="178" width="26" height="14" rx="2" fill="#E8C766" stroke="#161633" stroke-width="1.2" />
+<text x="500" y="189" font-size="8" font-weight="400" fill="#5A5B70" text-anchor="start">SMA (antena)</text>
+<rect x="560" y="232" width="20" height="34" rx="2" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<circle cx="570" cy="240.5" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="570" cy="240.5" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="555" y="243.0" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="end">2</text>
+<circle cx="570" cy="257.5" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="570" cy="257.5" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="555" y="260.0" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="end">1</text>
+<text x="555" y="226" font-size="10" font-weight="500" fill="#161633" text-anchor="end">X8 PWM</text>
+<rect x="560" y="284" width="20" height="34" rx="2" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<circle cx="570" cy="292.5" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="570" cy="292.5" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="555" y="295.0" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="end">2</text>
+<circle cx="570" cy="309.5" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="570" cy="309.5" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="555" y="312.0" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="end">1</text>
+<text x="555" y="278" font-size="10" font-weight="500" fill="#161633" text-anchor="end">X9 RS485</text>
+<rect x="556" y="320" width="28" height="30" rx="3" fill="#fff" stroke="#C0392B" stroke-width="1.6" />
+<text x="570" y="339" font-size="9" font-weight="500" fill="#161633" text-anchor="middle">J1</text>
+<text x="550" y="332" font-size="9" font-weight="500" fill="#C0392B" text-anchor="end">5 V CC</text>
+<text x="550" y="344" font-size="7.2" font-weight="400" fill="#C0392B" text-anchor="end">não ligar 12/24 V</text>
+<rect x="72" y="350" width="44" height="24" rx="2" fill="#F1F2F6" stroke="#D5D7DE" stroke-width="1.2" />
+<text x="94.0" y="366" font-size="7" font-weight="400" fill="#5A5B70" text-anchor="middle">RL1</text>
+<rect x="70" y="382" width="48" height="20" rx="2" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<circle cx="78.0" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="78.0" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="78.0" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">NA</text>
+<circle cx="94.0" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="94.0" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="94.0" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">C</text>
+<circle cx="110.0" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="110.0" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="110.0" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">NF</text>
+<text x="94.0" y="426" font-size="10" font-weight="500" fill="#161633" text-anchor="middle">X1</text>
+<rect x="130" y="350" width="44" height="24" rx="2" fill="#F1F2F6" stroke="#D5D7DE" stroke-width="1.2" />
+<text x="152.0" y="366" font-size="7" font-weight="400" fill="#5A5B70" text-anchor="middle">RL2</text>
+<rect x="128" y="382" width="48" height="20" rx="2" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<circle cx="136.0" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="136.0" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="136.0" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">NA</text>
+<circle cx="152.0" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="152.0" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="152.0" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">C</text>
+<circle cx="168.0" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="168.0" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="168.0" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">NF</text>
+<text x="152.0" y="426" font-size="10" font-weight="500" fill="#161633" text-anchor="middle">X2</text>
+<rect x="188" y="350" width="44" height="24" rx="2" fill="#F1F2F6" stroke="#D5D7DE" stroke-width="1.2" />
+<text x="210.0" y="366" font-size="7" font-weight="400" fill="#5A5B70" text-anchor="middle">RL3</text>
+<rect x="186" y="382" width="48" height="20" rx="2" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<circle cx="194.0" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="194.0" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="194.0" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">NA</text>
+<circle cx="210.0" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="210.0" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="210.0" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">C</text>
+<circle cx="226.0" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="226.0" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="226.0" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">NF</text>
+<text x="210.0" y="426" font-size="10" font-weight="500" fill="#161633" text-anchor="middle">X3</text>
+<rect x="246" y="350" width="44" height="24" rx="2" fill="#F1F2F6" stroke="#D5D7DE" stroke-width="1.2" />
+<text x="268.0" y="366" font-size="7" font-weight="400" fill="#5A5B70" text-anchor="middle">RL4</text>
+<rect x="244" y="382" width="48" height="20" rx="2" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<circle cx="252.0" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="252.0" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="252.0" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">NA</text>
+<circle cx="268.0" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="268.0" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="268.0" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">C</text>
+<circle cx="284.0" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="284.0" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="284.0" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">NF</text>
+<text x="268.0" y="426" font-size="10" font-weight="500" fill="#161633" text-anchor="middle">X4</text>
+<rect x="304" y="350" width="44" height="24" rx="2" fill="#F1F2F6" stroke="#D5D7DE" stroke-width="1.2" />
+<text x="326.0" y="366" font-size="7" font-weight="400" fill="#5A5B70" text-anchor="middle">RL5</text>
+<rect x="302" y="382" width="48" height="20" rx="2" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<circle cx="310.0" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="310.0" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="310.0" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">NA</text>
+<circle cx="326.0" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="326.0" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="326.0" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">C</text>
+<circle cx="342.0" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="342.0" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="342.0" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">NF</text>
+<text x="326.0" y="426" font-size="10" font-weight="500" fill="#161633" text-anchor="middle">X5</text>
+<rect x="362" y="350" width="44" height="24" rx="2" fill="#F1F2F6" stroke="#D5D7DE" stroke-width="1.2" />
+<text x="384.0" y="366" font-size="7" font-weight="400" fill="#5A5B70" text-anchor="middle">RL6</text>
+<rect x="360" y="382" width="48" height="20" rx="2" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<circle cx="368.0" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="368.0" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="368.0" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">NA</text>
+<circle cx="384.0" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="384.0" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="384.0" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">C</text>
+<circle cx="400.0" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="400.0" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="400.0" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">NF</text>
+<text x="384.0" y="426" font-size="10" font-weight="500" fill="#161633" text-anchor="middle">X6</text>
+<text x="320" y="30" font-size="12.5" font-weight="500" fill="#161633" text-anchor="middle">Placa V1 · Smart TON 1 a 4</text>
+<text x="320" y="470" font-size="8.5" font-weight="400" fill="#5A5B70" text-anchor="middle">Desenho a partir do layout da placa · relés só nos modelos 3/4</text>
+</svg><figcaption>Placa V1 (Smart TON 1 a 4) vista de cima, desenhada a partir do layout da placa.</figcaption></figure>
+<figure class="img svg placa"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" font-family="Lexend, sans-serif" role="img" aria-label="Placa V2 · Smart TON 100 a 400: representação dos bornes">
+<rect x="40" y="46" width="560" height="392" rx="10" fill="#FBFCFD" stroke="#161633" stroke-width="1.8" />
+<circle cx="56" cy="62" r="6" fill="#fff" stroke="#161633" stroke-width="1.2"/>
+<circle cx="584" cy="62" r="6" fill="#fff" stroke="#161633" stroke-width="1.2"/>
+<circle cx="56" cy="422" r="6" fill="#fff" stroke="#161633" stroke-width="1.2"/>
+<circle cx="584" cy="422" r="6" fill="#fff" stroke="#161633" stroke-width="1.2"/>
+<text x="320" y="410" font-size="8" font-weight="400" fill="#161633" text-anchor="start"></text>
+<rect x="60" y="92" width="80" height="20" rx="2" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<circle cx="68.0" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="68.0" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="68.0" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">GND</text>
+<circle cx="84.0" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="84.0" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="84.0" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">TR1</text>
+<circle cx="100.0" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="100.0" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="100.0" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">TR2</text>
+<circle cx="116.0" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="116.0" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="116.0" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">TR3</text>
+<circle cx="132.0" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="132.0" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="132.0" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">TR4</text>
+<text x="100.0" y="75" font-size="10" font-weight="500" fill="#161633" text-anchor="middle">X11 · saídas TR</text>
+<rect x="146" y="92" width="120" height="20" rx="2" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<circle cx="158.0" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="158.0" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="158.0" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">AN2</text>
+<circle cx="182.0" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="182.0" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="182.0" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">GND</text>
+<circle cx="206.0" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="206.0" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="206.0" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">AN1</text>
+<circle cx="230.0" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="230.0" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="230.0" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">AN_C2</text>
+<circle cx="254.0" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="254.0" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="254.0" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">AN_C1</text>
+<text x="206.0" y="75" font-size="10" font-weight="500" fill="#161633" text-anchor="middle">X77 · analógicas</text>
+<rect x="272" y="92" width="128" height="20" rx="2" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<circle cx="280.0" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="280.0" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="280.0" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">E8</text>
+<circle cx="296.0" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="296.0" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="296.0" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">E7</text>
+<circle cx="312.0" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="312.0" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="312.0" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">E6</text>
+<circle cx="328.0" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="328.0" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="328.0" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">E5</text>
+<circle cx="344.0" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="344.0" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="344.0" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">E4</text>
+<circle cx="360.0" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="360.0" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="360.0" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">E3</text>
+<circle cx="376.0" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="376.0" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="376.0" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">E2</text>
+<circle cx="392.0" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="392.0" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="392.0" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">E1</text>
+<text x="336.0" y="75" font-size="10" font-weight="500" fill="#161633" text-anchor="middle">X12 · entradas</text>
+<rect x="406" y="92" width="38" height="20" rx="2" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<circle cx="415.5" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="415.5" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="415.5" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">GND</text>
+<circle cx="434.5" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="434.5" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="434.5" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">SU+</text>
+<text x="425.0" y="75" font-size="10" font-weight="500" fill="#161633" text-anchor="middle">X14</text>
+<rect x="452" y="92" width="128" height="20" rx="2" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<circle cx="460.0" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="460.0" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="460.0" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">P8</text>
+<circle cx="476.0" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="476.0" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="476.0" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">P7</text>
+<circle cx="492.0" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="492.0" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="492.0" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">P6</text>
+<circle cx="508.0" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="508.0" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="508.0" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">P5</text>
+<circle cx="524.0" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="524.0" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="524.0" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">P4</text>
+<circle cx="540.0" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="540.0" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="540.0" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">P3</text>
+<circle cx="556.0" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="556.0" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="556.0" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">P2</text>
+<circle cx="572.0" cy="102" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="572.0" cy="102" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="572.0" y="87" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle">P1</text>
+<text x="516.0" y="75" font-size="10" font-weight="500" fill="#161633" text-anchor="middle">X88 · PWM</text>
+<rect x="30" y="140" width="26" height="22" rx="4" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<text x="64" y="155" font-size="9" font-weight="500" fill="#161633" text-anchor="start">USB-C</text>
+<rect x="30" y="216" width="46" height="56" rx="3" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<text x="53" y="249" font-size="8.5" font-weight="500" fill="#161633" text-anchor="middle">RJ45</text>
+<text x="84" y="242" font-size="9" font-weight="500" fill="#161633" text-anchor="start">Ethernet</text>
+<rect x="100" y="150" width="46" height="28" rx="3" fill="#F1F2F6" stroke="#5A5B70" stroke-width="1.2" />
+<text x="123" y="168" font-size="7.5" font-weight="500" fill="#161633" text-anchor="middle">microSD</text>
+<circle cx="130" cy="300" r="7" fill="#fff" stroke="#161633" stroke-width="1.2"/>
+<text x="142" y="304" font-size="8" font-weight="400" fill="#5A5B70" text-anchor="start">RESET</text>
+<rect x="200" y="172" width="120" height="90" rx="4" fill="#F1F2F6" stroke="#5A5B70" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="260.0" y="217.0" font-size="9.5" font-weight="500" fill="#161633" text-anchor="middle">ESP32-S3</text>
+<text x="260.0" y="230.0" font-size="7.5" font-weight="400" fill="#5A5B70" text-anchor="middle">processador</text>
+<rect x="350" y="162" width="120" height="70" rx="4" fill="#F1F2F6" stroke="#5A5B70" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="410.0" y="197.0" font-size="9.5" font-weight="500" fill="#161633" text-anchor="middle">LoRa</text>
+<text x="410.0" y="210.0" font-size="7.5" font-weight="400" fill="#5A5B70" text-anchor="middle">modelos com rádio</text>
+<circle cx="250" cy="150" r="7" fill="#fff" stroke="#161633" stroke-width="1.2"/>
+<text x="262" y="154" font-size="8" font-weight="400" fill="#5A5B70" text-anchor="start">BOOT</text>
+<rect x="470" y="178" width="26" height="14" rx="2" fill="#E8C766" stroke="#161633" stroke-width="1.2" />
+<text x="500" y="189" font-size="8" font-weight="400" fill="#5A5B70" text-anchor="start">SMA (antena)</text>
+<rect x="560" y="258" width="20" height="34" rx="2" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<circle cx="570" cy="266.5" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="570" cy="266.5" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="555" y="269.0" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="end"></text>
+<circle cx="570" cy="283.5" r="5.2" fill="#2F4DA0" stroke="none" stroke-width="0"/>
+<circle cx="570" cy="283.5" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="555" y="286.0" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="end"></text>
+<text x="555" y="252" font-size="10" font-weight="500" fill="#161633" text-anchor="end">RS485 (A/B)</text>
+<rect x="556" y="320" width="28" height="30" rx="3" fill="#fff" stroke="#C0392B" stroke-width="1.6" />
+<text x="570" y="339" font-size="9" font-weight="500" fill="#161633" text-anchor="middle">J1</text>
+<text x="550" y="332" font-size="9" font-weight="500" fill="#C0392B" text-anchor="end">5 V CC</text>
+<text x="550" y="344" font-size="7.2" font-weight="400" fill="#C0392B" text-anchor="end">não ligar 12/24 V</text>
+<rect x="54.0" y="350" width="36.8" height="24" rx="2" fill="#F1F2F6" stroke="#D5D7DE" stroke-width="1.2" />
+<text x="72.4" y="366" font-size="7" font-weight="400" fill="#5A5B70" text-anchor="middle">RL1</text>
+<rect x="52.0" y="382" width="40.8" height="20" rx="2" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<circle cx="58.8" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="58.8" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="58.8" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle"></text>
+<circle cx="72.39999999999999" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="72.39999999999999" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="72.39999999999999" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle"></text>
+<circle cx="86.0" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="86.0" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="86.0" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle"></text>
+<text x="72.4" y="426" font-size="10" font-weight="500" fill="#161633" text-anchor="middle">X1</text>
+<rect x="100.8" y="350" width="36.8" height="24" rx="2" fill="#F1F2F6" stroke="#D5D7DE" stroke-width="1.2" />
+<text x="119.19999999999999" y="366" font-size="7" font-weight="400" fill="#5A5B70" text-anchor="middle">RL2</text>
+<rect x="98.8" y="382" width="40.8" height="20" rx="2" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<circle cx="105.6" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="105.6" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="105.6" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle"></text>
+<circle cx="119.19999999999999" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="119.19999999999999" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="119.19999999999999" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle"></text>
+<circle cx="132.8" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="132.8" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="132.8" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle"></text>
+<text x="119.19999999999999" y="426" font-size="10" font-weight="500" fill="#161633" text-anchor="middle">X2</text>
+<rect x="147.6" y="350" width="36.8" height="24" rx="2" fill="#F1F2F6" stroke="#D5D7DE" stroke-width="1.2" />
+<text x="166.0" y="366" font-size="7" font-weight="400" fill="#5A5B70" text-anchor="middle">RL3</text>
+<rect x="145.6" y="382" width="40.8" height="20" rx="2" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<circle cx="152.4" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="152.4" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="152.4" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle"></text>
+<circle cx="166.0" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="166.0" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="166.0" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle"></text>
+<circle cx="179.6" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="179.6" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="179.6" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle"></text>
+<text x="166.0" y="426" font-size="10" font-weight="500" fill="#161633" text-anchor="middle">X3</text>
+<rect x="194.39999999999998" y="350" width="36.8" height="24" rx="2" fill="#F1F2F6" stroke="#D5D7DE" stroke-width="1.2" />
+<text x="212.79999999999998" y="366" font-size="7" font-weight="400" fill="#5A5B70" text-anchor="middle">RL4</text>
+<rect x="192.39999999999998" y="382" width="40.8" height="20" rx="2" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<circle cx="199.2" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="199.2" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="199.2" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle"></text>
+<circle cx="212.79999999999998" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="212.79999999999998" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="212.79999999999998" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle"></text>
+<circle cx="226.39999999999998" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="226.39999999999998" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="226.39999999999998" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle"></text>
+<text x="212.79999999999998" y="426" font-size="10" font-weight="500" fill="#161633" text-anchor="middle">X4</text>
+<rect x="241.2" y="350" width="36.8" height="24" rx="2" fill="#F1F2F6" stroke="#D5D7DE" stroke-width="1.2" />
+<text x="259.59999999999997" y="366" font-size="7" font-weight="400" fill="#5A5B70" text-anchor="middle">RL5</text>
+<rect x="239.2" y="382" width="40.8" height="20" rx="2" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<circle cx="246.0" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="246.0" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="246.0" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle"></text>
+<circle cx="259.59999999999997" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="259.59999999999997" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="259.59999999999997" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle"></text>
+<circle cx="273.2" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="273.2" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="273.2" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle"></text>
+<text x="259.59999999999997" y="426" font-size="10" font-weight="500" fill="#161633" text-anchor="middle">X5</text>
+<rect x="288.0" y="350" width="36.8" height="24" rx="2" fill="#F1F2F6" stroke="#D5D7DE" stroke-width="1.2" />
+<text x="306.4" y="366" font-size="7" font-weight="400" fill="#5A5B70" text-anchor="middle">RL6</text>
+<rect x="286.0" y="382" width="40.8" height="20" rx="2" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<circle cx="292.8" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="292.8" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="292.8" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle"></text>
+<circle cx="306.40000000000003" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="306.40000000000003" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="306.40000000000003" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle"></text>
+<circle cx="320.0" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="320.0" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="320.0" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle"></text>
+<text x="306.4" y="426" font-size="10" font-weight="500" fill="#161633" text-anchor="middle">X6</text>
+<rect x="334.79999999999995" y="350" width="36.8" height="24" rx="2" fill="#F1F2F6" stroke="#D5D7DE" stroke-width="1.2" />
+<text x="353.19999999999993" y="366" font-size="7" font-weight="400" fill="#5A5B70" text-anchor="middle">RL7</text>
+<rect x="332.79999999999995" y="382" width="40.8" height="20" rx="2" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<circle cx="339.59999999999997" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="339.59999999999997" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="339.59999999999997" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle"></text>
+<circle cx="353.2" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="353.2" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="353.2" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle"></text>
+<circle cx="366.79999999999995" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="366.79999999999995" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="366.79999999999995" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle"></text>
+<text x="353.19999999999993" y="426" font-size="10" font-weight="500" fill="#161633" text-anchor="middle">X7</text>
+<rect x="381.59999999999997" y="350" width="36.8" height="24" rx="2" fill="#F1F2F6" stroke="#D5D7DE" stroke-width="1.2" />
+<text x="399.99999999999994" y="366" font-size="7" font-weight="400" fill="#5A5B70" text-anchor="middle">RL8</text>
+<rect x="379.59999999999997" y="382" width="40.8" height="20" rx="2" fill="#fff" stroke="#161633" stroke-width="1.2" />
+<circle cx="386.4" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="386.4" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="386.4" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle"></text>
+<circle cx="400.0" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="400.0" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="400.0" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle"></text>
+<circle cx="413.59999999999997" cy="392" r="5.2" fill="#177A3C" stroke="none" stroke-width="0"/>
+<circle cx="413.59999999999997" cy="392" r="2" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="413.59999999999997" y="413" font-size="6.6" font-weight="400" fill="#5A5B70" text-anchor="middle"></text>
+<text x="399.99999999999994" y="426" font-size="10" font-weight="500" fill="#161633" text-anchor="middle">X8</text>
+<text x="320" y="30" font-size="12.5" font-weight="500" fill="#161633" text-anchor="middle">Placa V2 · Smart TON 100 a 400</text>
+<text x="320" y="470" font-size="8.5" font-weight="400" fill="#5A5B70" text-anchor="middle">Representação ilustrativa: posição e ordem dos pinos seguem a serigrafia da placa · relés só nos modelos 300/400</text>
+</svg><figcaption>Placa V2 (Smart TON 100 a 400) vista de cima. Representação ilustrativa: a posição e a ordem dos pinos seguem a serigrafia da placa e a régua de bornes abaixo.</figcaption></figure>
+<figure class="img"><img src="regua_bornes_TON100-400.png" alt=""><figcaption>Régua de bornes da linha 100–400 (etiqueta opcional colada na tampa). Não vale para as TON 1 a 4.</figcaption></figure>
+<table>
+<thead>
+<tr>
+<th>Função</th>
+<th class="v1"><span class="tag t1">Linha 1–4 (V1)</span></th>
+<th class="v2"><span class="tag t2">Linha 100–400 (V2)</span></th>
+<th>Observação</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Alimentação 5 V CC</td>
+<td><strong>J1</strong> (+ / –)</td>
+<td><strong>J1</strong> (+ / –)</td>
+<td>Respeitar a polaridade</td>
+</tr>
+<tr>
+<td>Gravação e console</td>
+<td><strong>USB-C</strong></td>
+<td><strong>USB-C</strong></td>
+<td>Também alimenta a placa (bancada)</td>
+</tr>
+<tr>
+<td>Ethernet</td>
+<td><strong>RJ45</strong></td>
+<td><strong>RJ45</strong></td>
+<td></td>
+</tr>
+<tr>
+<td>RS485 (A / B)</td>
+<td><strong>X9</strong></td>
+<td>borne <strong>RS485</strong></td>
+<td><span class="conf">⚠ CONFIRMAR</span> qual borne é A e qual é B na serigrafia</td>
+</tr>
+<tr>
+<td>Relés</td>
+<td><strong>X1 … X6</strong> (modelos 3/4)</td>
+<td><strong>X1 … X8</strong> (modelos 300/400)</td>
+<td>3 terminais por relé: <span class="conf">⚠ CONFIRMAR</span> ordem (comum / NA / NF)</td>
+</tr>
+<tr>
+<td>Entradas digitais</td>
+<td><strong>X12</strong> (1 a 6). GND: <span class="conf">⚠ CONFIRMAR</span> borne</td>
+<td><strong>X12</strong> (1 a 8). O X12 não tem GND: usar <strong>X14-1</strong> ou <strong>X77-2</strong></td>
+<td>Contato seco entre a entrada e o GND da placa</td>
+</tr>
+<tr>
+<td>Saídas a transistor TR1–TR4 + GND</td>
+<td><strong>X11</strong></td>
+<td><strong>X11</strong></td>
+<td>Coletor aberto</td>
+</tr>
+<tr>
+<td>Analógicas</td>
+<td><strong>X7</strong> (AN1, AN2, GND — <span class="conf">⚠ CONFIRMAR</span> ordem)</td>
+<td><strong>X77</strong>: X77-3 = AN1 · X77-1 = AN2 · X77-2 = GND · X77-5 = AN_C1 · X77-4 = AN_C2</td>
+<td>AN_C (4–20 mA) não disponíveis</td>
+</tr>
+<tr>
+<td>SU+</td>
+<td>—</td>
+<td><strong>X14</strong>: X14-2 = SU+ · X14-1 = GND</td>
+<td></td>
+</tr>
+<tr>
+<td>PWM</td>
+<td><strong>X8</strong> (reservado, não habilitado)</td>
+<td><strong>X88</strong> (saídas 1 a 8, open-drain)</td>
+<td></td>
+</tr>
+<tr>
+<td>Antena LoRa</td>
+<td><strong>SMA</strong> (modelos 2/4)</td>
+<td><strong>SMA</strong> (modelos 200/400)</td>
+<td>Nunca transmitir sem antena</td>
+</tr>
+<tr>
+<td>Cartão de memória</td>
+<td><strong>microSD</strong></td>
+<td><strong>microSD</strong></td>
+<td>Guarda mensagens quando falta conexão</td>
+</tr>
+<tr>
+<td>Botões</td>
+<td><strong>RESET / BOOT</strong></td>
+<td><strong>RESET / BOOT</strong></td>
+<td>RESET reinicia; BOOT só em gravação manual</td>
+</tr>
+</tbody>
+</table>
+<blockquote class="warn"><p><strong>Atenção: o mesmo nome de borne tem funções diferentes nas duas linhas.</strong> Na V1, <strong>X7 = analógicas e X8 = PWM</strong>;
+na V2, <strong>X8 é o relé 8</strong>, as analógicas ficam no <strong>X77</strong> e o PWM no <strong>X88</strong>. Confira a linha na etiqueta antes de ligar.</p>
+</blockquote>
+<h2 id="s6"><span class="n">06</span>Instalação</h2>
+<h3><span class="n">6.1</span>Montagem</h3>
+<ol>
+<li>Fixe a TON no quadro (trilho ou placa de montagem), longe de contatores de potência e cabos de média tensão.</li>
+<li>Nos modelos com LoRa, instale a antena <strong>antes de ligar</strong>, fora do quadro metálico quando possível (o quadro fechado bloqueia o sinal).</li>
+</ol>
+<h3><span class="n">6.2</span>Alimentação</h3>
+<ol>
+<li>Use uma fonte de trilho DIN de <strong>5 V CC / 5 A</strong>, padrão para as duas linhas (é o valor impresso na etiqueta).</li>
+<li>Ligue com cabo curto e de bitola adequada. Com os relés ligados, a tensão no J1 deve ficar <strong>acima de 4,8 V</strong>.</li>
+<li>Onde a TON precisa avisar falta de energia ou manter comando durante quedas, alimente a TON <strong>e o roteador</strong> por fonte com bateria ou nobreak.</li>
+</ol>
+<h3><span class="n">6.3</span>Rede</h3>
+<ul>
+<li><strong>Ethernet</strong> é a conexão preferida. Sem cabo, a TON usa o WiFi automaticamente.</li>
+<li><strong>WiFi</strong>: somente 2,4 GHz. As redes (até 4) são informadas no NexON e gravadas na TON.</li>
+<li><strong>Sem internet no local</strong> (modelos com LoRa): a TON fala por LoRa com outra Smart TON LoRa que tenha internet (gateway). Ver §8.</li>
+</ul>
+<h3><span class="n">6.4</span>RS485 (Modbus)</h3>
+<ol>
+<li>Par trançado blindado; A com A, B com B, em barramento (não em estrela).</li>
+<li>Configure cada equipamento para <strong>9600 bps, 8N1</strong>, com endereço Modbus único no barramento.</li>
+<li><strong>Nunca ligue a TON num RS485 que já tem outro mestre</strong> (por exemplo, o datalogger do fabricante do inversor): os dois mestres colidem e um derruba o outro. Nesses casos a TON lê pelo datalogger, via rede (Modbus TCP).</li>
+</ol>
+<h3><span class="n">6.5</span>Entradas digitais (X12)</h3>
+<p>Contato seco entre a entrada (1 a 6 na V1, 1 a 8 na V2) e o GND da placa: fechado = 1, aberto = 0. A inversão (contato NF) é configurada no NexON. Na linha 100–400 o X12 não tem borne de GND: o retorno vai no <strong>X14-1</strong> ou no <strong>X77-2</strong>. Na linha 1–4, <span class="conf">⚠ CONFIRMAR</span> o borne de GND.</p>
+<figure class="img svg"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 230" font-family="Lexend, sans-serif" xmlns:c2pa="http://c2pa.org/manifest">
+  <!-- TON -->
+  <rect x="10" y="10" width="250" height="210" rx="10" fill="#F1F2F6" stroke="#161633" stroke-width="1.6"/>
+  <text x="26" y="36" font-size="13" font-weight="500" fill="#161633">Smart TON 100–400</text>
+  <text x="26" y="53" font-size="10" fill="#5A5B70">entrada optoacoplada, contato seco</text>
+  <g font-family="JBM, monospace" font-size="12" fill="#161633">
+    <rect x="180" y="72" width="80" height="26" rx="3" fill="#fff" stroke="#161633"/><text x="190" y="90">X12-n</text>
+    <rect x="180" y="160" width="80" height="26" rx="3" fill="#fff" stroke="#161633"/><text x="190" y="178">X14-1</text>
+  </g>
+  <text x="26" y="90" font-size="11" fill="#161633">entrada digital n (1 a 8)</text>
+  <text x="26" y="172" font-size="11" fill="#161633">GND da placa</text>
+  <text x="26" y="186" font-size="9.5" fill="#5A5B70">(ou X77-2; o X12 não tem GND)</text>
+  <!-- fios -->
+  <path d="M260 85 H430 V105" fill="none" stroke="#2F4DA0" stroke-width="2.4"/>
+  <path d="M260 173 H430 V150" fill="none" stroke="#161633" stroke-width="2.4"/>
+  <circle cx="260" cy="85" r="3.5" fill="#2F4DA0"/><circle cx="260" cy="173" r="3.5" fill="#161633"/>
+  <!-- contato -->
+  <circle cx="430" cy="108" r="3.5" fill="#fff" stroke="#161633" stroke-width="1.8"/>
+  <circle cx="430" cy="147" r="3.5" fill="#fff" stroke="#161633" stroke-width="1.8"/>
+  <line x1="430" y1="147" x2="448" y2="113" stroke="#161633" stroke-width="2.4"/>
+  <rect x="470" y="88" width="160" height="82" rx="8" fill="#fff" stroke="#70C04B" stroke-width="1.6"/>
+  <text x="484" y="112" font-size="12" font-weight="500" fill="#161633">Contato seco</text>
+  <text x="484" y="130" font-size="10" fill="#5A5B70">chave, boia, botão ou</text>
+  <text x="484" y="144" font-size="10" fill="#5A5B70">contato auxiliar de</text>
+  <text x="484" y="158" font-size="10" fill="#5A5B70">contatora/relé</text>
+  <text x="300" y="76" font-size="10" fill="#2F4DA0">fechado = 1 · aberto = 0</text>
+  <rect x="290" y="196" width="340" height="24" rx="5" fill="#FDEDEA" stroke="#C0392B"/>
+  <text x="302" y="212" font-size="10.5" font-weight="500" fill="#C0392B">Não aplicar tensão nos bornes das entradas</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo4OTc1ZTA3OC01MmRjLTRlNTMtYTg1OS1kMTc4NTA2YTY3MDYAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaDZsNFQ1j1o/lZ1IyYfZ+dcAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDo4YjdjNjFhNC1iMTJhLTQ0MWUtYjBhYS0wM2I5YzM2OGM5ZjBscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNo3IiLWHF5gnofZAzgJkoObwAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggq55A3PRmR/9kTRBeJwhE4u6t4MEA4TXDrYNmCj9oGnOkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaEfd49ZXnXzIx0rsC4LQ09MAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIMzknp9cPVPtkxdAGBJgw3/P4BV+WtGlADbhi4qsJVPoZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GQkWZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjg5NzVlMDc4LTUyZGMtNGU1My1hODU5LWQxNzg1MDZhNjcwNi9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmJjZWNhYTNhLTQ4NjEtNGVmMC1iMDBhLTI5MzJkYTlkZGM1Y3JjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCCrnkDc9GZH/2RNEF4nCETi7q3gwQDhNcOtg2YKP2gac6JjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFgg34wO+4JBZ2BdUJ+HbAZr+4m2Qzbld0QXJkhFIKmdTy+iY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggv1GEmUUChE4LbuxwFYJniw1eqIILhrdWIbpQCPZBDS10Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQAtJbxwLlxO2oNsV58S4e5xpAw7x3ACoPz/qq08Kd0Ka/IActEocI32ITynvWaysncrXysFr/vfN+5FBAM9+t90=</c2pa:manifest></metadata></svg>
+<figcaption>Ligação de um contato seco (chave, boia, contato auxiliar) numa Smart TON 100–400.</figcaption></figure>
+<h3><span class="n">6.6</span>Entradas analógicas (X7 na V1 · X77 na V2)</h3>
+<p>AN1 e AN2 medem tensão de 0 a 24 V em relação ao GND. Use para sensores com saída em tensão, sinais de presença de tensão CC, etc.</p>
+<h3><span class="n">6.7</span>SU+ (X14) — medidor da concessionária · só linha 100–400</h3>
+<p>A entrada SU+ lê a <strong>saída serial do usuário (SSU, NBR 14522)</strong> do medidor da concessionária, para o NexON acompanhar energia e fator de potência no ponto de entrega. Sem medidor, a SU+ funciona como mais uma entrada de contato seco.</p>
+<figure class="img svg"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 230" font-family="Lexend, sans-serif" xmlns:c2pa="http://c2pa.org/manifest">
+  <rect x="10" y="10" width="250" height="210" rx="10" fill="#F1F2F6" stroke="#161633" stroke-width="1.6"/>
+  <text x="26" y="36" font-size="13" font-weight="500" fill="#161633">Smart TON 100–400</text>
+  <text x="26" y="53" font-size="10" fill="#5A5B70">entrada SU+ (SSU, NBR 14522)</text>
+  <g font-family="JBM, monospace" font-size="12" fill="#161633">
+    <rect x="180" y="80" width="80" height="26" rx="3" fill="#fff" stroke="#161633"/><text x="190" y="98">X14-2</text>
+    <rect x="180" y="140" width="80" height="26" rx="3" fill="#fff" stroke="#161633"/><text x="190" y="158">X14-1</text>
+  </g>
+  <text x="26" y="98" font-size="11" fill="#161633">SU+</text>
+  <text x="26" y="158" font-size="11" fill="#161633">GND</text>
+  <path d="M260 93 H420" stroke="#2F4DA0" stroke-width="2.4"/>
+  <path d="M260 153 H420" stroke="#161633" stroke-width="2.4"/>
+  <circle cx="260" cy="93" r="3.5" fill="#2F4DA0"/><circle cx="260" cy="153" r="3.5" fill="#161633"/>
+  <text x="285" y="85" font-size="10" fill="#5A5B70">par de fios até o medidor</text>
+  <rect x="420" y="20" width="210" height="170" rx="10" fill="#fff" stroke="#161633" stroke-width="1.6"/>
+  <text x="436" y="42" font-size="12.5" font-weight="500" fill="#161633">Medidor da concessionária</text>
+  <text x="436" y="58" font-size="10" fill="#5A5B70">saída serial do usuário (SSU)</text>
+  <g font-size="11.5" fill="#161633">
+    <rect x="420" y="80" width="64" height="26" rx="3" fill="#F1F2F6" stroke="#161633"/><text x="430" y="98">SSU +</text>
+    <rect x="420" y="140" width="64" height="26" rx="3" fill="#F1F2F6" stroke="#161633"/><text x="430" y="158">SSU −</text>
+  </g>
+  <rect x="498" y="104" width="122" height="44" rx="4" fill="#FFF4D1" stroke="#F5B301"/>
+  <text x="506" y="121" font-size="9.5" font-weight="500" fill="#7A5600">⚠ Conferir bornes e</text>
+  <text x="506" y="136" font-size="9.5" font-weight="500" fill="#7A5600">polaridade no medidor</text>
+  <text x="630" y="212" text-anchor="end" font-size="10" fill="#5A5B70">A SSU precisa ser habilitada pela concessionária</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo4YTBlOTdiMy01MDgyLTQwNWYtYmY3Mi04MDdkNzAyYzllZDUAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaP+6fFhTyW0YU9yj5uzjZJcAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDoxYTFlOWEwMy1jMjRhLTQ3NWUtYmZhZS04NGU4ZjExZDVjZTVscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoOFNo/0RXj3wvvv3UAbu0BQAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggkPfB6zBkozUCgY2xrFQQZwd9m8h3v7P7fNLeCwvcDASkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaB1AoUardkM3wxOub37DlhEAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIEzJPvTAmvqklrOCUhjwCrXHfDvvBWgKV9rs+nNix58sZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GQihZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjhhMGU5N2IzLTUwODItNDA1Zi1iZjcyLTgwN2Q3MDJjOWVkNS9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjZlNGU2ODJiLTUwZjctNDJkYi05ZGEwLTlkZTdmZmQ4NjExOXJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCCQ98HrMGSjNQKBjbGsVBBnB32byHe/s/t80t4LC9wMBKJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggZ4fZylVo5lx8jab+AH9InusVUOp5BVzU8palE1xWuLeiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggu13SMezwWHeOhF9p9Qdszs19qEaIm5Ghp0Tx1wXI9Q10Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQK5SwGfwxuUyxef2noD71qBuGnI56Xu+tT2rCI6tGOV1iIvPSVct6PymZ/eQNreFECJ2khSiRs5Fe3GYNJ1gx4k=</c2pa:manifest></metadata></svg>
+<figcaption>Ligação da SSU do medidor da concessionária no X14 (só linha 100–400).</figcaption></figure>
+<h3><span class="n">6.8</span>Relés (modelos 3/4 · 300/400)</h3>
+<p>Cada relé tem um conjunto de contatos livres de tensão. Use para comandar bobinas de contatoras, sinaleiros, etc. Para cargas maiores que a capacidade do contato, comande uma contatora.</p>
+<h3><span class="n">6.9</span>Saídas a transistor (X11) e PWM (X88, só V2)</h3>
+<p>Saídas que <strong>comutam o negativo</strong> da carga (coletor aberto / open-drain): o positivo da carga vem da fonte externa e o negativo passa pela saída da TON.</p>
+<h2 id="s7"><span class="n">07</span>Configuração no NexON</h2>
+<ol>
+<li>No <strong>diagrama IoT</strong> da unidade, adicione a Smart TON do modelo certo (1, 2, 3, 4 ou 100, 200, 300, 400).</li>
+<li>Informe o <strong>tópico</strong> da instalação, a rede (WiFi/cabo) e ligue no diagrama os equipamentos que ela vai ler (inversores, medidores, relés).</li>
+<li>Em <strong>Configurar BOs / BIs / AIs</strong> da TON, associe cada relé e cada entrada ao ponto do equipamento correspondente (ex.: relé 1 = "Bombeamento").</li>
+<li><strong>Gere o firmware</strong> e grave:<ul>
+<li><strong>primeira gravação:</strong> pelo cabo USB-C, direto do navegador (Chrome ou Edge);</li>
+<li><strong>depois:</strong> pela internet (OTA), sem ir ao local.</li>
+</ul>
+</li>
+<li>Ao ligar, a TON aparece <strong>online</strong> no NexON e começa a enviar as leituras.</li>
+</ol>
+<blockquote>
+<p>O MAC da TON (impresso na etiqueta e mostrado no console USB ao ligar) é a identidade dela no NexON.</p>
+</blockquote>
+<h2 id="s8"><span class="n">08</span>LoRa — TON sem internet (modelos 2/4 · 200/400)</h2>
+<ul>
+<li>Uma Smart TON <strong>com internet</strong> funciona como <strong>gateway</strong>; as TONs <strong>sem internet</strong> (satélites) falam com ela por rádio.</li>
+<li>O gateway pergunta a cada satélite, em rodízio, pelas leituras e repassa ao NexON. Comandos do NexON fazem o caminho inverso.</li>
+<li>O satélite não tem relógio de internet: a hora das leituras é dada pelo gateway.</li>
+<li>Canal do rádio: na V1 é configurado pelo próprio firmware; na V2 os módulos vêm <strong>configurados de fábrica</strong> (mesmo canal em toda a rede).</li>
+<li><strong>Atualização remota (OTA) não passa pelo LoRa:</strong> um satélite só é regravado pelo cabo USB.</li>
+</ul>
+<h2 id="s9"><span class="n">09</span>Funcionamento</h2>
+<ul>
+<li><strong>Leituras:</strong> cada equipamento é lido a cada poucos segundos; o NexON recebe o resumo a cada minuto.</li>
+<li><strong>Entradas e relés:</strong> qualquer mudança é enviada na hora.</li>
+<li><strong>Sem conexão:</strong> as mensagens ficam no cartão microSD e são enviadas, com a hora certa, quando a conexão volta.</li>
+<li><strong>Hora:</strong> sincronizada pela internet (NTP), inclusive pelo cabo Ethernet.</li>
+<li><strong>Auto-recuperação:</strong> se perder o servidor por muito tempo, a TON se reinicia sozinha; o NexON também pode reiniciá-la remotamente (na linha 1–4, em firmwares gravados a partir de set/2026).</li>
+<li><strong>Atualização:</strong> o NexON envia o firmware novo pela internet; a TON grava, reinicia e, se a versão nova não conectar, volta sozinha para a anterior.</li>
+</ul>
+<h2 id="s10"><span class="n">10</span>Aplicações típicas</h2>
+<table>
+<thead>
+<tr>
+<th>Aplicação</th>
+<th>Modelos</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Monitoramento de usinas solares (inversores, medidores, relés de proteção)</td>
+<td>todos</td>
+</tr>
+<tr>
+<td>Repetição LoRa de leituras de locais sem internet</td>
+<td>2/4 · 200/400</td>
+</tr>
+<tr>
+<td>Controle de injeção e fator de potência de usinas</td>
+<td>3/4 · 300/400</td>
+</tr>
+<tr>
+<td>Automação de pivô de irrigação, com a sequência rodando na própria TON</td>
+<td>3/4 · 300/400</td>
+</tr>
+<tr>
+<td>Medição no ponto de entrega pela SSU do medidor da concessionária</td>
+<td>100–400</td>
+</tr>
+<tr>
+<td>Posto de combustível de fazenda com leitor RFID</td>
+<td>300/400</td>
+</tr>
+<tr>
+<td>Aviso de falta de energia da concessionária (com fonte nobreak)</td>
+<td>100–400</td>
+</tr>
+</tbody>
+</table>
+<h2 id="s11"><span class="n">11</span>Solução de problemas</h2>
+<table>
+<thead>
+<tr>
+<th>Sintoma</th>
+<th>Verifique</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TON não liga</td>
+<td>Fonte de 5 V no J1, polaridade, tensão ≥ 4,8 V</td>
+</tr>
+<tr>
+<td>Reinicia sozinha, relés "piscando"</td>
+<td>Fonte fraca ou cabo fino/longo: tensão cai quando os relés ligam ou o LoRa transmite. Use a fonte recomendada (§3)</td>
+</tr>
+<tr>
+<td>Offline no NexON</td>
+<td>Cabo de rede / sinal WiFi (só 2,4 GHz) / senha cadastrada / internet do local. Pelo USB, o console mostra a conexão. Firmware antigo da linha 1–4: desligar e ligar a alimentação</td>
+</tr>
+<tr>
+<td>Equipamento RS485 sem leitura</td>
+<td>A/B invertidos, 9600 8N1 no equipamento, endereço Modbus, outro mestre no barramento</td>
+</tr>
+<tr>
+<td>Satélite LoRa sem dados</td>
+<td>Antena, distância/obstáculos, gateway online, quadro metálico fechado</td>
+</tr>
+<tr>
+<td>Relé errado aciona</td>
+<td>Modelo errado no diagrama (linha 1–4 × 100–400) — regravar com o modelo certo</td>
+</tr>
+<tr>
+<td>Entrada não muda</td>
+<td>Retorno do contato no GND da placa (V2: X14-1 ou X77-2)? Não aplicar tensão na entrada</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Console USB:</strong> conecte o USB-C a um computador (115200 bps). Ao ligar, a TON mostra versão, MAC, rede e conexão com o servidor.</p>
+<h2 id="s12"><span class="n">12</span>Identificação</h2>
+<p>Cada Smart TON sai de fábrica com uma <strong>etiqueta de identificação de 50 × 20 mm</strong>, que traz:</p>
+<ul>
+<li><strong>SMART TON</strong> e o logo <strong>NexON</strong>;</li>
+<li>o <strong>quadrado de cor da família</strong> e o <strong>número do modelo</strong> (1, 2, 3, 4 na linha V1; 100, 200, 300, 400 na linha V2). Cor da família: 1/100 cinza, 2/200 azul, 3/300 laranja, 4/400 verde. A cor é só apoio: o número do modelo está sempre escrito;</li>
+<li>o <strong>SN</strong>, no formato <code>TS &lt;modelo&gt;-&lt;sequencial de 6 dígitos&gt;</code>, por exemplo <code>TS 400-000042</code> ou <code>TS 1-000042</code>;</li>
+<li>o <strong>MAC</strong> (identidade de rede, usada no NexON);</li>
+<li>a alimentação: <strong>TENSÃO 5 Vcc · CORRENTE 5 A</strong>;</li>
+<li>um <strong>QR code fixo</strong> que leva a este manual.</li>
+</ul>
+<figure class="img"><img src="etiqueta_A_exemplo_TON400.png" alt=""><figcaption>Exemplo da etiqueta de identificação (Smart TON 400, SN TS 400-000042). Na arte atual o QR ainda aparece como marcador, até o link do manual ser definido.</figcaption></figure>
+<p>No quadro, uma segunda etiqueta registra a instalação: cliente, função da TON, rede, fonte de alimentação e, quando há relés, o aviso <strong>"COMANDO REMOTO — pode ligar/desligar sem aviso"</strong>.</p>
+<h2 id="s13"><span class="n">13</span>Suporte</h2>
+<p>Aupus Energia · <span class="conf">⚠ CONFIRMAR</span> telefone/e-mail/site de suporte.</p>
+<section class="pend"><h3>Pendências antes de publicar (remover da versão final)</h3>
+<ul>
+<li class="todo"><span class="cb"></span>Capacidade e tipo dos contatos dos relés (datasheet cita 5 A / 250 V CA, não conferido) e ordem dos 3 terminais (C / NA / NF), nas duas linhas.</li>
+<li class="todo"><span class="cb"></span>Serigrafia: A/B do RS485 (X9 na V1, borne RS485 na V2) e ordem dos pinos do X7 da V1.</li>
+<li class="todo"><span class="cb"></span>Limites de tensão/corrente das saídas PWM (X88) da V2.</li>
+<li class="todo"><span class="cb"></span>Consumo medido (TON 4 e TON 400 com todos os relés + LoRa transmitindo + Ethernet) para fixar a fonte mínima de cada linha.</li>
+<li class="todo"><span class="cb"></span>Significado dos LEDs da placa (se houver indicação para o usuário).</li>
+<li class="todo"><span class="cb"></span>Grau de proteção / caixa, garantia, certificações (Anatel para o LoRa/WiFi).</li>
+<li class="todo"><span class="cb"></span>Contato de suporte.</li>
+<li class="done"><span class="cb">✓</span>Código do SN definido em 01/12/2026: <code>TS &lt;modelo&gt;-&lt;sequencial de 6 dígitos&gt;</code> (ex.: <code>TS 400-000042</code>, <code>TS 1-000042</code>), substituindo o formato <code>4-V1-00007</code>.</li>
+<li class="todo"><span class="cb"></span>Link definitivo deste manual para o QR fixo da etiqueta de identificação.</li>
+<li class="done"><span class="cb">✓</span>Fonte: 5 V / 5 A como padrão para as duas linhas (decisão de 01/12/2026).</li>
+<li class="done"><span class="cb">✓</span>Figuras das placas V1 e V2 (§1 e §5): representação visual, sem foto.</li>
+<li class="todo"><span class="cb"></span>Borne de GND das entradas digitais na linha 1–4 e polaridade dos bornes SSU no medidor.</li>
+<li class="todo"><span class="cb"></span>Manter ou não a menção à saída PWM (X8) não habilitada da V1.</li>
+</ul></section>
+</main>
+</body></html>
