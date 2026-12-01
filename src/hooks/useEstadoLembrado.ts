@@ -112,9 +112,11 @@ function vazio(v: Primitivo) {
  * `naoLembrar` lista campos que entram na URL mas não ficam guardados para a
  * próxima visita (ex.: filtro de contexto vindo de outro link).
  * `sobrepor` vence URL e memória (ex.: filtro passado em `location.state`).
+ * `chave` nula desliga URL e memória: vira um useState comum (o mesmo hook de
+ * dados usado fora da tela de listagem, num modal ou select).
  */
 export function useFiltrosNaUrl<T extends { [K in keyof T]: Primitivo }>(
-  chave: string,
+  chave: string | null,
   inicial: T,
   opcoes: { naoLembrar?: (keyof T)[]; sobrepor?: Partial<T> | null } = {},
 ): [T, Dispatch<SetStateAction<T>>] {
@@ -124,6 +126,7 @@ export function useFiltrosNaUrl<T extends { [K in keyof T]: Primitivo }>(
 
   const [filtros, setFiltros] = useState<T>(() => {
     const base = inicialRef.current;
+    if (!chave) return base;
     if (opcoes.sobrepor && Object.keys(opcoes.sobrepor).length > 0) {
       return { ...base, ...opcoes.sobrepor };
     }
@@ -148,6 +151,7 @@ export function useFiltrosNaUrl<T extends { [K in keyof T]: Primitivo }>(
   });
 
   useEffect(() => {
+    if (!chave) return;
     const base = inicialRef.current;
     const lembrar: Partial<T> = {};
     for (const k of Object.keys(base) as (keyof T & string)[]) {

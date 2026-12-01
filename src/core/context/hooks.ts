@@ -82,9 +82,9 @@ export function useProprietariosForUnidades() {
 // USUARIOS
 // ============================================================
 
-export function useUsuarios() {
+export function useUsuarios(opcoes?: { naUrl?: boolean }) {
   const { hooks } = useSharedPages();
-  return hooks.useUsuarios();
+  return hooks.useUsuarios(opcoes);
 }
 
 // ============================================================

@@ -318,6 +318,8 @@ export interface UseUsuariosContract {
   };
   handleFilterChange: (filters: any) => void;
   handlePageChange: (page: number) => void;
+  /** Itens por página (volta para a página 1). */
+  handleLimitChange?: (limit: number) => void;
   refetch: () => void;
   createUsuario: (data: any) => Promise<any>;
   updateUsuario: (id: string, data: any) => Promise<any>;
@@ -474,7 +476,7 @@ export interface SharedHooks {
   useProprietariosForUnidades: () => UseProprietariosContract;
 
   // Usuarios
-  useUsuarios: () => UseUsuariosContract;
+  useUsuarios: (opcoes?: { naUrl?: boolean }) => UseUsuariosContract;
 
   // Plantas
   usePlantasFeature: () => UsePlantasFeatureContract;

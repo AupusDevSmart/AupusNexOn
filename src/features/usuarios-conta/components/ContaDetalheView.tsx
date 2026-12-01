@@ -8,7 +8,7 @@ import { toast } from '@/core/hooks/use-toast';
 import { useUserStore } from '@/store/useUserStore';
 import { useContaDetalhe } from '../hooks/useContas';
 import type { MembroDaConta, PapelNovoMembro } from '../types';
-import { MembrosTabela } from './MembrosTabela';
+import { MembrosTabela, PARAMS_MEMBROS } from './MembrosTabela';
 import { NovoUsuarioDialog } from './NovoUsuarioDialog';
 import { EditarContaDialog, PlantasAdminDialog, RemoverMembroDialog } from './DialogosConta';
 import { LinkSenhaDialog } from './LinkSenhaDialog';
@@ -59,6 +59,8 @@ export function ContaDetalheView({ contaId, onVoltar }: Props) {
     setParams(
       (p) => {
         const n = new URLSearchParams(p);
+        // Cada aba volta para a busca e a página que tinha da última vez.
+        if (nova !== aba) PARAMS_MEMBROS.forEach((k) => n.delete(k));
         if (nova === 'operador') n.delete('membros');
         else n.set('membros', nova);
         return n;
