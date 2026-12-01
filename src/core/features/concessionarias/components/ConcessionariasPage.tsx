@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
 import { Layout } from '@/core/components/common/Layout';
 import { TitleCard } from '@/core/components/common/title-card';
-import { BaseTable, limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
+import { BaseTable, limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
 import { BaseFilters } from '@/core/components/common/base-filters/BaseFilters';
 import { BaseModal } from '@/core/components/common/base-modal/BaseModal';
 import { Plus, Zap, RefreshCw, Filter } from 'lucide-react';
@@ -19,7 +19,7 @@ const initialFilters: ConcessionariasFilters = {
   search: '',
   estado: 'all',
   page: 1,
-  limit: 10
+  limit: POR_PAGINA_PADRAO
 };
 
 // ✅ HELPER: Transformar dados do formulário para API
@@ -98,7 +98,7 @@ export function ConcessionariasPage() {
 
       const params = {
         page: paginaValida(currentFilters.page),
-        limit: limiteValido(currentFilters.limit, 10),
+        limit: limiteValido(currentFilters.limit, POR_PAGINA_PADRAO),
         search: currentFilters.search || undefined,
         estado: currentFilters.estado !== 'all' ? currentFilters.estado : undefined,
         orderBy: 'nome',
@@ -302,7 +302,7 @@ export function ConcessionariasPage() {
   };
 
   // ✅ CALCULAR PAGINAÇÃO
-  const limite = limiteValido(filters.limit, 10);
+  const limite = limiteValido(filters.limit, POR_PAGINA_PADRAO);
   const pagination = {
     page: paginaValida(filters.page),
     limit: limite,

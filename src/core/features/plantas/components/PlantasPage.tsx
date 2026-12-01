@@ -3,7 +3,7 @@ import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Layout } from '@/core/components/common/Layout';
 import { TitleCard } from '@/core/components/common/title-card';
-import { BaseTable, limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
+import { BaseTable, limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
 import { Share2, Unlink } from 'lucide-react';
 import { useSincronizacao, OUTRO_PRODUTO } from '@/core/features/sincronizacao';
 import { BaseFilters } from '@/core/components/common/base-filters/BaseFilters';
@@ -27,7 +27,7 @@ const initialFilters: PlantasFilters = {
   search: '',
   proprietarioId: 'all',
   page: 1,
-  limit: 15
+  limit: POR_PAGINA_PADRAO
 };
 
 interface PlantasPageProps {
@@ -163,7 +163,7 @@ export function PlantasPage({ mostrarTarifacao = false }: PlantasPageProps = {})
 
       const params: any = {
         page: paginaValida(currentFilters.page),
-        limit: limiteValido(currentFilters.limit, 15),
+        limit: limiteValido(currentFilters.limit, POR_PAGINA_PADRAO),
         search: currentFilters.search || undefined,
         proprietarioId: currentFilters.proprietarioId !== 'all' ? currentFilters.proprietarioId : undefined,
         orderBy: 'nome',
@@ -312,7 +312,7 @@ export function PlantasPage({ mostrarTarifacao = false }: PlantasPageProps = {})
 
 
   // ✅ CALCULAR PAGINAÇÃO
-  const limite = limiteValido(filters.limit, 15);
+  const limite = limiteValido(filters.limit, POR_PAGINA_PADRAO);
   const pagination = {
     page: paginaValida(filters.page),
     limit: limite,

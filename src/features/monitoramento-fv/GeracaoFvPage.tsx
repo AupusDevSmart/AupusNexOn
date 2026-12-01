@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
-import { BaseTable, limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
+import { BaseTable, limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
 import type { TableColumn } from '@/core/types/base';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
 
@@ -44,7 +44,7 @@ const badgeOrigem: Record<string, string> = {
  * O período e o dia aberto não ficam lembrados: voltar outro dia abre os últimos 30 dias.
  */
 const filtrosIniciais = () => ({
-  ajusteUsina: 'todas', ajusteDe: diasAtras(30), ajusteAte: hoje(), ajusteDia: '', ajustePage: 1, ajusteLimit: 15,
+  ajusteUsina: 'todas', ajusteDe: diasAtras(30), ajusteAte: hoje(), ajusteDia: '', ajustePage: 1, ajusteLimit: POR_PAGINA_PADRAO,
 });
 
 export function GeracaoFvPage() {
@@ -56,7 +56,7 @@ export function GeracaoFvPage() {
   const filtroUnidade = filtros.ajusteUsina || 'todas';
   const de = filtros.ajusteDe;
   const ate = filtros.ajusteAte;
-  const limite = limiteValido(filtros.ajusteLimit, 15);
+  const limite = limiteValido(filtros.ajusteLimit, POR_PAGINA_PADRAO);
   const pagina = paginaValida(filtros.ajustePage);
   // Trocar filtro volta para a primeira página.
   const mudarFiltro = (patch: Partial<ReturnType<typeof filtrosIniciais>>) =>

@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { BaseTable, limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
+import { BaseTable, limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
 import type { TableColumn } from '@/core/types/base';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
 import { InversorNuvemConfig } from './InversorNuvemConfig';
@@ -30,7 +30,7 @@ const FREQS = [
 const freqLabel = (m: number) => FREQS.find((f) => f.v === m)?.l ?? `${m} min`;
 
 /** Página e itens por página na URL com prefixo da aba (`?syncPage=&syncLimit=`), NEXON-158. */
-const FILTROS_INICIAIS = { syncPage: 1, syncLimit: 15 };
+const FILTROS_INICIAIS = { syncPage: 1, syncLimit: POR_PAGINA_PADRAO };
 
 export function ControleSyncFvPage() {
   const [configs, setConfigs] = useState<Config[]>([]);

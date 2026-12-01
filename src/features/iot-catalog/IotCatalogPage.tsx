@@ -8,7 +8,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Layout } from '@/components/common/Layout';
 import { TitleCard } from '@/components/common/title-card';
 import { BaseFilters } from '@/core/components/common/base-filters/BaseFilters';
-import { BaseTable, limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
+import { BaseTable, limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
 import type { FilterConfig, TableColumn } from '@/core/types/base';
 import {
   useDuplicateIotDeviceModelo,
@@ -34,8 +34,8 @@ type ModeloModalState =
 type Aba = 'modelos' | 'tipos';
 
 /** Busca, filtro, página e itens por página na URL e lembrados, um conjunto por aba (NEXON-158). */
-const FILTROS_MODELOS = { search: '', tipo: 'all', page: 1, limit: 15 };
-const FILTROS_TIPOS = { search: '', page: 1, limit: 15 };
+const FILTROS_MODELOS = { search: '', tipo: 'all', page: 1, limit: POR_PAGINA_PADRAO };
+const FILTROS_TIPOS = { search: '', page: 1, limit: POR_PAGINA_PADRAO };
 
 /** Paginação no cliente: página dentro do fim e o recorte da lista. */
 function paginar<T>(lista: T[], page: unknown, limit: unknown, padrao: number, carregando: boolean) {

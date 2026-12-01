@@ -125,7 +125,8 @@ describe('IotCatalogPage', () => {
 
   it('3. paginacao: pagina 1 mostra 15 itens, navegar pra pagina 2 mostra os restantes', async () => {
     const user = userEvent.setup();
-    renderWithProviders(<IotCatalogPage />);
+    // O padrão é 50 por página (NEXON-158); a URL pede 15 para ter 2 páginas.
+    renderWithProviders(<IotCatalogPage />, { initialRoute: '/?limit=15' });
 
     // 15 por pagina: "Mostrando 1 a 15 de 20 resultados".
     const rodape = () => screen.getByText(/Mostrando/);

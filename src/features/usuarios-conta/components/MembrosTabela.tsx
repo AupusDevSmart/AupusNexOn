@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Factory, KeyRound, Mail, UserMinus, Users } from 'lucide-react';
 import { BaseFilters } from '@/core/components/common/base-filters/BaseFilters';
-import { BaseTable, limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
+import { BaseTable, limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
 import type { CustomAction, FilterConfig, TableColumn } from '@/core/types/base';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
 import type { MembroDaConta, PapelNaConta, PlantaDaConta } from '../types';
@@ -11,7 +11,7 @@ import type { MembroDaConta, PapelNaConta, PlantaDaConta } from '../types';
  * com `m` para não cruzar com os da lista de contas, que ficam para a volta) e
  * lembrados por aba (NEXON-156). A troca de aba limpa estes parâmetros.
  */
-const FILTROS_INICIAIS = { mbusca: '', mpagina: 1, mlimite: 15 };
+const FILTROS_INICIAIS = { mbusca: '', mpagina: 1, mlimite: POR_PAGINA_PADRAO };
 export const PARAMS_MEMBROS = Object.keys(FILTROS_INICIAIS);
 
 const semAcento = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();

@@ -88,6 +88,9 @@ const CABECALHO_FIXO = 'sticky top-0 z-[1] bg-card shadow-[inset_0_-1px_0_var(--
 
 export const OPCOES_POR_PAGINA = [10, 15, 25, 50, 100];
 
+/** Itens por página quando a pessoa ainda não escolheu (NEXON-158: 50 em toda listagem). */
+export const POR_PAGINA_PADRAO = 50;
+
 /** Itens por página vindos da URL/memória: só valores da lista; fora dela, o padrão. */
 export const limiteValido = (n: unknown, padrao: number, opcoes: number[] = OPCOES_POR_PAGINA) =>
   typeof n === 'number' && opcoes.includes(n) ? n : padrao;

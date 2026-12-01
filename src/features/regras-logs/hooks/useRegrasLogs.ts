@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { RegrasLogsService } from '@/services/regras-logs.services';
 import { RegraLog, RegrasLogsFilters } from '../types';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
-import { limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
+import { limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
 
 const initialFilters: RegrasLogsFilters = {
   search: '',
@@ -10,7 +10,7 @@ const initialFilters: RegrasLogsFilters = {
   severidade: 'all',
   ativo: 'all',
   page: 1,
-  limit: 10,
+  limit: POR_PAGINA_PADRAO,
 };
 
 export function useRegrasLogs() {

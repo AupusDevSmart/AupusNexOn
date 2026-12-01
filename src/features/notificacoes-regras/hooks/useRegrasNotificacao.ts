@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, useMemo } from 'react';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
-import { limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
+import { limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
 import { RegraNotificacaoLinha, RegrasNotificacaoService } from '@/services/regras-notificacao.services';
 
 const initialFilters = {
@@ -9,7 +9,7 @@ const initialFilters = {
   canal: 'all',
   ativo: 'all',
   page: 1,
-  limit: 25,
+  limit: POR_PAGINA_PADRAO,
 };
 
 export type FiltrosRegras = typeof initialFilters;
