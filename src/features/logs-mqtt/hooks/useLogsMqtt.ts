@@ -1,6 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
+import { limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
 import { LogsMqttService } from '@/services/logs-mqtt.services';
 import { LogMqtt, LogsMqttFilters } from '../types';
 
@@ -24,7 +25,12 @@ export function useLogsMqtt() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   // Filtros na URL e lembrados; o pré-filtro da navegação vence os dois.
-  const [filters, setFilters] = useFiltrosNaUrl('logs:mqtt', initialFilters, { sobrepor: filtrosIniciais });
+  const [filtrosBrutos, setFilters] = useFiltrosNaUrl('logs:mqtt', initialFilters, { sobrepor: filtrosIniciais });
+  // Página e itens por página da URL saneados (NEXON-158).
+  const filters = useMemo(
+    () => ({ ...filtrosBrutos, page: paginaValida(filtrosBrutos.page), limit: limiteValido(filtrosBrutos.limit, initialFilters.limit) }),
+    [filtrosBrutos],
+  );
 
   const fetchLogs = useCallback(async (currentFilters = filters) => {
     try {

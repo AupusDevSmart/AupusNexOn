@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { RegrasLogsService } from '@/services/regras-logs.services';
 import { RegraLog, RegrasLogsFilters } from '../types';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
+import { limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
 
 const initialFilters: RegrasLogsFilters = {
   search: '',
@@ -16,7 +17,12 @@ export function useRegrasLogs() {
   const [regras, setRegras] = useState<RegraLog[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [filters, setFilters] = useFiltrosNaUrl('logs:regras', initialFilters);
+  const [filtrosBrutos, setFilters] = useFiltrosNaUrl('logs:regras', initialFilters);
+  // Página e itens por página da URL saneados (NEXON-158).
+  const filters = useMemo(
+    () => ({ ...filtrosBrutos, page: paginaValida(filtrosBrutos.page), limit: limiteValido(filtrosBrutos.limit, initialFilters.limit) }),
+    [filtrosBrutos],
+  );
 
   const fetchRegras = useCallback(async (currentFilters = filters) => {
     try {

@@ -1,17 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Plus, Trash2, RefreshCw, AlertCircle, CheckCircle2, Power } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Plus, RefreshCw, AlertCircle, CheckCircle2, Power } from 'lucide-react';
 import { api } from '@/config/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { BaseTable, limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
+import type { TableColumn } from '@/core/types/base';
+import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
 import { InversorNuvemConfig } from './InversorNuvemConfig';
 
 interface Config {
   unidade_id: string; nome: string; provedor: string; provedor_planta_id: string;
   predicao: number | null; frequencia_min: number; ativo: boolean; ultima_sync: string | null; req_hora: number;
 }
+type LinhaConfig = Config & { id: string };
 interface Budget { provedor: string; req_hora: number; limite: number; folga: number; usinas_ativas: number }
 interface UnidadeDisp { unidade_id: string; nome: string }
 
@@ -26,6 +29,9 @@ const FREQS = [
 ];
 const freqLabel = (m: number) => FREQS.find((f) => f.v === m)?.l ?? `${m} min`;
 
+/** Página e itens por página na URL com prefixo da aba (`?syncPage=&syncLimit=`), NEXON-158. */
+const FILTROS_INICIAIS = { syncPage: 1, syncLimit: 15 };
+
 export function ControleSyncFvPage() {
   const [configs, setConfigs] = useState<Config[]>([]);
   const [budget, setBudget] = useState<Budget[]>([]);
@@ -35,6 +41,9 @@ export function ControleSyncFvPage() {
   const [novo, setNovo] = useState({ unidadeId: '', provedor: 'isolarcloud', plantaId: '', predicao: '', freq: 1440 });
   const [plantasProv, setPlantasProv] = useState<Array<{ id: string; nome: string; capacidade_kwp: number | null }>>([]);
   const [loadingPlantas, setLoadingPlantas] = useState(false);
+  const [filtros, setFiltros] = useFiltrosNaUrl('monitoramento-fv:sync', FILTROS_INICIAIS);
+  const limite = limiteValido(filtros.syncLimit, FILTROS_INICIAIS.syncLimit);
+  const pagina = paginaValida(filtros.syncPage);
 
   const carregar = useCallback(async () => {
     setLoading(true);
@@ -101,8 +110,43 @@ export function ControleSyncFvPage() {
 
   const provLabel = (v: string) => PROVEDORES.find((p) => p.v === v)?.l ?? v;
 
+  const linhas: LinhaConfig[] = configs.map((c) => ({ ...c, id: c.unidade_id }));
+  const totalPages = Math.max(1, Math.ceil(linhas.length / limite));
+  // Enquanto carrega, mantém a página pedida (a lista ainda está vazia).
+  const atual = loading && configs.length === 0 ? pagina : Math.min(pagina, totalPages);
+  // Usina inativa fica apagada, como a linha inteira era antes.
+  const apagada = (c: Config) => (!c.ativo ? 'opacity-50' : '');
+
+  const colunas: TableColumn<LinhaConfig>[] = [
+    { key: 'nome', label: 'Usina', primaryOnMobile: true, render: (c) => <span className={`font-medium ${apagada(c)}`}>{c.nome}</span> },
+    { key: 'provedor', label: 'Provedor', render: (c) => <span className={apagada(c)}>{provLabel(c.provedor)}</span> },
+    { key: 'provedor_planta_id', label: 'ID planta', render: (c) => <span className={`font-mono text-xs ${apagada(c)}`}>{c.provedor_planta_id}</span> },
+    {
+      key: 'frequencia_min',
+      label: 'Periodicidade',
+      render: (c) => (
+        <Select value={String(c.frequencia_min)} onValueChange={(v) => mudarFreq(c, Number(v))}>
+          <SelectTrigger className="h-8 w-36"><SelectValue>{freqLabel(c.frequencia_min)}</SelectValue></SelectTrigger>
+          <SelectContent>{FREQS.map((f) => <SelectItem key={f.v} value={String(f.v)}>{f.l}</SelectItem>)}</SelectContent>
+        </Select>
+      ),
+    },
+    { key: 'req_hora', label: 'req/h', className: 'text-right', render: (c) => <span className={`tabular-nums ${apagada(c)}`}>{c.req_hora}</span> },
+    { key: 'ultima_sync', label: 'Última sync', render: (c) => <span className="text-xs text-muted-foreground">{c.ultima_sync ?? '—'}</span> },
+    {
+      key: 'ativo',
+      label: 'Estado',
+      render: (c) => (
+        <button onClick={() => toggleAtivo(c)} className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded ${c.ativo ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-muted text-muted-foreground'}`}>
+          <Power className="h-3 w-3" />{c.ativo ? 'Ativo' : 'Inativo'}
+        </button>
+      ),
+    },
+  ];
+
   return (
-    <div className="space-y-4">
+    // Desktop: a aba ocupa a altura e só a tabela rola (NEXON-158).
+    <div className="space-y-4 sm:flex sm:h-full sm:flex-col sm:space-y-0 sm:gap-4">
       <p className="text-sm text-muted-foreground">
         Gerencie quais usinas puxar da API, de qual provedor e com que periodicidade. O teto de <b>2000 requisições/hora por provedor</b> é imposto — o sistema bloqueia configs que estourem.
       </p>
@@ -183,39 +227,19 @@ export function ControleSyncFvPage() {
         <Button variant="outline" size="sm" onClick={carregar} disabled={loading}><RefreshCw className={`h-4 w-4 mr-1 ${loading ? 'animate-spin' : ''}`} />Atualizar</Button>
       </div>
 
-      <Card><CardContent className="p-0 overflow-x-auto">
-        <Table className="table-minimal min-w-full">
-          <TableHeader><TableRow>
-            <TableHead>Usina</TableHead><TableHead>Provedor</TableHead><TableHead>ID planta</TableHead>
-            <TableHead>Periodicidade</TableHead><TableHead className="text-right">req/h</TableHead>
-            <TableHead>Última sync</TableHead><TableHead>Estado</TableHead><TableHead className="text-right">Ações</TableHead>
-          </TableRow></TableHeader>
-          <TableBody>
-            {configs.length === 0 && <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground py-8">{loading ? 'Carregando…' : 'Nenhuma config.'}</TableCell></TableRow>}
-            {configs.map((c) => (
-              <TableRow key={c.unidade_id} className={!c.ativo ? 'opacity-50' : undefined}>
-                <TableCell className="font-medium">{c.nome}</TableCell>
-                <TableCell>{provLabel(c.provedor)}</TableCell>
-                <TableCell className="font-mono text-xs">{c.provedor_planta_id}</TableCell>
-                <TableCell>
-                  <Select value={String(c.frequencia_min)} onValueChange={(v) => mudarFreq(c, Number(v))}>
-                    <SelectTrigger className="h-8 w-36"><SelectValue>{freqLabel(c.frequencia_min)}</SelectValue></SelectTrigger>
-                    <SelectContent>{FREQS.map((f) => <SelectItem key={f.v} value={String(f.v)}>{f.l}</SelectItem>)}</SelectContent>
-                  </Select>
-                </TableCell>
-                <TableCell className="text-right">{c.req_hora}</TableCell>
-                <TableCell className="text-xs text-muted-foreground">{c.ultima_sync ?? '—'}</TableCell>
-                <TableCell>
-                  <button onClick={() => toggleAtivo(c)} className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded ${c.ativo ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-muted text-muted-foreground'}`}>
-                    <Power className="h-3 w-3" />{c.ativo ? 'Ativo' : 'Inativo'}
-                  </button>
-                </TableCell>
-                <TableCell className="text-right"><Button size="sm" variant="ghost" onClick={() => remover(c)}><Trash2 className="h-4 w-4 text-red-500" /></Button></TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </CardContent></Card>
+      {/* Desktop: só a tabela rola, com a paginação sempre à vista (NEXON-158). */}
+      <div className="sm:flex-1 sm:min-h-64">
+        <BaseTable
+          data={linhas.slice((atual - 1) * limite, atual * limite)}
+          columns={colunas}
+          pagination={{ page: atual, limit: limite, total: linhas.length, totalPages }}
+          loading={loading && configs.length === 0}
+          onPageChange={(syncPage) => setFiltros((f) => ({ ...f, syncPage }))}
+          onLimitChange={(syncLimit) => setFiltros((f) => ({ ...f, syncLimit, syncPage: 1 }))}
+          onDelete={(c: LinhaConfig) => { void remover(c); }}
+          emptyMessage="Nenhuma config."
+        />
+      </div>
 
       <InversorNuvemConfig
         fusionUnidades={configs

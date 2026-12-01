@@ -46,7 +46,7 @@ export function RegrasNotificacaoPage() {
   return (
     <Layout>
       <Layout.Main>
-        <div className="flex flex-col h-full w-full">
+        <div className="flex flex-col w-full sm:h-full">
           <TitleCard
             title="Notificações"
             description="Quem é avisado, de quê e por qual canal. Os avisos aparecem em Alarmes e Eventos."
@@ -65,7 +65,7 @@ export function RegrasNotificacaoPage() {
             </button>
           </div>
 
-          <div className="flex-1 min-h-0 overflow-hidden">
+          <div className="sm:flex-1 sm:min-h-64">
             <BaseTable
               data={regras}
               columns={regrasNotificacaoColumns}
@@ -74,9 +74,10 @@ export function RegrasNotificacaoPage() {
                 page: filters.page,
                 limit: filters.limit,
                 total,
-                totalPages: Math.ceil(total / filters.limit),
+                totalPages: Math.max(1, Math.ceil(total / filters.limit)),
               }}
               onPageChange={(page) => setFilters({ page })}
+              onLimitChange={(limit) => setFilters({ limit, page: 1 })}
               onView={(r) => openModal('view', r)}
               onEdit={(r) => openModal('edit', r)}
               onDelete={(r) => setParaExcluir(r)}

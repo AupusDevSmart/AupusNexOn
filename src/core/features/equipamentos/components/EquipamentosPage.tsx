@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Layout } from '@/core/components/common/Layout';
 import { TitleCard } from '@/core/components/common/TitleCard';
-import { BaseTable } from '@/core/components/common/base-table/BaseTable';
+import { BaseTable, limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
 import { BaseFilters } from '@/core/components/common/base-filters/BaseFilters';
 import { Button } from '@/core/components/ui/button';
 import { Alert, AlertDescription } from '@/core/components/ui/alert';
@@ -166,8 +166,9 @@ export function EquipamentosPage({ renderSecaoExtraUC, renderCampoDadosBasicosUC
   }, [location.search, fetchEquipamentos, fetchEquipamentosByPlanta]);
 
   // Carregar dados quando filtros mudam
+  // Página e itens por página vindos da URL saneados (NEXON-158).
   useEffect(() => {
-    loadEquipamentos(filters);
+    loadEquipamentos({ ...filters, page: paginaValida(filters.page), limit: limiteValido(filters.limit, 10) });
   }, [filters, loadEquipamentos]);
 
   // Aplicar filtros da URL quando a página carrega
@@ -308,6 +309,11 @@ export function EquipamentosPage({ renderSecaoExtraUC, renderCampoDadosBasicosUC
 
   const handlePageChange = (page: number) => {
     setFilters(prev => ({ ...prev, page }));
+  };
+
+  // Itens por página (NEXON-158): volta para a primeira página.
+  const handleLimitChange = (limit: number) => {
+    setFilters(prev => ({ ...prev, limit, page: 1 }));
   };
 
   // ============================================================================
@@ -543,7 +549,7 @@ export function EquipamentosPage({ renderSecaoExtraUC, renderCampoDadosBasicosUC
   // Preparar dados de paginação
   const pagination = {
     page: currentPage,
-    limit: filters.limit || 10,
+    limit: limiteValido(filters.limit, 10),
     total,
     totalPages,
     hasNextPage: currentPage < totalPages,
@@ -561,7 +567,7 @@ export function EquipamentosPage({ renderSecaoExtraUC, renderCampoDadosBasicosUC
   return (
     <Layout>
       <Layout.Main>
-        <div className="flex flex-col h-full w-full">
+        <div className="flex flex-col w-full sm:h-full">
           {/* Alerta de erro */}
           {error && (
             <Alert variant="destructive" className="mb-4 rounded-md">
@@ -670,13 +676,14 @@ export function EquipamentosPage({ renderSecaoExtraUC, renderCampoDadosBasicosUC
             </div>
           </div>
 
-          <div className="flex-1 min-h-0">
+          <div className="sm:flex-1 sm:min-h-64">
             <BaseTable
               data={equipamentos}
               columns={tableColumns}
               pagination={pagination}
               loading={loading}
               onPageChange={handlePageChange}
+              onLimitChange={handleLimitChange}
               onView={handleView}
               onEdit={podeCadastrar ? handleEdit : undefined}
               onDelete={podeCadastrar ? handleDelete : undefined}

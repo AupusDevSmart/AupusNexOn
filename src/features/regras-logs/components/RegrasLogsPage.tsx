@@ -59,7 +59,7 @@ export function RegrasLogsPage() {
   return (
     <Layout>
       <Layout.Main>
-        <div className="flex flex-col h-full w-full">
+        <div className="flex flex-col w-full sm:h-full">
           <TitleCard
             title="Regras de Logs MQTT"
             description="Gerencie as regras de monitoramento MQTT"
@@ -91,7 +91,7 @@ export function RegrasLogsPage() {
             </button>
           </div>
 
-          <div className="flex-1 min-h-0 overflow-hidden">
+          <div className="sm:flex-1 sm:min-h-64">
             <BaseTable
               data={regras as any}
               columns={regrasLogsTableColumns as any}
@@ -100,9 +100,10 @@ export function RegrasLogsPage() {
                 page: filters.page,
                 limit: filters.limit,
                 total,
-                totalPages: Math.ceil(total / filters.limit),
+                totalPages: Math.max(1, Math.ceil(total / filters.limit)),
               }}
               onPageChange={(page) => setFilters({ page })}
+              onLimitChange={(limit) => setFilters({ limit, page: 1 })}
               onView={(regra: any) => openModal('view', regra)}
               onEdit={(regra: any) => openModal('edit', regra)}
               onDelete={(regra: any) => setParaExcluir([String(regra.id)])}

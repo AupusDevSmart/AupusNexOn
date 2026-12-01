@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Inbox, Plus, SearchX, X, ZapOff } from 'lucide-react';
 import { Layout } from '@/components/common/Layout';
 import { TitleCard } from '@/components/common/title-card';
-import { BaseTable } from '@/components/common/base-table/BaseTable';
+import { BaseTable, limiteValido, paginaValida } from '@/components/common/base-table/BaseTable';
 import { BaseFilters } from '@/components/common/base-filters/BaseFilters';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { FilterConfig, TableColumn } from '@/types/base';
@@ -44,7 +44,7 @@ const filtrosIniciais: ChamadosFilters = {
   ate: '',
   prioridade: 'all',
   page: 1,
-  limit: 20,
+  limit: 25,
 };
 
 // Opções dizem o que filtram ("Todos os tipos"): o filtro não mostra rótulo em cima.
@@ -198,7 +198,8 @@ export default function ChamadosPage() {
   const { data: contagem } = useChamadosContagem();
   const atualizarContagem = useAtualizarContagem();
   // Filtros salvos antes do NEXON-144 não têm os campos novos.
-  const f = { ...filtrosIniciais, ...filters };
+  // Página e itens por página da URL saneados (NEXON-158; 20 antigo vira 25).
+  const f = { ...filtrosIniciais, ...filters, page: paginaValida(filters.page), limit: limiteValido(filters.limit, filtrosIniciais.limit) };
 
   const carregar = useCallback(async () => {
     setLoading(true);
@@ -379,6 +380,7 @@ export default function ChamadosPage() {
                   totalPages: Math.max(1, Math.ceil(total / f.limit)),
                 }}
                 onPageChange={(page: number) => setFilters((atual) => ({ ...atual, page }))}
+                onLimitChange={(limit: number) => setFilters((atual) => ({ ...atual, limit, page: 1 }))}
                 onView={(c) => setDetalheId(c.id)}
               />
             )}
