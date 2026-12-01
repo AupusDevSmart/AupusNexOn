@@ -55,6 +55,21 @@ describe('useFiltrosNaUrl', () => {
     expect(volta.result.current.filtros).toEqual({ search: 'bomba', plantaId: 'all', page: 2 });
   });
 
+  it('chave nula não lê nem escreve URL e memória (hook usado fora da tela)', () => {
+    window.localStorage.setItem('nexon:tela:t', JSON.stringify({ search: 'velho' }));
+    const { result } = renderHook(
+      () => {
+        const [filtros, setFiltros] = useFiltrosNaUrl(null, inicial);
+        return { filtros, setFiltros, search: useLocation().search };
+      },
+      { wrapper: comRota('/x?page=4') },
+    );
+    expect(result.current.filtros).toEqual(inicial);
+    act(() => result.current.setFiltros((f) => ({ ...f, page: 2 })));
+    expect(result.current.filtros.page).toBe(2);
+    expect(result.current.search).toBe('?page=4');
+  });
+
   it('URL vence a memória', () => {
     window.localStorage.setItem('nexon:tela:t', JSON.stringify({ search: 'velho', page: 5 }));
     const { result } = renderHook(() => useFiltrosComUrl('t'), {

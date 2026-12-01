@@ -1,11 +1,18 @@
-import { useMemo, useState } from 'react';
-import { Factory, KeyRound, Mail, Search, UserMinus, Users } from 'lucide-react';
-import { Input } from '@/components/ui/input';
+import { useMemo } from 'react';
+import { Factory, KeyRound, Mail, UserMinus, Users } from 'lucide-react';
+import { BaseFilters } from '@/core/components/common/base-filters/BaseFilters';
 import { BaseTable } from '@/core/components/common/base-table/BaseTable';
-import type { CustomAction, TableColumn } from '@/core/types/base';
+import type { CustomAction, FilterConfig, TableColumn } from '@/core/types/base';
+import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
 import type { MembroDaConta, PapelNaConta, PlantaDaConta } from '../types';
 
-const POR_PAGINA = 15;
+/**
+ * Busca, página e itens por página da aba na URL (`?mbusca=&mpagina=&mlimite=`,
+ * com `m` para não cruzar com os da lista de contas, que ficam para a volta) e
+ * lembrados por aba (NEXON-156). A troca de aba limpa estes parâmetros.
+ */
+const FILTROS_INICIAIS = { mbusca: '', mpagina: 1, mlimite: 15 };
+export const PARAMS_MEMBROS = Object.keys(FILTROS_INICIAIS);
 
 const semAcento = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -88,8 +95,19 @@ const VAZIO: Record<Props['papel'], string> = {
 
 /** Lista de membros de um papel da conta, com busca e as ações da linha. */
 export function MembrosTabela({ papel, membros, plantas, carregando, podeAlocarAdmin, meuId, onPlantas, onAcesso, onRemover, onLinkSenha }: Props) {
-  const [busca, setBusca] = useState('');
-  const [pagina, setPagina] = useState(1);
+  const [filtros, setFiltros] = useFiltrosNaUrl(`usuarios:membros:${papel}`, FILTROS_INICIAIS);
+  const { mbusca: busca, mpagina: pagina, mlimite: porPagina } = filtros;
+  const filtrosConfig = useMemo<FilterConfig[]>(
+    () => [
+      {
+        key: 'search',
+        label: 'Buscar',
+        type: 'search',
+        placeholder: papel === 'morador' ? 'Buscar por nome, e-mail, telefone ou apartamento...' : 'Buscar por nome, e-mail, telefone ou planta...',
+      },
+    ],
+    [papel],
+  );
 
   const nomesPlanta = useMemo(() => new Map(plantas.map((p) => [p.id, p.nome])), [plantas]);
   const nomesUnidade = useMemo(
@@ -209,29 +227,28 @@ export function MembrosTabela({ papel, membros, plantas, carregando, podeAlocarA
   ];
 
   const total = filtrados.length;
-  const paginaAtual = Math.min(pagina, Math.max(1, Math.ceil(total / POR_PAGINA)));
+  const totalPaginas = Math.max(1, Math.ceil(total / porPagina));
+  // Enquanto carrega, mantém a página pedida (a lista ainda está vazia).
+  const paginaAtual = carregando && membros.length === 0 ? pagina : Math.min(pagina, totalPaginas);
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="relative w-full sm:max-w-sm">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={busca}
-          onChange={(e) => {
-            setBusca(e.target.value);
-            setPagina(1);
-          }}
-          placeholder={papel === 'morador' ? 'Buscar por nome, e-mail ou apartamento...' : 'Buscar por nome, e-mail ou planta...'}
-          className="pl-9"
-          aria-label="Buscar"
-        />
+    <div className="flex flex-col">
+      <div className="flex flex-col lg:flex-row gap-3 mb-6 lg:items-start">
+        <div className="flex-1">
+          <BaseFilters
+            filters={{ search: busca }}
+            config={filtrosConfig}
+            onFilterChange={(m) => setFiltros((f) => ({ ...f, mbusca: m.search ?? '', mpagina: 1 }))}
+          />
+        </div>
       </div>
       <BaseTable
-        data={filtrados.slice((paginaAtual - 1) * POR_PAGINA, paginaAtual * POR_PAGINA)}
+        data={filtrados.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina)}
         columns={colunas}
-        pagination={{ page: paginaAtual, limit: POR_PAGINA, total, totalPages: Math.max(1, Math.ceil(total / POR_PAGINA)) }}
+        pagination={{ page: paginaAtual, limit: porPagina, total, totalPages: totalPaginas }}
         loading={carregando}
-        onPageChange={setPagina}
+        onPageChange={(p) => setFiltros((f) => ({ ...f, mpagina: p }))}
+        onLimitChange={(n) => setFiltros((f) => ({ ...f, mlimite: n, mpagina: 1 }))}
         customActions={acoes}
         emptyMessage={busca ? `Ninguém encontrado para "${busca}".` : VAZIO[papel]}
         emptyIcon={<Users className="h-8 w-8 text-muted-foreground/50" />}

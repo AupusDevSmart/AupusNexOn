@@ -27,6 +27,7 @@ import {
   MoreHorizontal
 } from 'lucide-react';
 import { Skeleton } from '@/core/components/ui/skeleton';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/core/components/ui/select';
 import { BaseEntity, TableColumn, Pagination, TableAction } from '@/core/types/base';
 
 export type CustomAction<T> = TableAction<T>;
@@ -73,7 +74,15 @@ interface BaseTableProps<T extends BaseEntity> {
   /** Seleção múltipla (checkbox por linha + "todos da página"). Só aparece se informado. */
   selectedIds?: string[];
   onSelectionChange?: (ids: string[]) => void;
+  /**
+   * Itens por página (NEXON-156). Informado, o rodapé ganha o seletor "Por
+   * página" e aparece mesmo com uma página só, para dar para voltar a mostrar menos.
+   */
+  onLimitChange?: (limit: number) => void;
+  limitOptions?: number[];
 }
+
+export const OPCOES_POR_PAGINA = [10, 15, 25, 50, 100];
 
 export function BaseTable<T extends BaseEntity>({
   data,
@@ -93,6 +102,8 @@ export function BaseTable<T extends BaseEntity>({
   isRowExpandable,
   selectedIds,
   onSelectionChange,
+  onLimitChange,
+  limitOptions = OPCOES_POR_PAGINA,
 }: BaseTableProps<T>) {
   const selecionavel = !!onSelectionChange;
   const selecionados = new Set((selectedIds ?? []).map((id) => String(id)));
@@ -552,16 +563,38 @@ export function BaseTable<T extends BaseEntity>({
       </div>
 
       {/* Paginação */}
-      {pagination.totalPages > 1 && (
+      {(pagination.totalPages > 1 || (!!onLimitChange && pagination.total > Math.min(...limitOptions))) && (
         <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-2 sm:px-4 py-3 border-t">
-          <div className="text-sm text-muted-foreground">
-            Mostrando <span className="font-medium">{(pagination.page - 1) * pagination.limit + 1}</span> a{' '}
-            <span className="font-medium">
-              {Math.min(pagination.page * pagination.limit, pagination.total)}
-            </span>{' '}
-            de <span className="font-medium">{pagination.total}</span> resultados
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
+            <span>
+              Mostrando <span className="font-medium">{(pagination.page - 1) * pagination.limit + 1}</span> a{' '}
+              <span className="font-medium">
+                {Math.min(pagination.page * pagination.limit, pagination.total)}
+              </span>{' '}
+              de <span className="font-medium">{pagination.total}</span> resultados
+            </span>
+            {onLimitChange && (
+              <label className="flex items-center gap-2">
+                <span>Por página</span>
+                <Select value={String(pagination.limit)} onValueChange={(v) => onLimitChange(Number(v))}>
+                  <SelectTrigger className="h-8 w-[4.5rem] touch:h-10" aria-label="Itens por página">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Array.from(new Set([...limitOptions, pagination.limit]))
+                      .sort((a, b) => a - b)
+                      .map((n) => (
+                        <SelectItem key={n} value={String(n)}>
+                          {n}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </label>
+            )}
           </div>
           
+          {pagination.totalPages > 1 && (
           <div className="flex items-center space-x-2">
             <button
               className="btn-minimal-outline h-8 w-8 touch:h-10 touch:w-10 p-0 flex items-center justify-center overflow-visible"
@@ -613,6 +646,7 @@ export function BaseTable<T extends BaseEntity>({
               <ChevronRight className="h-4 w-4 shrink-0" />
             </button>
           </div>
+          )}
         </div>
       )}
     </div>

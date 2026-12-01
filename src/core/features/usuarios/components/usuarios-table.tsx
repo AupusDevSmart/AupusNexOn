@@ -14,6 +14,8 @@ interface UsuariosTableProps {
   loading: boolean;
   pagination: Pagination;
   onPageChange: (page: number) => void;
+  /** Itens por página (NEXON-156). */
+  onLimitChange?: (limit: number) => void;
   onView: (usuario: Usuario) => void;
   onEdit: (usuario: Usuario) => void;
   onPlantasClick: (usuario: Usuario) => void; // ✅ Mantido para compatibilidade mas não usado na tabela
@@ -26,6 +28,7 @@ export function UsuariosTable({
   loading, 
   pagination, 
   onPageChange, 
+  onLimitChange,
   onView, 
   onEdit,
   onPlantasClick: _onPlantasClick, // ✅ Recebido mas não usado - só pelo modal
@@ -44,6 +47,7 @@ export function UsuariosTable({
       pagination={pagination}
       loading={loading}
       onPageChange={onPageChange}
+      onLimitChange={onLimitChange}
       onView={onView}
       onEdit={onEdit}
       customActions={[

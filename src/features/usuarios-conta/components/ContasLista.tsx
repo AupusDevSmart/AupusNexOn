@@ -1,14 +1,21 @@
-import { useMemo, useState } from 'react';
-import { Building2, RefreshCw, Search } from 'lucide-react';
-import { Input } from '@/components/ui/input';
-import { TitleCard } from '@/core/components/common/title-card';
+import { useMemo, type ReactNode } from 'react';
+import { Building2, RefreshCw } from 'lucide-react';
+import { TitleCard } from '@/core/components/common/TitleCard';
+import { BaseFilters } from '@/core/components/common/base-filters/BaseFilters';
+import type { FilterConfig } from '@/core/types/base';
+import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
 import { BaseTable } from '@/core/components/common/base-table/BaseTable';
 import type { TableColumn } from '@/core/types/base';
 import { useContas } from '../hooks/useContas';
 import type { ContaResumo } from '../types';
 import { exibirCpfCnpj } from '@/lib/documentos';
 
-const POR_PAGINA = 15;
+/** Busca, página e itens por página na URL (`?search=&page=&limit=`) e lembrados (NEXON-156). */
+const FILTROS_INICIAIS = { search: '', page: 1, limit: 15 };
+
+const filtrosConfig: FilterConfig[] = [
+  { key: 'search', label: 'Buscar', type: 'search', placeholder: 'Buscar por conta, CPF/CNPJ ou super usuário...' },
+];
 const semAcento = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 const numero = (n: number) => <span className="text-sm tabular-nums">{n ?? 0}</span>;
@@ -45,50 +52,60 @@ const colunas: TableColumn<ContaResumo>[] = [
 ];
 
 /** Todas as contas de clientes (visão da equipe Aupus). */
-export function ContasLista({ onAbrir }: { onAbrir: (id: string) => void }) {
+export function ContasLista({ onAbrir, abas }: { onAbrir: (id: string) => void; abas?: ReactNode }) {
   const { contas, carregando, recarregar } = useContas();
-  const [busca, setBusca] = useState('');
-  const [pagina, setPagina] = useState(1);
+  const [filtros, setFiltros] = useFiltrosNaUrl('usuarios:contas', FILTROS_INICIAIS);
+  const { search: busca, limit: limite } = filtros;
 
   const filtradas = useMemo(() => {
     const termo = semAcento(busca.trim());
     if (!termo) return contas;
-    return contas.filter((c) => semAcento(`${c.nome} ${c.documento ?? ''} ${c.titular_nome} ${c.titular_email}`).includes(termo));
+    const digitos = termo.replace(/\D/g, '');
+    return contas.filter((c) => {
+      if (semAcento(`${c.nome} ${c.documento ?? ''} ${c.titular_nome} ${c.titular_email}`).includes(termo)) return true;
+      // CPF/CNPJ com ou sem pontuação.
+      return digitos.length >= 3 && (c.documento ?? '').replace(/\D/g, '').includes(digitos);
+    });
   }, [contas, busca]);
 
-  const totalPaginas = Math.max(1, Math.ceil(filtradas.length / POR_PAGINA));
-  const atual = Math.min(pagina, totalPaginas);
+  const totalPaginas = Math.max(1, Math.ceil(filtradas.length / limite));
+  // Enquanto carrega, mantém a página pedida (a lista ainda está vazia).
+  const atual = carregando && contas.length === 0 ? filtros.page : Math.min(filtros.page, totalPaginas);
 
   return (
     <div className="flex flex-col w-full">
       <TitleCard
         title="Contas"
-        description="Cada cliente (fazenda, condomínio) é uma conta. Cadastrar um proprietário em Todos os usuários cria a conta dele."
+        description={
+          carregando && contas.length === 0
+            ? 'Cada cliente (fazenda, condomínio) é uma conta. Cadastrar um proprietário em Todos os usuários cria a conta dele.'
+            : `${filtradas.length} ${filtradas.length === 1 ? 'conta' : 'contas'}${busca ? ' com esta busca' : ''} · cadastrar um proprietário em Todos os usuários cria a conta dele`
+        }
+        actions={
+          <>
+            {abas}
+            <button type="button" className="btn-minimal-outline" onClick={() => void recarregar()} disabled={carregando} title="Atualizar">
+              <RefreshCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} />
+            </button>
+          </>
+        }
       />
-      <div className="mb-4 flex gap-2">
-        <div className="relative flex-1 sm:max-w-sm">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={busca}
-            onChange={(e) => {
-              setBusca(e.target.value);
-              setPagina(1);
-            }}
-            placeholder="Buscar por conta ou super usuário..."
-            className="pl-9"
-            aria-label="Buscar conta"
+      <div className="flex flex-col lg:flex-row gap-3 mb-6 lg:items-start">
+        <div className="flex-1">
+          <BaseFilters
+            filters={filtros}
+            config={filtrosConfig}
+            onFilterChange={(m) => setFiltros((f) => ({ ...f, ...m, page: 1 }))}
           />
         </div>
-        <button type="button" className="btn-minimal-outline" onClick={() => void recarregar()} disabled={carregando} title="Atualizar">
-          <RefreshCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} />
-        </button>
       </div>
       <BaseTable
-        data={filtradas.slice((atual - 1) * POR_PAGINA, atual * POR_PAGINA)}
+        data={filtradas.slice((atual - 1) * limite, atual * limite)}
         columns={colunas}
-        pagination={{ page: atual, limit: POR_PAGINA, total: filtradas.length, totalPages: totalPaginas }}
+        pagination={{ page: atual, limit: limite, total: filtradas.length, totalPages: totalPaginas }}
         loading={carregando}
-        onPageChange={setPagina}
+        onPageChange={(page) => setFiltros((f) => ({ ...f, page }))}
+        onLimitChange={(n) => setFiltros((f) => ({ ...f, limit: n, page: 1 }))}
         onView={(c) => onAbrir(c.id)}
         emptyMessage={busca ? `Nenhuma conta encontrada para "${busca}".` : 'Nenhuma conta cadastrada.'}
         emptyIcon={<Building2 className="h-8 w-8 text-muted-foreground/50" />}

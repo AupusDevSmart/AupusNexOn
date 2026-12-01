@@ -1,5 +1,6 @@
 // src/features/usuarios/hooks/useUsuarios.ts - COMPATÍVEL COM DTO
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
 import { api } from '@/config/api';
 import { 
   Usuario, 
@@ -310,11 +311,60 @@ const initialFilters: UsuariosFilters = {
 };
 
 // ✅ HOOK PRINCIPAL INTEGRADO COM API
-export function useUsuarios() {
+/** Filtros que a listagem guarda na URL (`includeInactive` não aparece na tela). */
+const filtrosDaTela = {
+  search: '',
+  status: 'all',
+  role: 'all',
+  page: 1,
+  limit: 10,
+};
+
+export interface OpcoesUseUsuarios {
+  /**
+   * Tela de listagem (Cadastros › Usuários): busca, filtros, página e itens por
+   * página vão para a URL e são lembrados ao voltar (NEXON-156). Fora dela
+   * (modal, select) fica desligado para não mexer no endereço.
+   */
+  naUrl?: boolean;
+}
+
+export function useUsuarios(opcoes: OpcoesUseUsuarios = {}) {
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [filters, setFilters] = useState<UsuariosFilters>(initialFilters);
+  const [filtrosTela, setFiltrosTela] = useFiltrosNaUrl(opcoes.naUrl ? 'cadastros:usuarios' : null, filtrosDaTela);
+  const filters = useMemo<UsuariosFilters>(
+    () => ({ ...initialFilters, ...filtrosTela, status: filtrosTela.status as UsuariosFilters['status'], role: filtrosTela.role as UsuariosFilters['role'] }),
+    [filtrosTela],
+  );
+  const setFilters = useCallback(
+    (mudar: (prev: UsuariosFilters) => UsuariosFilters) =>
+      setFiltrosTela((prev) => {
+        const prox = mudar({ ...initialFilters, ...prev, status: prev.status as UsuariosFilters['status'], role: prev.role as UsuariosFilters['role'] });
+        return {
+          search: prox.search ?? '',
+          status: String(prox.status ?? 'all'),
+          role: String(prox.role ?? 'all'),
+          page: prox.page ?? 1,
+          limit: prox.limit ?? 10,
+        };
+      }),
+    [setFiltrosTela],
+  );
+  // A busca espera a pessoa parar de digitar (350 ms) antes de ir à API.
+  const [buscaAtrasada, setBuscaAtrasada] = useState(filters.search ?? '');
+  useEffect(() => {
+    const t = window.setTimeout(() => setBuscaAtrasada(filters.search ?? ''), 350);
+    return () => window.clearTimeout(t);
+  }, [filters.search]);
+  const filtrosDaConsulta = useMemo(
+    () => ({ ...filters, search: buscaAtrasada }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [buscaAtrasada, filters.status, filters.role, filters.page, filters.limit],
+  );
+  // Resposta antiga que chega depois da nova não sobrescreve a lista.
+  const ultimaConsulta = useRef(0);
   const [pagination, setPagination] = useState({
     page: 1,
     limit: 10,
@@ -324,26 +374,34 @@ export function useUsuarios() {
 
   // ✅ FUNÇÃO PARA CARREGAR USUÁRIOS DA API
   const loadUsuarios = useCallback(async (currentFilters: UsuariosFilters) => {
+    const id = ++ultimaConsulta.current;
     try {
       setLoading(true);
       setError(null);
 
       const response = await usuariosService.findAll(currentFilters);
+      if (id !== ultimaConsulta.current) return;
       setUsuarios(response.data);
       setPagination(response.pagination);
+      // Página além do fim (lista diminuiu, link antigo): vai para a última.
+      const totalPaginas = response.pagination?.totalPages ?? 0;
+      if (totalPaginas > 0 && (currentFilters.page ?? 1) > totalPaginas) {
+        setFilters((prev) => ({ ...prev, page: totalPaginas }));
+      }
     } catch (err) {
+      if (id !== ultimaConsulta.current) return;
       console.error('Erro ao carregar usuários:', err);
       setError(err instanceof Error ? err.message : 'Erro ao carregar usuários');
       setUsuarios([]);
     } finally {
-      setLoading(false);
+      if (id === ultimaConsulta.current) setLoading(false);
     }
-  }, []);
+  }, [setFilters]);
 
   // ✅ CARREGAR DADOS INICIAL E QUANDO FILTROS MUDAREM
   useEffect(() => {
-    loadUsuarios(filters);
-  }, [filters, loadUsuarios]);
+    loadUsuarios(filtrosDaConsulta);
+  }, [filtrosDaConsulta, loadUsuarios]);
 
   // ✅ HANDLERS PARA FILTROS E PAGINAÇÃO
   const handleFilterChange = useCallback((newFilters: Partial<UsuariosFilters>) => {
@@ -352,16 +410,20 @@ export function useUsuarios() {
       ...newFilters,
       page: 1, // Reset para primeira página ao filtrar
     }));
-  }, []);
+  }, [setFilters]);
 
   const handlePageChange = useCallback((page: number) => {
     setFilters(prev => ({ ...prev, page }));
-  }, []);
+  }, [setFilters]);
+
+  const handleLimitChange = useCallback((limit: number) => {
+    setFilters(prev => ({ ...prev, limit, page: 1 }));
+  }, [setFilters]);
 
   // ✅ FUNÇÃO PARA REFETCH
   const refetch = useCallback(() => {
-    loadUsuarios(filters);
-  }, [filters, loadUsuarios]);
+    loadUsuarios(filtrosDaConsulta);
+  }, [filtrosDaConsulta, loadUsuarios]);
 
   // ✅ OPERAÇÕES CRUD
   const createUsuario = useCallback(async (data: UsuarioFormData): Promise<Usuario> => {
@@ -568,6 +630,7 @@ export function useUsuarios() {
     // ✅ HANDLERS
     handleFilterChange,
     handlePageChange,
+    handleLimitChange,
     refetch,
 
     // ✅ CRUD OPERATIONS

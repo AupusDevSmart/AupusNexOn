@@ -7,6 +7,7 @@ import { isGlobal } from '@/store/papeis';
 import { useContaDoUsuario, usePapel } from '@/store/useUserStore';
 import { ContaDetalheView } from './components/ContaDetalheView';
 import { ContasLista } from './components/ContasLista';
+import { PARAMS_MEMBROS } from './components/MembrosTabela';
 import { useContas } from './hooks/useContas';
 
 /**
@@ -54,43 +55,45 @@ function VisaoAupus() {
   const aba = params.get('aba') === 'todos' ? 'todos' : 'contas';
   const contaId = params.get('conta');
 
+  // Trocar de aba limpa a URL; cada aba volta com a busca e a página que tinha (NEXON-156).
   const trocarAba = (nova: string) => setParams(nova === 'todos' ? { aba: 'todos' } : {}, { replace: true });
+  // Abrir uma conta mantém busca e página da lista no endereço: o "voltar" (botão ou
+  // navegador) cai no mesmo lugar.
   const abrirConta = (id: string | null) =>
     setParams(
       (p) => {
         const n = new URLSearchParams(p);
         n.delete('membros');
+        PARAMS_MEMBROS.forEach((k) => n.delete(k));
         if (id) n.set('conta', id.trim());
         else n.delete('conta');
         return n;
       },
     );
 
+  const abas = (
+    <TabsList>
+      <TabsTrigger value="contas">Contas</TabsTrigger>
+      <TabsTrigger value="todos">Todos os usuários</TabsTrigger>
+    </TabsList>
+  );
+
+  // Padrão de tela: com abas, o <Tabs> envolve o cabeçalho e as abas vão nas ações do TitleCard.
   return (
-    <div className="flex h-full w-full min-w-0 flex-col bg-secondary">
-      <div className="px-3 pt-3 sm:px-6">
-        <Tabs value={aba} onValueChange={trocarAba}>
-          <TabsList>
-            <TabsTrigger value="contas">Contas</TabsTrigger>
-            <TabsTrigger value="todos">Todos os usuários</TabsTrigger>
-          </TabsList>
-        </Tabs>
-      </div>
-      <div className="min-h-0 flex-1">
-        {aba === 'todos' ? (
-          <UsuariosPage />
-        ) : (
-          <Layout>
-            <Layout.Main>
-              {contaId ? (
-                <ContaDetalheView key={contaId} contaId={contaId} onVoltar={() => abrirConta(null)} />
-              ) : (
-                <ContasLista onAbrir={abrirConta} />
-              )}
-            </Layout.Main>
-          </Layout>
-        )}
-      </div>
-    </div>
+    <Tabs value={aba} onValueChange={trocarAba} className="h-full w-full">
+      {aba === 'todos' ? (
+        <UsuariosPage abas={abas} />
+      ) : (
+        <Layout>
+          <Layout.Main>
+            {contaId ? (
+              <ContaDetalheView key={contaId} contaId={contaId} onVoltar={() => abrirConta(null)} />
+            ) : (
+              <ContasLista onAbrir={abrirConta} abas={abas} />
+            )}
+          </Layout.Main>
+        </Layout>
+      )}
+    </Tabs>
   );
 }

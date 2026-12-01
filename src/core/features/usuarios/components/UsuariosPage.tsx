@@ -1,6 +1,5 @@
 
-// src/features/usuarios/components/UsuariosPage.tsx - CORRIGIDO
-import React, { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Layout } from '@/core/components/common/Layout';
 import { TitleCard } from '@/core/components/common/TitleCard';
@@ -12,19 +11,25 @@ import { useUsuarios } from '@/core/context/hooks';
 import { Usuario, ModalState } from '../types';
 import { AcessoOperadorSheet } from './acesso-operador/AcessoOperadorSheet';
 
-export function UsuariosPage() {
+interface UsuariosPageProps {
+  /** Abas da tela (equipe Aupus: Contas | Todos os usuários), no cabeçalho como no padrão. */
+  abas?: ReactNode;
+}
+
+export function UsuariosPage({ abas }: UsuariosPageProps = {}) {
   const navigate = useNavigate();
   
+  // Busca, filtros, página e itens por página na URL e lembrados ao voltar (NEXON-156).
   const {
     usuarios,
     loading,
-    error,
     pagination,
     filters,
     handleFilterChange,
     handlePageChange,
+    handleLimitChange,
     refetch
-  } = useUsuarios();
+  } = useUsuarios({ naUrl: true });
 
 
   // Estado do modal de usuário
@@ -98,6 +103,7 @@ export function UsuariosPage() {
                       : ' cadastrados'
                   } · a chave na linha do operador abre as permissões de plantas`
             }
+            actions={abas}
           />
 
           {/* Filtros e Botão de Cadastrar */}
@@ -124,6 +130,7 @@ export function UsuariosPage() {
               loading={loading}
               pagination={pagination}
               onPageChange={handlePageChange}
+              onLimitChange={handleLimitChange}
               onView={(usuario) => handleOpenModal('view', usuario)}
               onEdit={(usuario) => handleOpenModal('edit', usuario)}
               onPlantasClick={handleGerenciarPlantas}
