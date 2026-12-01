@@ -234,7 +234,7 @@ export function MembrosTabela({ papel, membros, plantas, carregando, podeAlocarA
   const paginaAtual = carregando && membros.length === 0 ? pagina : Math.min(pagina, totalPaginas);
 
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col sm:h-full">
       <div className="flex flex-col lg:flex-row gap-3 mb-6 lg:items-start">
         <div className="flex-1">
           <BaseFilters
@@ -244,6 +244,7 @@ export function MembrosTabela({ papel, membros, plantas, carregando, podeAlocarA
           />
         </div>
       </div>
+      <div className="sm:flex-1 sm:min-h-64">
       <BaseTable
         data={filtrados.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina)}
         columns={colunas}
@@ -255,6 +256,7 @@ export function MembrosTabela({ papel, membros, plantas, carregando, podeAlocarA
         emptyMessage={busca ? `Ninguém encontrado para "${busca}".` : VAZIO[papel]}
         emptyIcon={<Users className="h-8 w-8 text-muted-foreground/50" />}
       />
+      </div>
     </div>
   );
 }

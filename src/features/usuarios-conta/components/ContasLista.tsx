@@ -75,7 +75,8 @@ export function ContasLista({ onAbrir, abas }: { onAbrir: (id: string) => void; 
   const atual = carregando && contas.length === 0 ? pagina : Math.min(pagina, totalPaginas);
 
   return (
-    <div className="flex flex-col w-full">
+    // Desktop: a tela ocupa a altura e só a tabela rola (NEXON-156).
+    <div className="flex flex-col w-full sm:h-full">
       <TitleCard
         title="Contas"
         description={
@@ -101,6 +102,7 @@ export function ContasLista({ onAbrir, abas }: { onAbrir: (id: string) => void; 
           />
         </div>
       </div>
+      <div className="sm:flex-1 sm:min-h-64">
       <BaseTable
         data={filtradas.slice((atual - 1) * limite, atual * limite)}
         columns={colunas}
@@ -112,6 +114,7 @@ export function ContasLista({ onAbrir, abas }: { onAbrir: (id: string) => void; 
         emptyMessage={busca ? `Nenhuma conta encontrada para "${busca}".` : 'Nenhuma conta cadastrada.'}
         emptyIcon={<Building2 className="h-8 w-8 text-muted-foreground/50" />}
       />
+      </div>
     </div>
   );
 }
