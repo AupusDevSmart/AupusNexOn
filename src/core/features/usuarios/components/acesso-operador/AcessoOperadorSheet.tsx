@@ -657,7 +657,7 @@ export function AcessoOperadorSheet({ isOpen, operador, onClose, onVerDados, nov
 
       {/* Revisão antes de gravar */}
       <Dialog open={revisando} onOpenChange={(v) => !salvando && setRevisando(v)}>
-        <DialogContent className="w-[95vw] max-w-lg max-h-[85dvh] overflow-y-auto z-[60]">
+        <DialogContent className="w-[95vw] max-w-lg overflow-y-auto z-[60]">
           <DialogHeader>
             <DialogTitle>Revisar permissões</DialogTitle>
             <DialogDescription>

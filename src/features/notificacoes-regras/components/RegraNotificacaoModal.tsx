@@ -156,7 +156,7 @@ export function RegraNotificacaoModal({ isOpen, mode, regra, onClose, onSuccess 
 
   return (
     <Dialog open={isOpen} onOpenChange={(o) => !o && !salvando && onClose()}>
-      <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{titulo}</DialogTitle>
           <DialogDescription>

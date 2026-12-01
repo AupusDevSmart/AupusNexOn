@@ -106,7 +106,7 @@ export function NovoUsuarioDialog({ aberto, contaId, podeCadastrar, plantas, pap
 
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && !salvando && onFechar()}>
-      <DialogContent className="w-full max-w-[calc(100vw-2rem)] sm:max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent className="w-full max-w-[calc(100vw-2rem)] sm:max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Novo usuário</DialogTitle>
           <DialogDescription>A pessoa recebe a senha de acesso no e-mail informado.</DialogDescription>
