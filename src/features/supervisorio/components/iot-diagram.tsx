@@ -69,7 +69,10 @@ interface FlashLog {
   (msg: string): void;
 }
 
-async function flashESP32(firmwareBase64: string, logFn: FlashLog): Promise<boolean> {
+// address: 0x10000 (padrao) = so o app; 0x0 = imagem completa (bootloader + particoes +
+// boot_app0 + app, gerada por esptool merge_bin) — necessaria em placa virgem/apagada,
+// que sem bootloader em 0x0 fica em loop "invalid header: 0xffffffff".
+async function flashESP32(firmwareBase64: string, logFn: FlashLog, address = 0x10000): Promise<boolean> {
   if (!('serial' in navigator)) {
     logFn('Web Serial nao suportado. Use Chrome ou Edge (v89+).');
     return false;
@@ -137,14 +140,17 @@ async function flashESP32(firmwareBase64: string, logFn: FlashLog): Promise<bool
     // cai no app0. Sem isso, USB grave em 0x10000 não vence se uma OTA prévia
     // tiver deixado otadata apontando pra app1 — bootloader segue boot em app1.
     const otadataReset = new Uint8Array(0x2000).fill(0xff);
+    // Imagem completa em 0x0 ja traz o boot_app0 (otadata limpo) em 0xe000.
+    const fileArray = address === 0x0
+      ? [{ data: firmwareBytes, address: 0x0 }]
+      : [{ data: otadataReset, address: 0xe000 }, { data: firmwareBytes, address: 0x10000 }];
 
-    logFn('Gravando otadata (0xe000) + firmware (0x10000)...');
+    logFn(address === 0x0
+      ? 'Gravando imagem completa (bootloader + particoes + firmware) em 0x0...'
+      : 'Gravando otadata (0xe000) + firmware (0x10000)...');
 
     await loader.writeFlash({
-      fileArray: [
-        { data: otadataReset, address: 0xe000 },
-        { data: firmwareBytes, address: 0x10000 },
-      ],
+      fileArray,
       flashSize: 'keep',
       flashMode: 'keep',
       flashFreq: 'keep',
@@ -215,7 +221,7 @@ function ensureIoTScripts(): Promise<void> {
     //
     // O catalogo de dispositivos foi movido pro backend (GET /iot-catalog/device-catalog.js)
     // — ele revalida sozinho via ETag. Os demais ainda sao estaticos.
-    const IOT_SCRIPTS_VERSION = '20261201a-pivo-libera-aerea';
+    const IOT_SCRIPTS_VERSION = '20261201b-bench-full-0x0';
     const scripts = [
       `${BASE_URL}/iot-catalog/device-catalog.js`,
       // Pivo na TON (lib pivo_local + glue), usado pelos 2 geradores: gerado por tools/sync-pivo-lib.mjs
@@ -3016,7 +3022,7 @@ export function IoTDiagram({ unidadeId, unidadeNome }: IoTDiagramProps) {
                       const logs: string[] = [];
                       const success = await flashESP32(data.firmware, (msg) => {
                         logs.push(msg);
-                      });
+                      }, typeof test.binAddress === 'number' ? test.binAddress : 0x10000);
 
                       if (success) {
                         alert('Firmware de teste gravado com sucesso!\n\nAbra o Serial Monitor (115200 baud) e digite "help".');
