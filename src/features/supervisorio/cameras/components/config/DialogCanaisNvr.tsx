@@ -89,7 +89,7 @@ export function DialogCanaisNvr({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onFechar()}>
-      <DialogContent className=" w-[min(560px,calc(100vw-2rem))] max-w-none overflow-y-auto">
+      <DialogContent posicao="centro" className="w-[min(560px,calc(100vw-2rem))] max-w-none">
         <DialogHeader>
           <DialogTitle>Adicionar canais do gravador</DialogTitle>
           <DialogDescription>

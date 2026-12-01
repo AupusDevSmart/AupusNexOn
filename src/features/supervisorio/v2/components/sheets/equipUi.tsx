@@ -216,8 +216,8 @@ export function SubDialog({ open, onClose, title, subtitle, width = 440, childre
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent
-        // Diálogo centralizado por cima da sheet (o Dialog padrão do projeto é lateral).
-        className="p-[22px] gap-3 rounded-[18px] border top-1/2 bottom-auto left-1/2 right-auto -translate-x-1/2 -translate-y-1/2 max-h-[90dvh] data-[state=open]:slide-in-from-right-0 data-[state=closed]:slide-out-to-right-0"
+        posicao="centro"
+        className="p-[22px] gap-3 rounded-[18px]"
         style={{ maxWidth: width, width: '94vw' }}
       >
         <div className="flex flex-col gap-0.5 pr-8">

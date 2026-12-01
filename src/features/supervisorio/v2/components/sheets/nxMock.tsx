@@ -215,7 +215,8 @@ export function NxDialog({ open, onClose, label, width = 380, altura, children }
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent
         aria-label={label}
-        className="nx-eq top-1/2 bottom-auto left-1/2 right-auto -translate-x-1/2 -translate-y-1/2 max-h-[92dvh] p-0 border-0 gap-0 data-[state=open]:slide-in-from-right-0 data-[state=closed]:slide-out-to-right-0 [&>button:last-child]:hidden"
+        posicao="centro"
+        className="nx-eq max-h-[92dvh] p-0 border-0 gap-0 [&>button:last-child]:hidden"
         style={{ width: `min(${width}px, 94vw)`, maxWidth: width, background: NX.card, borderRadius: 18, boxShadow: '0 20px 50px rgba(10,12,30,0.3)', ...(altura ? { height: `min(${altura}px, 92dvh)` } : {}) }}
       >
         <NxStyle />

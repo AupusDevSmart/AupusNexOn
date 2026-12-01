@@ -29,10 +29,20 @@ const DialogOverlay = React.forwardRef<
 ))
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
 
+type DialogContentProps = React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
+  /**
+   * "lateral" (padrão): folha à direita, altura toda — formulário e detalhe aberto da página.
+   * "centro": diálogo centralizado, altura do conteúdo até 90% da tela — o que abre POR CIMA
+   * de uma folha (registros, revisão, confirmação, sub-configuração). Não passe max-h/top/translate
+   * no className para imitar um ou outro: escolha a posição.
+   */
+  posicao?: "lateral" | "centro"
+}
+
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => {
+  DialogContentProps
+>(({ className, children, posicao = "lateral", ...props }, ref) => {
   // Em fullscreen o navegador poe o elemento numa "top layer" que pinta ACIMA de
   // tudo; um portal pro document.body fica ATRAS dela (z-index nao resolve). Entao
   // renderiza o modal DENTRO do elemento em fullscreen. Fora do fullscreen,
@@ -50,7 +60,9 @@ const DialogContent = React.forwardRef<
           // LATERAL SHEET: modais ancorados à direita, ALTURA TOTAL (inset-y-0) para
           // evitar scroll — mais espaço vertical + o modal expande pro lado (max-w-*).
           // overflow-y-auto é só rede de segurança p/ conteúdo extremo.
-          "fixed inset-y-0 right-0 z-[9999] flex flex-col w-full max-w-lg gap-4 overflow-y-auto border-l bg-background p-6 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right",
+          posicao === "centro"
+            ? "fixed left-1/2 top-1/2 z-[9999] flex flex-col w-[calc(100vw-2rem)] max-w-lg max-h-[90dvh] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-xl border bg-background p-6 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"
+            : "fixed inset-y-0 right-0 z-[9999] flex flex-col w-full max-w-lg gap-4 overflow-y-auto border-l bg-background p-6 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right",
           className
         )}
         {...props}
