@@ -4,7 +4,7 @@ import * as React from "react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { X } from "lucide-react"
 
-import { cn } from "@/lib/utils"
+import { cn, zDoClassName } from "@/lib/utils"
 
 const Dialog = DialogPrimitive.Root
 
@@ -53,7 +53,7 @@ const DialogContent = React.forwardRef<
 
   return (
     <DialogPortal container={fullscreenContainer ?? undefined}>
-      <DialogOverlay />
+      <DialogOverlay className={zDoClassName(className)} />
       <DialogPrimitive.Content
         ref={ref}
         className={cn(
