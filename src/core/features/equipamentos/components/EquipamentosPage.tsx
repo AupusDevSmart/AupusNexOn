@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Layout } from '@/core/components/common/Layout';
 import { TitleCard } from '@/core/components/common/TitleCard';
-import { BaseTable, limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
+import { BaseTable, limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
 import { BaseFilters } from '@/core/components/common/base-filters/BaseFilters';
 import { Button } from '@/core/components/ui/button';
 import { Alert, AlertDescription } from '@/core/components/ui/alert';
@@ -37,7 +37,7 @@ const initialFilters: EquipamentosFilters = {
   classificacao: 'all',
   criticidade: 'all',
   page: 1,
-  limit: 10
+  limit: POR_PAGINA_PADRAO
 };
 
 interface EquipamentosPageProps {
@@ -168,7 +168,7 @@ export function EquipamentosPage({ renderSecaoExtraUC, renderCampoDadosBasicosUC
   // Carregar dados quando filtros mudam
   // Página e itens por página vindos da URL saneados (NEXON-158).
   useEffect(() => {
-    loadEquipamentos({ ...filters, page: paginaValida(filters.page), limit: limiteValido(filters.limit, 10) });
+    loadEquipamentos({ ...filters, page: paginaValida(filters.page), limit: limiteValido(filters.limit, POR_PAGINA_PADRAO) });
   }, [filters, loadEquipamentos]);
 
   // Aplicar filtros da URL quando a página carrega
@@ -549,7 +549,7 @@ export function EquipamentosPage({ renderSecaoExtraUC, renderCampoDadosBasicosUC
   // Preparar dados de paginação
   const pagination = {
     page: currentPage,
-    limit: limiteValido(filters.limit, 10),
+    limit: limiteValido(filters.limit, POR_PAGINA_PADRAO),
     total,
     totalPages,
     hasNextPage: currentPage < totalPages,

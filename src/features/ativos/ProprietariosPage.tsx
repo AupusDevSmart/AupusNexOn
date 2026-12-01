@@ -15,7 +15,7 @@ import {
 import { useUserStore } from '@/store/useUserStore';
 import { Layout } from '@/core/components/common/Layout';
 import { TitleCard } from '@/core/components/common/title-card';
-import { BaseTable, limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
+import { BaseTable, limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
 import { BaseFilters } from '@/core/components/common/base-filters/BaseFilters';
 import type { TableColumn } from '@/core/types/base';
 import { api } from '@/config/api';
@@ -47,7 +47,7 @@ interface Proprietario {
   totalPlantas?: number;
 }
 
-const inicial = { search: '', page: 1, limit: 15 };
+const inicial = { search: '', page: 1, limit: POR_PAGINA_PADRAO };
 
 const semAcento = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 

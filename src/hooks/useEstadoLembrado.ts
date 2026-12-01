@@ -115,6 +115,9 @@ function vazio(v: Primitivo) {
  * `chave` nula desliga URL e memória: vira um useState comum (o mesmo hook de
  * dados usado fora da tela de listagem, num modal ou select).
  */
+/** Versão do que `useFiltrosNaUrl` grava; 2 = itens por página escolhidos pela pessoa. */
+const VERSAO_FILTROS = 2;
+
 export function useFiltrosNaUrl<T extends { [K in keyof T]: Primitivo }>(
   chave: string | null,
   inicial: T,
@@ -139,11 +142,15 @@ export function useFiltrosNaUrl<T extends { [K in keyof T]: Primitivo }>(
       }
       return lido;
     }
-    const salvo = ler<Partial<T>>(chave);
+    const salvo = ler<Partial<T> & { _v?: number }>(chave);
     if (!salvo) return base;
+    // Itens por página gravados antes da versão 2 eram o padrão antigo
+    // (10/15/20), guardado sem a pessoa escolher: ficam de fora uma vez para
+    // valer o padrão novo (NEXON-158: 50).
+    const limiteAntigo = (k: string) => (salvo._v ?? 1) < VERSAO_FILTROS && /limit/i.test(k);
     const restaurado = { ...base };
     for (const k of chaves) {
-      if (k in salvo && !naoLembrarRef.current.includes(k)) {
+      if (k in salvo && !naoLembrarRef.current.includes(k) && !limiteAntigo(k)) {
         (restaurado as unknown as Filtros)[k] = salvo[k] as Primitivo;
       }
     }
@@ -157,7 +164,7 @@ export function useFiltrosNaUrl<T extends { [K in keyof T]: Primitivo }>(
     for (const k of Object.keys(base) as (keyof T & string)[]) {
       if (!naoLembrarRef.current.includes(k)) lembrar[k] = filtros[k];
     }
-    gravar(chave, lembrar);
+    gravar(chave, { ...lembrar, _v: VERSAO_FILTROS });
 
     setParams(
       (atual) => {

@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Layout } from '@/components/common/Layout';
 import { TitleCard } from '@/components/common/title-card';
-import { BaseTable, limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
+import { BaseTable, limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
 import type { TableColumn } from '@/core/types/base';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
 
@@ -29,7 +29,7 @@ interface Evento {
   equipamento_nome: string | null;
 }
 /** Filtro por relé, página e itens por página na URL e lembrados (NEXON-158). */
-const FILTROS_INICIAIS = { device: '', page: 1, limit: 15 };
+const FILTROS_INICIAIS = { device: '', page: 1, limit: POR_PAGINA_PADRAO };
 
 const fmtHora = (ts: string | null) => {
   if (!ts) return '—';

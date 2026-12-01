@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Boxes, Factory, MapPin, RefreshCw } from 'lucide-react';
 import { Layout } from '@/core/components/common/Layout';
 import { TitleCard } from '@/core/components/common/title-card';
-import { BaseTable, limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
+import { BaseTable, limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
 import { BaseFilters } from '@/core/components/common/base-filters/BaseFilters';
 import { UnidadeModal } from '@/core/features/unidades/components/unidade-modal';
 import type { Unidade } from '@/core/features/unidades/types';
@@ -18,7 +18,7 @@ import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
  * O cadastro de uma instalação nova continua na planta, que é quem a dona.
  */
 
-const inicial = { search: '', proprietarioId: 'all', page: 1, limit: 15 };
+const inicial = { search: '', proprietarioId: 'all', page: 1, limit: POR_PAGINA_PADRAO };
 
 const colunas: TableColumn<Unidade>[] = [
   {

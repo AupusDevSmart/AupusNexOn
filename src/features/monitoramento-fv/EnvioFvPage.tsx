@@ -7,7 +7,7 @@ import { TelefoneInput } from '@/components/ui/input-documento';
 import { erroTelefone, exibirTelefone, normalizarTelefone } from '@/lib/documentos';
 import { Card, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { BaseTable, limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
+import { BaseTable, limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
 import type { TableColumn } from '@/core/types/base';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
 
@@ -33,7 +33,7 @@ interface Destinatario {
 interface Alvo { destino: string; tipo: string; nome?: string; status: string; texto?: string; erro?: string }
 
 /** Página e itens por página na URL com prefixo da aba (`?envioPage=&envioLimit=`), NEXON-158. */
-const FILTROS_INICIAIS = { envioPage: 1, envioLimit: 15 };
+const FILTROS_INICIAIS = { envioPage: 1, envioLimit: POR_PAGINA_PADRAO };
 
 const hojeSP = () =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());

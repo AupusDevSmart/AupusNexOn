@@ -8,7 +8,7 @@ import {
   Search, Loader2, ArrowRight, RefreshCw
 } from "lucide-react";
 import { useEffect, useRef, useState, useMemo, useCallback } from "react";
-import { BaseTable, limiteValido, paginaValida } from "@/core/components/common/base-table/BaseTable";
+import { BaseTable, limiteValido, paginaValida, POR_PAGINA_PADRAO } from "@/core/components/common/base-table/BaseTable";
 import type { TableColumn } from "@/core/types/base";
 import { useNavigate } from "react-router-dom";
 import { PlantasService, type PlantaResponse } from "@/services/plantas.services";
@@ -40,8 +40,8 @@ export function SelecionarUnidadePage() {
   // Busca, planta aberta, página e itens por página ficam na URL
   // (?busca=&planta=&page=&limit=) e são lembrados: ao voltar do sinóptico de
   // uma unidade, a lista está como foi deixada (NEXON-158).
-  const [tela, setTela] = useFiltrosNaUrl("sinoptico:unidades", { busca: "", planta: "", page: 1, limit: 15 });
-  const limite = limiteValido(tela.limit, 15);
+  const [tela, setTela] = useFiltrosNaUrl("sinoptico:unidades", { busca: "", planta: "", page: 1, limit: POR_PAGINA_PADRAO });
+  const limite = limiteValido(tela.limit, POR_PAGINA_PADRAO);
   const pagina = paginaValida(tela.page);
   const expandedPlantaId = tela.planta || null;
   const setExpandedPlantaId = useCallback(
@@ -101,7 +101,7 @@ export function SelecionarUnidadePage() {
     const i = filtradas.findIndex((p) => (unidadesByPlanta[p.id] || []).some((u) => unidadeCasa(u, s)));
     if (i < 0) return;
     // Abre a planta e vai para a página em que ela está.
-    setTela((t) => ({ ...t, planta: filtradas[i].id, page: Math.floor(i / limiteValido(t.limit, 15)) + 1 }));
+    setTela((t) => ({ ...t, planta: filtradas[i].id, page: Math.floor(i / limiteValido(t.limit, POR_PAGINA_PADRAO)) + 1 }));
   }, [search, plantas, unidadesByPlanta, setTela]);
 
   const handleUnidadeClick = (unidadeId: string) => {

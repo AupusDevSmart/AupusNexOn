@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
-import { limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
+import { limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
 import { LogsMqttService } from '@/services/logs-mqtt.services';
 import { LogMqtt, LogsMqttFilters } from '../types';
 
@@ -13,7 +13,7 @@ const initialFilters: LogsMqttFilters = {
   dataInicial: '',
   dataFinal: '',
   page: 1,
-  limit: 10,
+  limit: POR_PAGINA_PADRAO,
 };
 
 export function useLogsMqtt() {

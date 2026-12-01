@@ -3,7 +3,7 @@ import { Fuel } from 'lucide-react';
 import { api } from '@/config/api';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { BaseTable, limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
+import { BaseTable, limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
 import type { TableColumn } from '@/core/types/base';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
 
@@ -41,7 +41,7 @@ const motivo = (m?: string) => (m ? (MOTIVOS[m] ?? m) : '—');
  * Unidade, página e itens por página na URL e lembrados (NEXON-158). Prefixo `ab`
  * porque a tela de relatórios divide o endereço com as outras abas.
  */
-const FILTROS_INICIAIS = { abunidade: '', abpagina: 1, ablimite: 15 };
+const FILTROS_INICIAIS = { abunidade: '', abpagina: 1, ablimite: POR_PAGINA_PADRAO };
 /** Acima disto a lista de transações ganha altura fixa no desktop e rola por dentro. */
 const LINHAS_SEM_ROLAGEM = 12;
 

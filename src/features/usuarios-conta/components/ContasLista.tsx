@@ -4,14 +4,14 @@ import { TitleCard } from '@/core/components/common/TitleCard';
 import { BaseFilters } from '@/core/components/common/base-filters/BaseFilters';
 import type { FilterConfig } from '@/core/types/base';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
-import { BaseTable, limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
+import { BaseTable, limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
 import type { TableColumn } from '@/core/types/base';
 import { useContas } from '../hooks/useContas';
 import type { ContaResumo } from '../types';
 import { exibirCpfCnpj } from '@/lib/documentos';
 
 /** Busca, página e itens por página na URL (`?search=&page=&limit=`) e lembrados (NEXON-156). */
-const FILTROS_INICIAIS = { search: '', page: 1, limit: 15 };
+const FILTROS_INICIAIS = { search: '', page: 1, limit: POR_PAGINA_PADRAO };
 
 const filtrosConfig: FilterConfig[] = [
   { key: 'search', label: 'Buscar', type: 'search', placeholder: 'Buscar por conta, CPF/CNPJ ou super usuário...' },

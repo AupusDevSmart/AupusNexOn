@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Inbox, Plus, SearchX, X, ZapOff } from 'lucide-react';
 import { Layout } from '@/components/common/Layout';
 import { TitleCard } from '@/components/common/title-card';
-import { BaseTable, limiteValido, paginaValida } from '@/components/common/base-table/BaseTable';
+import { BaseTable, limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/components/common/base-table/BaseTable';
 import { BaseFilters } from '@/components/common/base-filters/BaseFilters';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { FilterConfig, TableColumn } from '@/types/base';
@@ -44,7 +44,7 @@ const filtrosIniciais: ChamadosFilters = {
   ate: '',
   prioridade: 'all',
   page: 1,
-  limit: 25,
+  limit: POR_PAGINA_PADRAO,
 };
 
 // Opções dizem o que filtram ("Todos os tipos"): o filtro não mostra rótulo em cima.

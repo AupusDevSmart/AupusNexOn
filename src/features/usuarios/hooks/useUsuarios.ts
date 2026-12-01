@@ -1,7 +1,7 @@
 // src/features/usuarios/hooks/useUsuarios.ts - COMPATÍVEL COM DTO
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
-import { limiteValido, paginaValida } from '@/core/components/common/base-table/BaseTable';
+import { limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
 import { api } from '@/config/api';
 import { 
   Usuario, 
@@ -318,7 +318,7 @@ const filtrosDaTela = {
   status: 'all',
   role: 'all',
   page: 1,
-  limit: 10,
+  limit: POR_PAGINA_PADRAO,
 };
 
 export interface OpcoesUseUsuarios {
