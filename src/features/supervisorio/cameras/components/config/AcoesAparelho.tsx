@@ -130,7 +130,7 @@ export function AcoesAparelho({ agente, admin, online }: { agente: Agente; admin
       </AlertDialog>
 
       <Dialog open={registros !== null} onOpenChange={(o) => !o && setRegistros(null)}>
-        <DialogContent className="flex w-[min(920px,calc(100vw-2rem))] max-w-none flex-col gap-3">
+        <DialogContent posicao="centro" className="w-[min(920px,calc(100vw-2rem))] max-w-none gap-3">
           <DialogHeader>
             <DialogTitle>Registros de {agente.nome}</DialogTitle>
             <DialogDescription>Últimas linhas do aparelho{agente.versao ? ` · versão ${agente.versao}` : ''}.</DialogDescription>

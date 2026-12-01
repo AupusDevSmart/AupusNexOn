@@ -193,7 +193,7 @@ export function ConfigUsinaDialog({ unidadeId, open, onOpenChange, onSalvo }: {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className=" overflow-y-auto sm:max-w-lg">
+      <DialogContent className="overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{revisando ? 'Confirmar alterações' : 'Configuração da usina'}</DialogTitle>
           <DialogDescription>
