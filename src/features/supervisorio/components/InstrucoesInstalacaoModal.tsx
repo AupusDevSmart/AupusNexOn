@@ -77,7 +77,7 @@ export const InstrucoesInstalacaoModal: React.FC<{
   const ctx = ROTULO_CONTEXTO[contexto];
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="sm:max-w-2xl max-h-[85dvh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {guia?.titulo || `Instruções de instalação${modeloNome ? ` — ${modeloNome}` : ''}`}

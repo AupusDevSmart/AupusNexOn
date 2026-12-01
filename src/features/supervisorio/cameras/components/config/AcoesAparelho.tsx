@@ -130,7 +130,7 @@ export function AcoesAparelho({ agente, admin, online }: { agente: Agente; admin
       </AlertDialog>
 
       <Dialog open={registros !== null} onOpenChange={(o) => !o && setRegistros(null)}>
-        <DialogContent className="flex max-h-[85dvh] w-[min(920px,calc(100vw-2rem))] max-w-none flex-col gap-3">
+        <DialogContent className="flex w-[min(920px,calc(100vw-2rem))] max-w-none flex-col gap-3">
           <DialogHeader>
             <DialogTitle>Registros de {agente.nome}</DialogTitle>
             <DialogDescription>Últimas linhas do aparelho{agente.versao ? ` · versão ${agente.versao}` : ''}.</DialogDescription>
@@ -142,7 +142,7 @@ export function AcoesAparelho({ agente, admin, online }: { agente: Agente; admin
             </div>
           ) : (
             <>
-              <pre className="min-h-[240px] flex-1 overflow-auto rounded-lg bg-black p-3 font-mono text-xs leading-relaxed text-zinc-200">
+              <pre className="min-h-[240px] flex-1 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-black p-3 font-mono text-xs leading-relaxed text-zinc-200">
                 {(registros ?? []).length ? (registros ?? []).join('\n') : 'Nada registrado ainda.'}
               </pre>
               <div className="flex justify-end">

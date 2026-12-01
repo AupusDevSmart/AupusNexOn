@@ -82,7 +82,7 @@ export function InstalacoesPc() {
       )}
 
       <Dialog open={!!aberta} onOpenChange={(o) => !o && setAberta(null)}>
-        <DialogContent className="flex max-h-[85dvh] w-[min(920px,calc(100vw-2rem))] max-w-none flex-col gap-3">
+        <DialogContent className="flex w-[min(920px,calc(100vw-2rem))] max-w-none flex-col gap-3">
           <DialogHeader>
             <DialogTitle>Registro da instalação</DialogTitle>
             <DialogDescription>

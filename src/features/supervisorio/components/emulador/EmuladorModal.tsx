@@ -309,7 +309,7 @@ export function EmuladorModal({ open, onClose, comp, carregarAlvos, conflitoEnde
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="max-w-4xl max-h-[92vh] overflow-y-auto" data-testid="emulador-modal">
+      <DialogContent className="max-w-4xl overflow-y-auto" data-testid="emulador-modal">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Cable className="h-5 w-5 text-orange-500" /> Emulador Modbus RTU
