@@ -4,6 +4,7 @@ import { AuthService } from '@/services/auth.service';
 import { useUserStore } from '@/store/useUserStore';
 import { LoginDto } from '@/types/dtos/auth-dto';
 import { toast } from 'sonner';
+import { sairDaEntrada } from '../components/animacao';
 
 /**
  * Hook para gerenciar o processo de login
@@ -12,6 +13,8 @@ import { toast } from 'sonner';
 export function useLogin() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Sobe a cada falha: o form usa como gatilho do shake, mesmo com a mesma mensagem. */
+  const [falhas, setFalhas] = useState(0);
   const navigate = useNavigate();
   const { setUser } = useUserStore();
 
@@ -53,7 +56,7 @@ export function useLogin() {
       setUser({
         ...response.user,
         acessivel: permissoes,
-      } as any);
+      } as unknown as Parameters<typeof setUser>[0]);
 
       // console.log('💾 [USE LOGIN] Usuário salvo no store com roles:', response.user.roles);
 
@@ -62,9 +65,12 @@ export function useLogin() {
         description: `Bem-vindo(a), ${response.user.nome || 'Usuário'}!`,
       });
 
-      // Redireciona para a página desejada
-      navigate(redirectTo, { replace: true });
-    } catch (err: any) {
+      // Redireciona sem flash: cross-fade (View Transitions) ou fade de saída.
+      // O botão segue carregando até a troca de tela, sem voltar a "Entrar".
+      await sairDaEntrada();
+      navigate(redirectTo, { replace: true, viewTransition: true });
+    } catch (e: unknown) {
+      const err = e as { response?: { data?: { error?: { message?: string }; message?: string } }; message?: string };
       console.error('❌ [USE LOGIN] Erro ao fazer login:', err);
 
       // Extrai mensagem de erro da resposta do backend
@@ -75,13 +81,13 @@ export function useLogin() {
         'Erro ao fazer login. Tente novamente.';
 
       setError(errorMessage);
+      setFalhas((n) => n + 1);
+      setIsLoading(false);
 
       // Exibe toast de erro com a mensagem
       toast.error('Erro ao fazer login', {
         description: errorMessage,
       });
-    } finally {
-      setIsLoading(false);
     }
   };
 
@@ -89,5 +95,6 @@ export function useLogin() {
     login,
     isLoading,
     error,
+    falhas,
   };
 }

@@ -9,6 +9,24 @@
     <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>NexON</title>
+    <!-- Sem flash branco (NEXON-164): a cor do fundo vem antes de qualquer CSS
+         ou script. Telas de entrada ficam sempre no azul NexON; o resto segue o
+         tema salvo (mesma chave do ThemeProvider). -->
+    <style>
+      html { background: #161633; color-scheme: dark; }
+      html.light { background: #f3f4f7; color-scheme: light; }
+    </style>
+    <script>
+      (function () {
+        try {
+          if (/^\/(login|esqueci-senha|redefinir-senha)/.test(location.pathname)) return;
+          var t = localStorage.getItem('vite-ui-theme') || 'dark';
+          if (t === 'system') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+          document.documentElement.classList.add(t);
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preload" href="/fonts/Lexend-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />

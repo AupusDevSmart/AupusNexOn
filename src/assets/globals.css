@@ -692,3 +692,19 @@
 .barra-video:focus-visible::-webkit-slider-thumb {
   box-shadow: 0 0 0 4px rgb(255 255 255 / 0.45);
 }
+
+/* Login → app (NEXON-164): cross-fade das View Transitions, sem flash.
+   Padrão Aupus: 150–400 ms, ease-out; sem animação com reduced motion. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 280ms;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

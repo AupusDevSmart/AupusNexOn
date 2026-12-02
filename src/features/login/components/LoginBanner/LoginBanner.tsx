@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { MotionConfig, motion } from 'motion/react';
+import { LOGO } from '../animacao';
 
 interface LoginBannerProps {
   bannerSrc?: string;
@@ -29,9 +31,12 @@ export function LoginBanner({
       />
 
       <div className="flex flex-1 flex-col items-center justify-center gap-8 text-center">
-        <img
+        <motion.img
           src={bannerSrc}
           alt="NexON"
+          variants={LOGO}
+          initial="oculto"
+          animate="visivel"
           className="h-auto w-full max-w-[340px] object-contain"
         />
         {title && (
@@ -57,9 +62,12 @@ export function LoginBanner({
 /** Marca reduzida acima do formulário, quando o painel lateral some (< lg). */
 export function LoginMarcaCompacta() {
   return (
-    <img
+    <motion.img
       src="/brand/nexon-logo-negativo.svg"
       alt="NexON"
+      variants={LOGO}
+      initial="oculto"
+      animate="visivel"
       className="h-12 w-auto object-contain lg:hidden"
     />
   );
@@ -68,17 +76,21 @@ export function LoginMarcaCompacta() {
 /**
  * Moldura das telas de entrada, igual à do Smart Nexus: fundo azul NexON fixo
  * (não segue o tema), painel da marca à esquerda e formulário à direita.
+ * Animações de entrada no padrão Aupus (ver ../animacao.ts); com
+ * prefers-reduced-motion fica só o fade, sem escala nem deslocamento.
  */
 export function LoginLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-nexon-azul">
-      <LoginBanner />
-      <main className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-10">
-        <div className="flex w-full max-w-sm flex-col items-center gap-8">
-          <LoginMarcaCompacta />
-          {children}
-        </div>
-      </main>
-    </div>
+    <MotionConfig reducedMotion="user">
+      <div id="tela-entrada" className="flex h-screen w-screen overflow-hidden bg-nexon-azul">
+        <LoginBanner />
+        <main className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-10">
+          <div className="flex w-full max-w-sm flex-col items-center gap-8">
+            <LoginMarcaCompacta />
+            {children}
+          </div>
+        </main>
+      </div>
+    </MotionConfig>
   );
 }

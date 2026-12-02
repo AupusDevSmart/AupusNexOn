@@ -1,7 +1,7 @@
 import { LoginForm } from '@/features/login/components/LoginForm/LoginForm';
 import { LoginLayout } from '@/features/login/components/LoginBanner/LoginBanner';
-import { useEffect } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import { useUserStore } from '@/store/useUserStore';
 
 /**
@@ -11,16 +11,11 @@ import { useUserStore } from '@/store/useUserStore';
 export function LoginPage() {
   const [searchParams] = useSearchParams();
   const redirectTo = searchParams.get('redirectTo') || '/dashboard';
-  const navigate = useNavigate();
-  const { user } = useUserStore();
-
-  // Se já estiver autenticado, redireciona automaticamente
-  useEffect(() => {
-    if (user?.id) {
-      console.log('✅ [LOGIN PAGE] Usuário já autenticado, redirecionando...');
-      navigate(redirectTo, { replace: true });
-    }
-  }, [user, redirectTo, navigate]);
+  // Só quem JÁ chega logado é mandado direto para o app. O login feito aqui
+  // navega pelo useLogin (com cross-fade); reagir ao usuário recém-gravado
+  // disparava uma segunda navegação, seca, que fazia a tela piscar.
+  const [jaLogado] = useState(() => Boolean(useUserStore.getState().user?.id));
+  if (jaLogado) return <Navigate to={redirectTo} replace />;
 
   return (
     <LoginLayout>
