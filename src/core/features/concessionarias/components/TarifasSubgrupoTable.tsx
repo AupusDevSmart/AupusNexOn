@@ -4,7 +4,7 @@ import { Input } from '@/core/components/ui/input';
 import { Label } from '@/core/components/ui/label';
 import { Button } from '@/core/components/ui/button';
 import { Card } from '@/core/components/ui/card';
-import { X, Check, Info } from 'lucide-react';
+import { X, Check } from 'lucide-react';
 import { SubgrupoInfo } from '../types';
 
 interface TarifasSubgrupoTableProps {
@@ -118,7 +118,7 @@ export function TarifasSubgrupoTable({
                 className="pl-10 font-mono text-sm"
               />
               {tempValores[campo.key] && !disabled && (
-                <Check className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-green-600" />
+                <Check className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 nx-tom-sucesso nx-tom-texto" />
               )}
             </div>
           </div>

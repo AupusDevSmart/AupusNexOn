@@ -4,6 +4,7 @@ import { BaseFilters } from '@/core/components/common/base-filters/BaseFilters';
 import { BaseTable, limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
 import type { CustomAction, FilterConfig, TableColumn } from '@/core/types/base';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
+import { StatusBadge } from '@/core/components/common/padrao';
 import type { MembroDaConta, PapelNaConta, PlantaDaConta } from '../types';
 
 /**
@@ -28,10 +29,9 @@ const hojeSP = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_P
 function Status({ status }: { status: string | null }) {
   const ativo = (status ?? 'Ativo') === 'Ativo';
   return (
-    <span className="inline-flex items-center gap-1.5 text-sm">
-      <span className={`h-2 w-2 rounded-full ${ativo ? 'bg-emerald-500' : 'bg-muted-foreground/40'}`} />
-      <span className={ativo ? 'text-foreground' : 'text-muted-foreground'}>{status ?? 'Ativo'}</span>
-    </span>
+    <StatusBadge ponto tom={ativo ? 'sucesso' : 'neutro'}>
+      {status ?? 'Ativo'}
+    </StatusBadge>
   );
 }
 
@@ -54,7 +54,7 @@ function ChipsPlantas({ ids, nomes }: { ids: string[]; nomes: Map<string, string
       {visiveis.map((id) => (
         <span
           key={id}
-          className="inline-flex max-w-40 items-center rounded-full border border-border bg-muted/40 px-2 py-0.5 text-xs"
+          className="inline-flex max-w-40 items-center rounded-md border bg-muted/40 px-2 py-0.5 text-xs"
           title={nomes.get(id) ?? 'Planta fora do seu acesso'}
         >
           <span className="truncate">{nomes.get(id) ?? 'Outra planta'}</span>
@@ -62,7 +62,7 @@ function ChipsPlantas({ ids, nomes }: { ids: string[]; nomes: Map<string, string
       ))}
       {ids.length > visiveis.length && (
         <span
-          className="inline-flex items-center rounded-full px-1.5 py-0.5 text-xs text-muted-foreground"
+          className="inline-flex items-center rounded-md px-1.5 py-0.5 text-xs text-muted-foreground"
           title={ids.slice(3).map((id) => nomes.get(id) ?? 'Outra planta').join(', ')}
         >
           +{ids.length - visiveis.length}
@@ -161,11 +161,12 @@ export function MembrosTabela({ papel, membros, plantas, carregando, podeAlocarA
           key: 'equipamentos',
           label: 'Equipamentos',
           align: 'right',
-          render: (m) => (
-            <span className={`text-sm tabular-nums ${m.equipamentos === 0 ? 'text-amber-600 dark:text-amber-400' : ''}`}>
-              {m.equipamentos === 0 ? 'Nenhum liberado' : m.equipamentos}
-            </span>
-          ),
+          render: (m) =>
+            m.equipamentos === 0 ? (
+              <StatusBadge tom="aviso">Nenhum liberado</StatusBadge>
+            ) : (
+              <span className="text-sm tabular-nums">{m.equipamentos}</span>
+            ),
         },
         { key: 'validade', label: 'Validade', hideOnTablet: true, render: (m) => <Validade data={m.validade} /> },
         status,
@@ -255,6 +256,13 @@ export function MembrosTabela({ papel, membros, plantas, carregando, podeAlocarA
         customActions={acoes}
         emptyMessage={busca ? `Ninguém encontrado para "${busca}".` : VAZIO[papel]}
         emptyIcon={<Users className="h-8 w-8 text-muted-foreground/50" />}
+        emptyAction={
+          busca ? (
+            <button type="button" className="btn-minimal-outline" onClick={() => setFiltros((f) => ({ ...f, mbusca: '', mpagina: 1 }))}>
+              Limpar busca
+            </button>
+          ) : undefined
+        }
       />
       </div>
     </div>

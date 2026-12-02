@@ -6,7 +6,6 @@ import '@/assets/globals.css';
 // compila (usa `@apply hover:bg-muted/50`, e os tokens de cor sao var() puro sem
 // alpha). Era codigo morto; apontar para ele o ressuscitaria.
 import '@/core/styles/design-minimal-components.css';
-import '@/styles/design-minimal-components.css';
 
 import App from './App.tsx'
 import { instalarRecargaDeVersaoNova } from '@/lib/versao-nova'

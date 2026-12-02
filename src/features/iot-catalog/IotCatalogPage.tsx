@@ -1,6 +1,18 @@
 import { useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Plus, Copy, Cpu, Tag, Download, Upload } from 'lucide-react';
+import { Plus, Copy, Cpu, Tag, Download, Upload, SearchX } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { ComDica } from '@/components/ui/com-dica';
+import { BotaoAtualizar } from '@/core/components/common/padrao';
 import { toast } from 'sonner';
 import { baixarTemplateModelo, parseModeloPlanilha, type ModeloImportado } from './catalogo-planilha';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -54,6 +66,8 @@ interface ModelosTabProps {
   modelos: IotDeviceModelo[];
   tipos: IotDeviceTipo[];
   carregando: boolean;
+  erro: string | null;
+  onRetry: () => void;
   onNovo: () => void;
   onEditar: (m: IotDeviceModelo) => void;
   onDuplicar: (m: IotDeviceModelo) => void;
@@ -62,7 +76,7 @@ interface ModelosTabProps {
   onImportar: (file: File) => void;
 }
 
-function ModelosTab({ modelos, tipos, carregando, onNovo, onEditar, onDuplicar, onExcluir, onTemplate, onImportar }: ModelosTabProps) {
+function ModelosTab({ modelos, tipos, carregando, erro, onRetry, onNovo, onEditar, onDuplicar, onExcluir, onTemplate, onImportar }: ModelosTabProps) {
   const [filtros, setFiltros] = useFiltrosNaUrl('iot:modelos', FILTROS_MODELOS);
   const fileImportRef = useRef<HTMLInputElement>(null);
   const busca = String(filtros.search ?? '');
@@ -120,22 +134,29 @@ function ModelosTab({ modelos, tipos, carregando, onNovo, onEditar, onDuplicar, 
           />
         </div>
         <div className="flex flex-row gap-2 w-full lg:w-auto">
-          <button className="btn-minimal-outline flex-1 lg:flex-none whitespace-nowrap" onClick={onTemplate} disabled={semTipos}>
-            <Download className="h-4 w-4 md:mr-2" /><span className="hidden md:inline">Template</span>
-          </button>
-          <button className="btn-minimal-outline flex-1 lg:flex-none whitespace-nowrap" onClick={() => fileImportRef.current?.click()} disabled={semTipos}>
-            <Upload className="h-4 w-4 md:mr-2" /><span className="hidden md:inline">Importar</span>
-          </button>
+          <BotaoAtualizar onClick={onRetry} carregando={carregando} />
+          <ComDica dica="Baixar planilha modelo" desabilitado={semTipos}>
+            <button className="btn-minimal-outline flex-1 lg:flex-none whitespace-nowrap" onClick={onTemplate} disabled={semTipos} aria-label="Baixar planilha modelo">
+              <Download className="h-4 w-4 md:mr-2" /><span className="hidden md:inline">Planilha modelo</span>
+            </button>
+          </ComDica>
+          <ComDica dica="Importar planilha" desabilitado={semTipos}>
+            <button className="btn-minimal-outline flex-1 lg:flex-none whitespace-nowrap" onClick={() => fileImportRef.current?.click()} disabled={semTipos} aria-label="Importar planilha">
+              <Upload className="h-4 w-4 md:mr-2" /><span className="hidden md:inline">Importar</span>
+            </button>
+          </ComDica>
           <input ref={fileImportRef} type="file" accept=".xlsx" className="hidden"
             onChange={(e) => { const f = e.target.files?.[0]; if (f) onImportar(f); e.currentTarget.value = ''; }} />
-          <button
-            className="btn-minimal-primary flex-1 lg:flex-none whitespace-nowrap"
-            onClick={onNovo}
-            disabled={semTipos}
-            title={semTipos ? 'Crie um tipo antes' : undefined}
-          >
-            <Plus className="h-4 w-4 md:mr-2" /><span className="hidden md:inline">Novo modelo</span>
-          </button>
+          <ComDica dica={semTipos ? 'Crie um tipo antes' : undefined} desabilitado={semTipos}>
+            <button
+              className="btn-minimal-primary flex-1 lg:flex-none whitespace-nowrap"
+              onClick={onNovo}
+              disabled={semTipos}
+              aria-label="Novo modelo"
+            >
+              <Plus className="h-4 w-4 md:mr-2" /><span className="hidden md:inline">Novo modelo</span>
+            </button>
+          </ComDica>
         </div>
       </div>
 
@@ -151,8 +172,29 @@ function ModelosTab({ modelos, tipos, carregando, onNovo, onEditar, onDuplicar, 
           onEdit={onEditar}
           onDelete={onExcluir}
           customActions={[{ key: 'duplicar', label: 'Duplicar', icon: Copy, handler: onDuplicar }]}
-          emptyMessage={modelos.length === 0 ? 'Nenhum modelo cadastrado.' : 'Nenhum modelo corresponde aos filtros.'}
-          emptyIcon={<Cpu className="h-8 w-8 text-muted-foreground/50" />}
+          error={erro}
+          onRetry={onRetry}
+          emptyMessage={modelos.length === 0 ? 'Nenhum modelo cadastrado' : 'Nenhum modelo com esses filtros'}
+          emptyIcon={modelos.length === 0 ? <Cpu className="h-5 w-5" /> : <SearchX className="h-5 w-5" />}
+          emptyDescription={
+            modelos.length === 0
+              ? semTipos ? 'Crie um tipo na aba Tipos antes do primeiro modelo.' : 'Cadastre o modelo ou importe a planilha do fabricante.'
+              : 'Tente outro tipo ou busca.'
+          }
+          emptyAction={
+            modelos.length === 0 ? (
+              !semTipos && (
+                <button className="btn-minimal-primary" onClick={onNovo}>
+                  <Plus className="mr-2 h-4 w-4" />
+                  Novo modelo
+                </button>
+              )
+            ) : (
+              <button className="btn-minimal-outline" onClick={() => setFiltros((f) => ({ ...f, search: '', tipo: 'all', page: 1 }))}>
+                Limpar filtros
+              </button>
+            )
+          }
         />
       </div>
     </div>
@@ -163,12 +205,14 @@ interface TiposTabProps {
   tipos: IotDeviceTipo[];
   modelos: IotDeviceModelo[];
   carregando: boolean;
+  erro: string | null;
+  onRetry: () => void;
   onNovo: () => void;
   onEditar: (t: IotDeviceTipo) => void;
   onExcluir: (t: IotDeviceTipo) => void;
 }
 
-function TiposTab({ tipos, modelos, carregando, onNovo, onEditar, onExcluir }: TiposTabProps) {
+function TiposTab({ tipos, modelos, carregando, erro, onRetry, onNovo, onEditar, onExcluir }: TiposTabProps) {
   const [filtros, setFiltros] = useFiltrosNaUrl('iot:tipos', FILTROS_TIPOS);
   const busca = String(filtros.search ?? '');
 
@@ -212,9 +256,12 @@ function TiposTab({ tipos, modelos, carregando, onNovo, onEditar, onExcluir }: T
             onFilterChange={(m) => setFiltros((f) => ({ ...f, ...m, page: 1 }))}
           />
         </div>
-        <button className="btn-minimal-primary w-full lg:w-auto whitespace-nowrap" onClick={onNovo}>
-          <Plus className="mr-2 h-4 w-4" /><span>Novo tipo</span>
-        </button>
+        <div className="flex flex-row gap-2 w-full lg:w-auto">
+          <BotaoAtualizar onClick={onRetry} carregando={carregando} />
+          <button className="btn-minimal-primary flex-1 lg:flex-none whitespace-nowrap" onClick={onNovo}>
+            <Plus className="mr-2 h-4 w-4" /><span>Novo tipo</span>
+          </button>
+        </div>
       </div>
 
       {/* Desktop: só a tabela rola (NEXON-158). */}
@@ -228,8 +275,23 @@ function TiposTab({ tipos, modelos, carregando, onNovo, onEditar, onExcluir }: T
           onLimitChange={(n) => setFiltros((f) => ({ ...f, limit: n, page: 1 }))}
           onEdit={onEditar}
           onDelete={onExcluir}
-          emptyMessage={tipos.length === 0 ? 'Nenhum tipo cadastrado.' : 'Nenhum tipo corresponde ao filtro.'}
-          emptyIcon={<Tag className="h-8 w-8 text-muted-foreground/50" />}
+          error={erro}
+          onRetry={onRetry}
+          emptyMessage={tipos.length === 0 ? 'Nenhum tipo cadastrado' : 'Nenhum tipo com essa busca'}
+          emptyIcon={tipos.length === 0 ? <Tag className="h-5 w-5" /> : <SearchX className="h-5 w-5" />}
+          emptyDescription={tipos.length === 0 ? 'O tipo agrupa os modelos (inversor, medidor, relé).' : undefined}
+          emptyAction={
+            tipos.length === 0 ? (
+              <button className="btn-minimal-primary" onClick={onNovo}>
+                <Plus className="mr-2 h-4 w-4" />
+                Novo tipo
+              </button>
+            ) : (
+              <button className="btn-minimal-outline" onClick={() => setFiltros((f) => ({ ...f, search: '', page: 1 }))}>
+                Limpar busca
+              </button>
+            )
+          }
         />
       </div>
     </div>
@@ -247,6 +309,9 @@ export function IotCatalogPage() {
   const [tipoModal, setTipoModal] = useState<TipoModalState>({ open: false });
   const [modeloModal, setModeloModal] = useState<ModeloModalState>({ open: false });
   const [templateDialog, setTemplateDialog] = useState(false);
+  const [paraExcluir, setParaExcluir] = useState<
+    { tipo: 'tipo'; item: IotDeviceTipo; vinculados: number } | { tipo: 'modelo'; item: IotDeviceModelo } | null
+  >(null);
 
   const baixarTemplate = async (tipo: IotDeviceTipo) => {
     setTemplateDialog(false);
@@ -277,27 +342,29 @@ export function IotCatalogPage() {
   const modelos = modelosQuery.data ?? [];
 
   const handleDeleteTipo = async (t: IotDeviceTipo) => {
-    const linked = modelos.filter((m) => m.tipo_id === t.id).length;
-    const aviso = linked > 0
-      ? `\n\nATENCAO: ${linked} modelo(s) sera(o) DELETADO(s) em cascata.`
-      : '';
-    if (!confirm(`Deletar tipo "${t.nome}" (${t.codigo})?${aviso}`)) return;
     try {
       await removeTipo.mutateAsync(t.id);
-      toast.success('Tipo removido');
+      toast.success('Tipo excluído');
     } catch (e) {
       toast.error(formatApiError(e));
     }
   };
 
   const handleDeleteModelo = async (m: IotDeviceModelo) => {
-    if (!confirm(`Deletar modelo "${m.fabricante}/${m.modelo}"?`)) return;
     try {
       await removeModelo.mutateAsync(m.id);
-      toast.success('Modelo removido');
+      toast.success('Modelo excluído');
     } catch (e) {
       toast.error(formatApiError(e));
     }
+  };
+
+  const confirmarExclusao = () => {
+    const alvo = paraExcluir;
+    setParaExcluir(null);
+    if (!alvo) return;
+    if (alvo.tipo === 'tipo') void handleDeleteTipo(alvo.item);
+    else void handleDeleteModelo(alvo.item);
   };
 
   const handleDuplicate = async (m: IotDeviceModelo) => {
@@ -316,8 +383,9 @@ export function IotCatalogPage() {
         {/* Desktop: a tela ocupa a altura e só a tabela rola (NEXON-158). */}
         <Tabs value={aba} onValueChange={trocarAba} className="flex flex-col w-full sm:h-full">
           <TitleCard
-            title="Drivers de Equipamento"
-            description="Tipos de dispositivo e modelos (Modbus mapping) consumidos pelo editor de topologia e pelo gerador de firmware."
+            title="Drivers de equipamento"
+            icon={Cpu}
+            description="Tipos e modelos de aparelho usados no diagrama e no firmware"
             actions={
               <TabsList>
                 <TabsTrigger value="modelos" className="gap-2">
@@ -335,10 +403,12 @@ export function IotCatalogPage() {
               modelos={modelos}
               tipos={tipos}
               carregando={modelosQuery.isLoading}
+              erro={modelosQuery.isError ? formatApiError(modelosQuery.error) : null}
+              onRetry={() => void modelosQuery.refetch()}
               onNovo={() => setModeloModal({ open: true, modelo: null })}
               onEditar={(m) => setModeloModal({ open: true, modelo: m })}
               onDuplicar={(m) => void handleDuplicate(m)}
-              onExcluir={(m) => void handleDeleteModelo(m)}
+              onExcluir={(m) => setParaExcluir({ tipo: 'modelo', item: m })}
               onTemplate={() => setTemplateDialog(true)}
               onImportar={(f) => void onImportPlanilha(f)}
             />
@@ -347,9 +417,11 @@ export function IotCatalogPage() {
               tipos={tipos}
               modelos={modelos}
               carregando={tiposQuery.isLoading}
+              erro={tiposQuery.isError ? formatApiError(tiposQuery.error) : null}
+              onRetry={() => void tiposQuery.refetch()}
               onNovo={() => setTipoModal({ open: true, tipo: null })}
               onEditar={(t) => setTipoModal({ open: true, tipo: t })}
-              onExcluir={(t) => void handleDeleteTipo(t)}
+              onExcluir={(t) => setParaExcluir({ tipo: 'tipo', item: t, vinculados: modelos.filter((m) => m.tipo_id === t.id).length })}
             />
           )}
         </Tabs>
@@ -373,14 +445,15 @@ export function IotCatalogPage() {
         <Dialog open={templateDialog} onOpenChange={setTemplateDialog}>
           <DialogContent className="sm:max-w-sm">
             <DialogHeader>
-              <DialogTitle>Baixar template — escolha o tipo</DialogTitle>
+              <DialogTitle>Baixar planilha modelo</DialogTitle>
             </DialogHeader>
-            <div className="flex flex-col gap-1 py-1 max-h-[60dvh] overflow-y-auto">
+            <p className="text-sm text-muted-foreground">Escolha o tipo de aparelho.</p>
+            <div className="flex flex-col gap-1 py-1 overflow-y-auto">
               {tipos.map((t) => (
                 <button
                   key={t.id}
                   onClick={() => baixarTemplate(t)}
-                  className="text-left text-sm rounded border border-input px-3 py-2 hover:bg-accent flex items-center gap-2"
+                  className="flex items-center gap-2 rounded-md border px-3 py-2 text-left text-sm hover:bg-muted touch:min-h-11"
                 >
                   <Download className="h-4 w-4 text-muted-foreground shrink-0" />
                   <span>{t.nome}</span>
@@ -391,6 +464,29 @@ export function IotCatalogPage() {
             </div>
           </DialogContent>
         </Dialog>
+
+        <AlertDialog open={!!paraExcluir} onOpenChange={(o) => !o && setParaExcluir(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{paraExcluir?.tipo === 'tipo' ? 'Excluir tipo?' : 'Excluir modelo?'}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {paraExcluir?.tipo === 'tipo'
+                  ? `"${paraExcluir.item.nome}" (${paraExcluir.item.codigo}) sai do catálogo.${
+                      paraExcluir.vinculados > 0
+                        ? ` ${paraExcluir.vinculados} ${paraExcluir.vinculados === 1 ? 'modelo deste tipo também é excluído' : 'modelos deste tipo também são excluídos'}.`
+                        : ''
+                    }`
+                  : paraExcluir
+                    ? `"${paraExcluir.item.fabricante} ${paraExcluir.item.modelo}" sai do catálogo.`
+                    : ''}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancelar</AlertDialogCancel>
+              <AlertDialogAction onClick={confirmarExclusao}>Excluir</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </Layout.Main>
     </Layout>
   );

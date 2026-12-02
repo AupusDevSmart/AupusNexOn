@@ -278,4 +278,21 @@ const config = {
 	],
 };
 
+/**
+ * Opacidade nos tokens do tema (NEXON-168). Os tokens são `hsl(...)` completos em var(), e o
+ * Tailwind 3 não sabe aplicar `/50` neles: `bg-muted/50`, `hover:bg-muted/40`, `bg-primary/10`
+ * não geravam CSS nenhum. Cada cor `var(--x)` vira função que, com modificador, usa color-mix.
+ */
+const comOpacidade = (valor) => ({ opacityValue }) => {
+	if (opacityValue === undefined || String(opacityValue).includes('var(')) return valor;
+	return `color-mix(in srgb, ${valor} calc(${opacityValue} * 100%), transparent)`;
+};
+const aplicarOpacidade = (cores) => {
+	for (const [nome, valor] of Object.entries(cores)) {
+		if (typeof valor === 'string' && valor.startsWith('var(--')) cores[nome] = comOpacidade(valor);
+		else if (valor && typeof valor === 'object') aplicarOpacidade(valor);
+	}
+};
+aplicarOpacidade(config.theme.extend.colors);
+
 export default config;

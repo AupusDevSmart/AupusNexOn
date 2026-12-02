@@ -1,8 +1,6 @@
 // src/features/plantas/config/form-config.tsx - ATUALIZADO COM MÁSCARA CNPJ
 import React from 'react';
 import { FormField, FormFieldProps } from '@/core/types/base';
-import { Button } from '@/core/components/ui/button';
-import { Input } from '@/core/components/ui/input';
 import { CNPJInput, CNPJUtils } from '@/core/components/ui/cnpj-input'; // ✅ Import do novo componente
 import { Factory, Settings, ExternalLink } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -39,14 +37,14 @@ const CNPJFieldComponent = ({ value, onChange, disabled, hasError }: FormFieldPr
         value={CNPJUtils.unmask(displayValue)}
         onChange={handleCNPJChange}
         disabled={disabled}
-        className={hasError ? 'border-red-500' : ''}
+        className={hasError ? 'border-destructive' : ''}
       />
-      
-      {/* ✅ Dica sobre validação */}
+
+      {/* Dica sobre validação: embaixo do campo, sem faixa colorida. */}
       {displayValue.length > 0 && !CNPJUtils.isValidCNPJ(displayValue) && (
-        <div className="text-xs text-amber-600 bg-amber-50 p-2 rounded border border-amber-200">
-          💡 <strong>Dica:</strong> Verifique se o CNPJ está correto. O sistema validará automaticamente os dígitos verificadores.
-        </div>
+        <p className="text-xs nx-tom-aviso nx-tom-texto">
+          Confira o CNPJ: os dígitos verificadores não batem.
+        </p>
       )}
     </div>
   );
@@ -181,7 +179,7 @@ const EnderecoCompleto = ({ onChange, disabled, entity, value }: FormFieldProps 
             onChange={(e) => handleCEPChange(e.target.value)}
             disabled={disabled}
             maxLength={9}
-            className={cn('input-minimal', errorCEP && 'border-red-500')}
+            className={cn('input-minimal', errorCEP && 'border-destructive')}
           />
           <button
             type="button"
@@ -199,9 +197,7 @@ const EnderecoCompleto = ({ onChange, disabled, entity, value }: FormFieldProps 
         </div>
 
         {errorCEP && (
-          <p className="text-xs text-red-600">
-            ⚠️ {errorCEP}
-          </p>
+          <p className="text-xs text-destructive">{errorCEP}</p>
         )}
       </div>
 
@@ -297,59 +293,50 @@ const GestaoEquipamentosButton = ({ entity, mode }: { entity?: any; mode?: 'crea
   const isPlantaExistente = entity && entity.id && (mode === 'view' || mode === 'edit');
   
   return (
-    <div className="p-4 bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg border border-green-200 dark:from-green-950 dark:to-emerald-950 dark:border-green-800">
-      <div className="flex items-center justify-between">
-        <div className="flex-1">
-          <h4 className="font-medium text-green-900 dark:text-green-100 flex items-center gap-2">
-            <Settings className="h-4 w-4" />
-            Gestão de Equipamentos
+    <div className="rounded-md border bg-muted/30 p-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 flex-1">
+          <h4 className="flex items-center gap-2 text-sm font-medium text-foreground">
+            <Settings className="h-4 w-4 text-muted-foreground" />
+            Equipamentos
           </h4>
-          
+
           {isPlantaExistente ? (
-            <div className="space-y-1 mt-2">
-              <p className="text-sm text-green-700 dark:text-green-300">
-                Gerencie os equipamentos específicos desta planta:
-              </p>
-              <div className="flex items-center gap-2 text-xs text-green-600 dark:text-green-400 font-medium">
-                <Factory className="h-3 w-3" />
+            <div className="mt-2 space-y-1">
+              <p className="text-sm text-muted-foreground">Equipamentos cadastrados nesta planta:</p>
+              <div className="flex items-center gap-2 text-xs font-medium text-foreground">
+                <Factory className="h-3 w-3 shrink-0" />
                 <span className="truncate">{entity.nome}</span>
               </div>
             </div>
           ) : (
-            <p className="text-sm text-green-700 dark:text-green-300 mt-1">
-              {mode === 'create' 
-                ? 'Após salvar a planta, você poderá gerenciar seus equipamentos'
-                : 'Acesse a gestão completa de equipamentos do sistema'
-              }
+            <p className="mt-1 text-sm text-muted-foreground">
+              {mode === 'create'
+                ? 'Salve a planta primeiro para cadastrar os equipamentos dela.'
+                : 'Abra a lista completa de equipamentos.'}
             </p>
           )}
         </div>
-        
+
         <button
           type="button"
-          className="btn-minimal-outline border-green-300 text-green-700 hover:bg-green-100 dark:border-green-700 dark:text-green-300 dark:hover:bg-green-800 shrink-0 ml-4"
+          className="btn-minimal-outline shrink-0"
           onClick={handleOpenEquipamentos}
           disabled={mode === 'create' && !entity?.id}
         >
           {isPlantaExistente ? (
             <>
               <ExternalLink className="h-4 w-4 mr-2" />
-              Ver Equipamentos
+              Ver equipamentos
             </>
           ) : (
             <>
               <Settings className="h-4 w-4 mr-2" />
-              Ir para Equipamentos
+              Ir para equipamentos
             </>
           )}
         </button>
       </div>
-      
-      {mode === 'create' && (
-        <div className="mt-3 p-2 bg-amber-50 border border-amber-200 rounded text-xs text-amber-700 dark:bg-amber-950 dark:border-amber-800 dark:text-amber-300">
-          💡 <strong>Dica:</strong> Salve a planta primeiro para poder gerenciar seus equipamentos específicos
-        </div>
-      )}
     </div>
   );
 };
@@ -358,14 +345,14 @@ export const plantasFormFields: FormField[] = [
   // Informações Básicas
   {
     key: 'nome',
-    label: 'Nome da Planta',
+    label: 'Nome da planta',
     type: 'text',
     required: true,
     placeholder: 'Ex: Planta Industrial São Paulo',
   },
   {
     key: 'numeroUc',
-    label: 'Número da Unidade Consumidora',
+    label: 'Número da unidade consumidora',
     type: 'text',
     required: false,
     placeholder: 'Ex: 123456789',
@@ -413,7 +400,7 @@ export const plantasFormFields: FormField[] = [
   },
   {
     key: 'horarioFuncionamento',
-    label: 'Horário de Funcionamento',
+    label: 'Horário de funcionamento',
     type: 'text',
     required: false,
     placeholder: 'Ex: 08:00 às 18:00 (opcional)',
@@ -431,7 +418,7 @@ export const plantasFormFields: FormField[] = [
   // Endereço
   {
     key: 'endereco',
-    label: 'Endereço Completo',
+    label: 'Endereço',
     type: 'custom',
     // Nenhum campo do endereco e obrigatorio desde nov/2026; o que vier
     // preenchido ainda tem o formato conferido (a API confere o mesmo)
@@ -464,7 +451,7 @@ export const plantasFormFields: FormField[] = [
   // Gestão de Equipamentos
   {
     key: 'gestaoEquipamentos',
-    label: 'Gestão de Equipamentos',
+    label: 'Equipamentos',
     type: 'custom',
     required: false,
     render: ({ entity, mode }) => (

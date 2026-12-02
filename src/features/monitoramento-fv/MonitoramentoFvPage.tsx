@@ -1,3 +1,4 @@
+import { CalendarCheck } from 'lucide-react';
 import { Layout } from '@/components/common/Layout';
 import { TitleCard } from '@/components/common/title-card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -9,7 +10,7 @@ import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
 import { cn } from '@/lib/utils';
 
 /**
- * Monitoramento FV — tela do BDO no NexON: Painel + Controle de sync + Curadoria, em abas
+ * Boletim Diário (BDO) — tela do monitoramento FV no NexON: Painel + Controle de sync + Curadoria, em abas
  * no cabeçalho padrão da tela (título à esquerda, abas à direita, sem gastar uma linha só pras abas).
  * Acesso gateado pela ROTA (RequirePermission="Monitoramento") + BACKEND (assertEditor).
  */
@@ -26,9 +27,11 @@ export function MonitoramentoFvPage() {
       <Layout.Main>
         <Tabs className={cn('w-full', alturaAmarrada && 'sm:flex sm:min-h-0 sm:flex-1 sm:flex-col')} value={tela.aba} onValueChange={(aba) => setTela({ aba })}>
           <TitleCard
-            title="Monitoramento FV"
+            title="Boletim diário (BDO)"
+            icon={CalendarCheck}
+            description="Geração das usinas, sincronização com as nuvens e envio do boletim"
             actions={
-              <TabsList>
+              <TabsList className="w-full min-w-0 max-w-full overflow-x-auto scrollbar-minimal sm:w-auto">
                 <TabsTrigger value="painel">Painel</TabsTrigger>
                 <TabsTrigger value="controle">Controle de sync</TabsTrigger>
                 <TabsTrigger value="curadoria">Ajuste de dados</TabsTrigger>
@@ -36,7 +39,7 @@ export function MonitoramentoFvPage() {
               </TabsList>
             }
           />
-          <TabsContent value="painel"><PainelFv /></TabsContent>
+          <TabsContent value="painel"><PainelFv onIrParaSync={() => setTela({ aba: 'controle' })} /></TabsContent>
           <TabsContent value="controle" className={conteudo}><ControleSyncFvPage /></TabsContent>
           <TabsContent value="curadoria" className={conteudo}><GeracaoFvPage /></TabsContent>
           <TabsContent value="envio" className={conteudo}><EnvioFvPage /></TabsContent>

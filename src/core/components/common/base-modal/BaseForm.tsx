@@ -321,7 +321,7 @@ export function BaseForm({
       } catch (error) {
         // console.error(`❌ Erro ao renderizar campo customizado ${field.key}:`, error);
         return (
-          <div className="p-2 border border-dashed border-red-300 rounded text-sm text-red-600 bg-red-50">
+          <div className="p-2 border border-dashed rounded-md text-sm nx-tom-perigo nx-tom-fundo">
             Erro ao renderizar "{field.label}": {(error as Error).message}
           </div>
         );
@@ -338,7 +338,7 @@ export function BaseForm({
             onChange={(e) => handleFieldChange(field.key, e.target.value)}
             disabled={fieldDisabled}
             placeholder={field.placeholder}
-            className={cn('input-minimal', error ? 'border-red-500' : '')}
+            className={cn('input-minimal', error ? 'border-destructive' : '')}
           />
         );
       
@@ -350,7 +350,7 @@ export function BaseForm({
             onChange={(e) => handleFieldChange(field.key, e.target.value)}
             disabled={fieldDisabled}
             placeholder={field.placeholder}
-            className={cn('input-minimal', error ? 'border-red-500' : '')}
+            className={cn('input-minimal', error ? 'border-destructive' : '')}
             min={field.min}
             max={field.max}
           />
@@ -364,7 +364,7 @@ export function BaseForm({
             onChange={(e) => handleFieldChange(field.key, e.target.value)}
             disabled={fieldDisabled}
             placeholder={field.placeholder}
-            className={cn('input-minimal', error ? 'border-red-500' : '')}
+            className={cn('input-minimal', error ? 'border-destructive' : '')}
           />
         );
       
@@ -375,7 +375,7 @@ export function BaseForm({
             onChange={(e) => handleFieldChange(field.key, e.target.value)}
             disabled={fieldDisabled}
             placeholder={field.placeholder}
-            className={error ? 'border-red-500' : ''}
+            className={error ? 'border-destructive' : ''}
             rows={3}
           />
         );
@@ -401,7 +401,7 @@ export function BaseForm({
             }}
             disabled={fieldDisabled}
           >
-            <SelectTrigger className={cn('select-minimal', error ? 'border-red-500' : '')}>
+            <SelectTrigger className={cn('select-minimal', error ? 'border-destructive' : '')}>
               <SelectValue placeholder={field.placeholder || `Selecione ${field.label}`} />
             </SelectTrigger>
             <SelectContent>
@@ -436,7 +436,7 @@ export function BaseForm({
             searchPlaceholder={(field as any).searchPlaceholder || `Buscar ${field.label?.toLowerCase()}...`}
             emptyText={(field as any).emptyText || "Nenhum resultado encontrado"}
             disabled={fieldDisabled}
-            className={cn(error ? 'border-red-500' : '')}
+            className={cn(error ? 'border-destructive' : '')}
           />
         );
 
@@ -448,7 +448,7 @@ export function BaseForm({
               checked={value as boolean}
               onCheckedChange={(checked) => handleFieldChange(field.key, checked)}
               disabled={fieldDisabled}
-              className={error ? 'border-red-500' : ''}
+              className={error ? 'border-destructive' : ''}
             />
             <Label htmlFor={field.key} className="text-sm font-normal">
               {field.placeholder || field.label}
@@ -466,7 +466,7 @@ export function BaseForm({
             disabled={fieldDisabled}
             className={cn(
               'input-minimal',
-              error && 'border-red-500'
+              error && 'border-destructive'
             )}
             required={field.required}
           />
@@ -551,7 +551,7 @@ export function BaseForm({
         }
         // console.warn(`Campo customizado '${field.key}' não tem componente definido`);
         return (
-          <div className="p-2 border border-dashed border-orange-300 rounded text-sm text-orange-600 bg-orange-50">
+          <div className="p-2 border border-dashed rounded-md text-sm nx-tom-aviso nx-tom-fundo">
             Campo customizado "{field.label}" sem componente
           </div>
         );
@@ -559,7 +559,7 @@ export function BaseForm({
       default:
         // console.warn(`Tipo de campo não suportado: ${field.type}`);
         return (
-          <div className="p-2 border border-dashed border-gray-300 rounded text-sm text-gray-500">
+          <div className="p-2 border border-dashed border-border rounded-md text-sm text-muted-foreground">
             Campo tipo "{field.type}" não implementado
           </div>
         );

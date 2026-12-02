@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Boxes, Factory, MapPin, RefreshCw } from 'lucide-react';
+import { Boxes, Factory, MapPin } from 'lucide-react';
+import { BotaoAtualizar, FiltroAtivo } from '@/core/components/common/padrao';
 import { Layout } from '@/core/components/common/Layout';
 import { TitleCard } from '@/core/components/common/title-card';
 import { BaseTable, limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
@@ -93,6 +94,7 @@ export default function InstalacoesPage() {
     unidades,
     pagination: paginacaoApi,
     isLoading,
+    error,
     refetch,
     createUnidade,
     updateUnidade,
@@ -128,6 +130,13 @@ export default function InstalacoesPage() {
     totalPages: Math.max(1, Math.ceil(total / limite)),
   };
 
+  const lista = unidades as Unidade[];
+  const filtrandoDono = filtros.proprietarioId !== 'all';
+  // Nome do dono vem das próprias linhas (todas são dele quando o filtro está ligado).
+  const nomeDono = filtrandoDono ? lista.find((u) => u.planta?.proprietario?.nome)?.planta?.proprietario?.nome : undefined;
+  const temBusca = !!filtros.search || filtrandoDono;
+  const limparFiltros = () => setFiltros((f) => ({ ...f, search: '', proprietarioId: 'all', page: 1 }));
+
   const verEquipamentos = useCallback(
     (u: Unidade) => {
       const params = new URLSearchParams({ unidadeId: u.id.trim(), unidadeNome: u.nome });
@@ -142,7 +151,12 @@ export default function InstalacoesPage() {
     <Layout>
       <Layout.Main>
         <div className="flex flex-col w-full sm:h-full">
-          <TitleCard title="Instalações" description="Instalações de todas as plantas" />
+          <TitleCard
+            title="Instalações"
+            icon={MapPin}
+            count={isLoading && lista.length === 0 ? undefined : total}
+            description="Instalações de todas as plantas. Uma instalação nova é cadastrada dentro da planta."
+          />
 
           <div className="flex flex-col lg:flex-row gap-3 mb-6 lg:items-start">
             <div className="flex-1">
@@ -152,33 +166,19 @@ export default function InstalacoesPage() {
                 onFilterChange={(novos: Partial<typeof inicial>) => setFiltros((f) => ({ ...f, ...novos, page: 1 }))}
               />
             </div>
-            <div className="flex flex-row gap-2 w-full lg:w-auto">
-              <button
-                onClick={() => void refetch()}
-                disabled={isLoading}
-                className="btn-minimal-outline flex-1 lg:flex-none whitespace-nowrap"
-              >
-                <RefreshCw className={`h-4 w-4 md:mr-2 ${isLoading ? 'animate-spin' : ''}`} />
-                <span className="hidden md:inline">Atualizar</span>
-              </button>
-            </div>
+            <BotaoAtualizar onClick={() => void refetch()} carregando={isLoading} />
           </div>
 
-          {filtros.proprietarioId !== 'all' && (
-            <div className="flex items-center gap-2 mb-4 text-sm text-muted-foreground">
-              <span>Mostrando apenas instalações de um proprietário.</span>
-              <button
-                onClick={() => setFiltros((f) => ({ ...f, proprietarioId: 'all', page: 1 }))}
-                className="text-foreground underline underline-offset-2 hover:no-underline"
-              >
-                Limpar
-              </button>
-            </div>
+          {filtrandoDono && (
+            <FiltroAtivo
+              rotulo={nomeDono ? `Proprietário: ${nomeDono}` : 'Instalações de um proprietário'}
+              onLimpar={() => setFiltros((f) => ({ ...f, proprietarioId: 'all', page: 1 }))}
+            />
           )}
 
           <div className="sm:flex-1 sm:min-h-64">
             <BaseTable
-              data={unidades as Unidade[]}
+              data={lista}
               columns={colunas}
               pagination={pagination}
               loading={isLoading}
@@ -194,12 +194,29 @@ export default function InstalacoesPage() {
                   handler: verEquipamentos,
                 },
               ]}
+              error={error ? 'Não foi possível carregar as instalações.' : undefined}
+              onRetry={() => void refetch()}
               emptyMessage={
                 filtros.search
                   ? `Nenhuma instalação encontrada para "${filtros.search}".`
-                  : 'Nenhuma instalação encontrada.'
+                  : temBusca
+                    ? 'Este proprietário ainda não tem instalações.'
+                    : 'Nenhuma instalação cadastrada.'
               }
+              emptyDescription={temBusca ? undefined : 'Cadastre a instalação dentro da planta, em Plantas.'}
               emptyIcon={<MapPin className="h-8 w-8 text-muted-foreground/50" />}
+              emptyAction={
+                temBusca ? (
+                  <button type="button" className="btn-minimal-outline" onClick={limparFiltros}>
+                    Limpar filtros
+                  </button>
+                ) : (
+                  <button type="button" className="btn-minimal-outline" onClick={() => navigate('/cadastros/plantas')}>
+                    <Factory className="h-4 w-4 mr-2" />
+                    Ir para plantas
+                  </button>
+                )
+              }
             />
           </div>
         </div>

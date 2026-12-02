@@ -1,4 +1,6 @@
-import { Building2, Loader2 } from 'lucide-react';
+import { Building2 } from 'lucide-react';
+import { EstadoVazio } from '@/core/components/common/padrao';
+import { Skeleton } from '@/core/components/ui/skeleton';
 import { useSearchParams } from 'react-router-dom';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Layout } from '@/core/components/common/Layout';
@@ -36,14 +38,20 @@ function VisaoGestor() {
         {contaId ? (
           <ContaDetalheView contaId={contaId} />
         ) : carregando ? (
-          <div className="flex w-full justify-center p-10">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          <div className="flex w-full flex-col gap-4" aria-busy="true">
+            <Skeleton className="h-8 w-64" />
+            <Skeleton className="h-4 w-80 max-w-full" />
+            <Skeleton className="h-9 w-72 max-w-full" />
+            <Skeleton className="h-64 w-full" />
           </div>
         ) : (
-          <div className="flex w-full flex-col items-center gap-3 rounded-md border border-border p-10 text-center">
-            <Building2 className="h-8 w-8 text-muted-foreground/60" />
-            <p className="text-sm text-muted-foreground">Sua conta ainda não foi criada. Fale com a Aupus.</p>
-          </div>
+          <EstadoVazio
+            variante="pagina"
+            icone={Building2}
+            titulo="Sua conta ainda não foi criada"
+            descricao="Fale com a Aupus para liberar o cadastro dos seus usuários."
+            className="w-full"
+          />
         )}
       </Layout.Main>
     </Layout>

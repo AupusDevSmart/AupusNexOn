@@ -43,6 +43,13 @@
 
 @layer base {
   :root {
+    /* Tons semânticos (NEXON-168): texto legível no tema; fundo/borda saem por color-mix
+       nas classes .nx-tom-*. Use via StatusBadge / Kpi / Aviso, nunca cor de paleta solta. */
+    --tom-sucesso: hsl(142, 64%, 30%);
+    --tom-aviso: hsl(32, 90%, 38%);
+    --tom-perigo: hsl(0, 72%, 45%);
+    --tom-info: hsl(206, 84%, 40%);
+    --tom-neutro: hsl(237, 11%, 40%);
     --background: hsl(228, 24%, 96%);
     --foreground: hsl(240, 40%, 14%);
 
@@ -193,6 +200,11 @@
   }
 
   .dark {
+    --tom-sucesso: hsl(101, 55%, 60%);
+    --tom-aviso: hsl(40, 95%, 62%);
+    --tom-perigo: hsl(0, 85%, 70%);
+    --tom-info: hsl(206, 90%, 68%);
+    --tom-neutro: hsl(233, 19%, 72%);
     --background: hsl(240, 40%, 14%);
     --foreground: hsl(0, 0%, 100%);
 
@@ -707,4 +719,20 @@
   ::view-transition-new(*) {
     animation: none !important;
   }
+}
+
+/* Tons semânticos (NEXON-168). Texto na cor do tom, fundo 12% e borda 30% dele. */
+@layer components {
+  .nx-tom-sucesso { --tom: var(--tom-sucesso); }
+  .nx-tom-aviso { --tom: var(--tom-aviso); }
+  .nx-tom-perigo { --tom: var(--tom-perigo); }
+  .nx-tom-info { --tom: var(--tom-info); }
+  .nx-tom-neutro { --tom: var(--tom-neutro); }
+  .nx-tom-texto { color: var(--tom); }
+  .nx-tom-fundo {
+    color: var(--tom);
+    background-color: color-mix(in srgb, var(--tom) 12%, transparent);
+    border-color: color-mix(in srgb, var(--tom) 30%, transparent);
+  }
+  .nx-tom-ponto { background-color: var(--tom); }
 }

@@ -6,6 +6,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { BaseTable, limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
 import type { TableColumn } from '@/core/types/base';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
+import { Button } from '@/components/ui/button';
+import { BotaoAtualizar, EstadoVazio, Kpi, KpiFaixa, Painel, StatusBadge } from '@/core/components/common/padrao';
+import { BarraRelatorio, Parametro } from './molde';
 
 const unwrap = (r: any) => r?.data?.data ?? r?.data;
 
@@ -57,14 +60,18 @@ export function AbastecimentoReport() {
   const setUnidadeId = (id: string) => setFiltros((f) => ({ ...f, abunidade: id, abpagina: 1 }));
   const [linhas, setLinhas] = useState<any[]>([]);
   const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState<string | null>(null);
+  const [tentativa, setTentativa] = useState(0);
 
-  useEffect(() => { api.get('/bomba-combustivel/bombas').then((r) => setBombas(unwrap(r) ?? [])).catch(() => setBombas([])); }, []);
+  useEffect(() => { api.get('/bomba-combustivel/bombas').then((r) => setBombas(unwrap(r) ?? [])).catch(() => setBombas([])); }, [tentativa]);
   useEffect(() => {
+    setCarregando(true);
+    setErro(null);
     api.get('/bomba-combustivel/abastecimentos?limite=1000')
       .then((r) => setLinhas(unwrap(r) ?? []))
-      .catch(() => setLinhas([]))
+      .catch((e) => { setLinhas([]); setErro(e?.response?.data?.message || 'Não foi possível carregar os abastecimentos.'); })
       .finally(() => setCarregando(false));
-  }, []);
+  }, [tentativa]);
 
   const unidades = useMemo(() => {
     const m = new Map<string, string>();
@@ -114,21 +121,21 @@ export function AbastecimentoReport() {
   const linhasPagina = linhasUnidade.slice((pagina - 1) * limite, pagina * limite);
 
   const colunas: TableColumn<Abastecimento>[] = [
-    { key: 'inicio', label: 'Início', render: (a) => <span className="text-xs">{a.inicio ?? a.created_at}</span> },
-    { key: 'fim', label: 'Fim', render: (a) => <span className="text-xs">{a.fim ?? '—'}</span> },
+    { key: 'inicio', label: 'Início', render: (a) => <span className="text-xs tabular-nums">{a.inicio ?? a.created_at}</span> },
+    { key: 'fim', label: 'Fim', render: (a) => <span className="text-xs tabular-nums">{a.fim ?? '—'}</span> },
     { key: 'bomba', label: 'Bomba', primaryOnMobile: true, render: (a) => nomeBomba.get(String(a.equipamento_id)) ?? '—' },
     {
       key: 'maquina',
       label: 'Máquina',
-      render: (a) => (a.validacao === 'manual' ? <span className="text-orange-600">manual</span> : (a.maquina_nome ?? a.uid ?? '—')),
+      render: (a) => (a.validacao === 'manual' ? <StatusBadge tom="aviso">Modo manual</StatusBadge> : (a.maquina_nome ?? a.uid ?? '—')),
     },
     { key: 'operador', label: 'Operador', render: (a) => a.operador_nome ?? a.matricula ?? '—' },
-    { key: 'litros', label: 'Litros', render: (a) => (a.litros != null ? Number(a.litros).toFixed(1) : '—') },
+    { key: 'litros', label: 'Litros', className: 'text-right', render: (a) => <span className="tabular-nums">{a.litros != null ? Number(a.litros).toFixed(1) : '—'}</span> },
     {
       key: 'nivel',
       label: 'Nível',
       render: (a) => (
-        <span className="text-xs">
+        <span className="text-xs tabular-nums">
           {a.nivel_antes != null && Number(a.nivel_antes) >= 0 ? `${Number(a.nivel_antes).toFixed(0)}→${Number(a.nivel_depois ?? 0).toFixed(0)}%` : '—'}
         </span>
       ),
@@ -138,58 +145,92 @@ export function AbastecimentoReport() {
   ];
 
   const Agregado = ({ titulo, dados, col }: { titulo: string; dados: typeof porMaquina; col: string }) => (
-    <div>
-      <div className="mb-1 flex items-center gap-2 text-sm font-medium"><Fuel className="h-4 w-4" />{titulo}</div>
-      <Table className="table-minimal min-w-full">
-        <TableHeader><TableRow><TableHead>{col}</TableHead><TableHead>Abastecimentos</TableHead><TableHead>Litros</TableHead></TableRow></TableHeader>
-        <TableBody>
-          {dados.map((x) => (
-            <TableRow key={x.nome}><TableCell>{x.nome}</TableCell><TableCell>{x.abastecimentos}</TableCell><TableCell>{x.litros.toFixed(1)}</TableCell></TableRow>
-          ))}
-          {dados.length === 0 && <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground text-sm">Sem abastecimentos.</TableCell></TableRow>}
-          {dados.length > 0 && <TableRow className="font-medium"><TableCell>Total</TableCell><TableCell /><TableCell>{dados.reduce((s, x) => s + x.litros, 0).toFixed(1)}</TableCell></TableRow>}
-        </TableBody>
-      </Table>
-    </div>
+    <Painel titulo={titulo} semPadding carregando={carregando} corpoClassName={carregando ? 'p-4' : undefined}>
+      {dados.length === 0 ? (
+        <EstadoVazio icone={Fuel} titulo="Sem abastecimentos" descricao={unidadeId ? 'Nenhum abastecimento nas bombas desta unidade.' : undefined} />
+      ) : (
+        <div className="overflow-x-auto">
+          <Table className="table-minimal min-w-full">
+            <TableHeader><TableRow><TableHead>{col}</TableHead><TableHead className="text-right">Abastecimentos</TableHead><TableHead className="text-right">Litros</TableHead></TableRow></TableHeader>
+            <TableBody>
+              {dados.map((x) => (
+                <TableRow key={x.nome}>
+                  <TableCell>{x.nome}</TableCell>
+                  <TableCell className="text-right tabular-nums">{x.abastecimentos}</TableCell>
+                  <TableCell className="text-right tabular-nums">{x.litros.toFixed(1)}</TableCell>
+                </TableRow>
+              ))}
+              <TableRow className="font-medium">
+                <TableCell>Total</TableCell><TableCell />
+                <TableCell className="text-right tabular-nums">{dados.reduce((s, x) => s + x.litros, 0).toFixed(1)}</TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </Painel>
   );
 
+  const TODAS = '__todas__';
+
   return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-3 flex-wrap">
-        <span className="text-sm font-medium">Unidade:</span>
-        <Select value={unidadeId} onValueChange={setUnidadeId}>
-          <SelectTrigger className="w-full sm:w-[300px]"><SelectValue placeholder="Todas as unidades" /></SelectTrigger>
-          <SelectContent>
-            {unidades.map((u) => <SelectItem key={u.id} value={u.id}>{u.nome}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <span className="text-xs text-muted-foreground">
-          {bombasDaUnidade.length} bomba(s){unidadeId ? ' na unidade' : ''} · {totalLitros.toFixed(1)} L
-          {litrosManual > 0 ? ` (${litrosManual.toFixed(1)} L em modo manual)` : ''}
-        </span>
-      </div>
+    <div>
+      <BarraRelatorio
+        parametros={
+          <Parametro rotulo="Unidade" largura="lg:w-80">
+            <Select value={unidadeId || TODAS} onValueChange={(v) => setUnidadeId(v === TODAS ? '' : v)}>
+              <SelectTrigger><SelectValue placeholder="Todas as unidades" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value={TODAS}>Todas as unidades</SelectItem>
+                {unidades.map((u) => <SelectItem key={u.id} value={u.id}>{u.nome}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </Parametro>
+        }
+        acoes={<BotaoAtualizar onClick={() => setTentativa((n) => n + 1)} carregando={carregando} />}
+      />
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <Agregado titulo={`Consumo por máquina${unidadeId ? ' (todas as bombas da unidade)' : ''}`} dados={porMaquina} col="Máquina" />
-        <Agregado titulo="Consumo por operador" dados={porOperador} col="Operador" />
-      </div>
+      <KpiFaixa colunas={4}>
+        <Kpi rotulo="Litros abastecidos" valor={totalLitros.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} unidade="L" carregando={carregando} />
+        <Kpi rotulo="Abastecimentos" valor={validas.length.toLocaleString('pt-BR')} carregando={carregando} />
+        <Kpi rotulo="Bombas" valor={bombasDaUnidade.length} detalhe={unidadeId ? 'nesta unidade' : 'em todas as unidades'} carregando={carregando} />
+        <Kpi
+          rotulo="Em modo manual"
+          valor={litrosManual.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}
+          unidade="L"
+          detalhe="pela chave do painel"
+          tom={litrosManual > 0 ? 'aviso' : undefined}
+          carregando={carregando}
+        />
+      </KpiFaixa>
 
-      <div>
-        <div className="mb-1 text-sm font-medium">Transações</div>
-        {/* A aba de relatórios não prende a altura da tela; com muitas linhas a
-            tabela ganha altura própria no desktop e rola por dentro (NEXON-158). */}
-        <div className={linhasPagina.length > LINHAS_SEM_ROLAGEM ? 'sm:h-[70vh] sm:min-h-64' : ''}>
-          <BaseTable
-            data={linhasPagina}
-            columns={colunas}
-            pagination={{ page: pagina, limit: limite, total: linhasUnidade.length, totalPages: totalPaginas }}
-            loading={carregando}
-            onPageChange={(abpagina) => setFiltros((f) => ({ ...f, abpagina }))}
-            onLimitChange={(n) => setFiltros((f) => ({ ...f, ablimite: n, abpagina: 1 }))}
-            emptyMessage="Sem transações."
-            emptyIcon={<Fuel className="h-8 w-8 text-muted-foreground/50" />}
-          />
+      <div className="space-y-6">
+        <div className="grid gap-4 md:grid-cols-2">
+          <Agregado titulo={`Consumo por máquina${unidadeId ? ' (todas as bombas da unidade)' : ''}`} dados={porMaquina} col="Máquina" />
+          <Agregado titulo="Consumo por operador" dados={porOperador} col="Operador" />
         </div>
+
+        <section>
+          <h2 className="mb-3 text-sm font-semibold">Transações</h2>
+          {/* A aba de relatórios não prende a altura da tela; com muitas linhas a
+              tabela ganha altura própria no desktop e rola por dentro (NEXON-158). */}
+          <div className={linhasPagina.length > LINHAS_SEM_ROLAGEM ? 'sm:h-[70vh] sm:min-h-64' : ''}>
+            <BaseTable
+              data={linhasPagina}
+              columns={colunas}
+              pagination={{ page: pagina, limit: limite, total: linhasUnidade.length, totalPages: totalPaginas }}
+              loading={carregando}
+              onPageChange={(abpagina) => setFiltros((f) => ({ ...f, abpagina }))}
+              onLimitChange={(n) => setFiltros((f) => ({ ...f, ablimite: n, abpagina: 1 }))}
+              error={erro}
+              onRetry={() => setTentativa((n) => n + 1)}
+              emptyMessage="Nenhum abastecimento"
+              emptyDescription={unidadeId ? 'As bombas desta unidade ainda não registraram abastecimento.' : 'Nenhuma bomba registrou abastecimento ainda.'}
+              emptyAction={unidadeId ? <Button variant="outline" size="sm" onClick={() => setUnidadeId('')}>Ver todas as unidades</Button> : undefined}
+              emptyIcon={<Fuel className="h-8 w-8 text-muted-foreground/50" />}
+            />
+          </div>
+        </section>
       </div>
     </div>
   );

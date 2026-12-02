@@ -1,4 +1,5 @@
 import { Plus, Trash2 } from 'lucide-react';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -106,34 +107,34 @@ export function KvEditor({
         </Button>
       </div>
       {rows.length > 0 && (
-        <table className="w-full table-fixed text-xs">
-          <thead>
-            <tr className="text-left text-muted-foreground">
-              <th className="font-medium pb-1 pr-2 w-[45%]">{nameLabel}</th>
-              <th className="font-medium pb-1 pr-2">{valueLabel}</th>
-              <th className="w-9" />
-            </tr>
-          </thead>
-          <tbody>
+        <Table className="table-fixed text-xs">
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="h-8 px-1 w-[45%]">{nameLabel}</TableHead>
+              <TableHead className="h-8 px-1">{valueLabel}</TableHead>
+              <TableHead className="h-8 w-9 px-1" />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {rows.map((row) => (
-              <tr key={row._key}>
-                <td className="py-0.5 pr-2 align-top">
+              <TableRow key={row._key} className="border-0 hover:bg-transparent">
+                <TableCell className="px-1 py-0.5 align-top">
                   <Input
                     className={`${cellInput} font-mono`}
                     value={row.name}
                     onChange={(e) => update(row._key, { name: e.target.value })}
                     placeholder={namePlaceholder}
                   />
-                </td>
-                <td className="py-0.5 pr-2 align-top">
+                </TableCell>
+                <TableCell className="px-1 py-0.5 align-top">
                   <Input
                     className={cellInput}
                     value={row.value}
                     onChange={(e) => update(row._key, { value: e.target.value })}
                     placeholder={valuePlaceholder}
                   />
-                </td>
-                <td className="py-0.5 align-top">
+                </TableCell>
+                <TableCell className="px-1 py-0.5 align-top">
                   <ComDica dica="Remover">
                     <Button
                       aria-label="Remover"
@@ -145,11 +146,11 @@ export function KvEditor({
                       <Trash2 className="h-3.5 w-3.5 text-destructive" />
                     </Button>
                   </ComDica>
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       )}
     </div>
   );

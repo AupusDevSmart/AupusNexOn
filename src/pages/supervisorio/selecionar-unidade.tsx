@@ -1,26 +1,41 @@
 import { Layout } from "@/components/common/Layout";
 import { TitleCard } from "@/components/common/title-card";
-import { Badge } from "@/components/ui/badge";
+import { BaseFilters } from "@/components/common/base-filters/BaseFilters";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
-  MapPin, Zap, Factory, Building2,
-  Search, Loader2, ArrowRight, RefreshCw
+  MapPin, Zap, Factory, Building2, ArrowRight, Workflow, CircleCheck, CircleOff,
 } from "lucide-react";
+import { BotaoAtualizar, Kpi, KpiFaixa, StatusBadge } from "@/core/components/common/padrao";
+import type { BaseFilters as FiltrosBase, FilterConfig } from "@/core/types/base";
+
+type FiltrosTela = FiltrosBase & { busca: string; status: string };
 import { useEffect, useRef, useState, useMemo, useCallback } from "react";
 import { BaseTable, limiteValido, paginaValida, POR_PAGINA_PADRAO } from "@/core/components/common/base-table/BaseTable";
 import type { TableColumn } from "@/core/types/base";
 import { useNavigate } from "react-router-dom";
 import { PlantasService, type PlantaResponse } from "@/services/plantas.services";
-import { type Unidade } from "@/services/unidades.services";
+import { type Unidade as UnidadeBase } from "@/services/unidades.services";
+
+/** Campos que a rota /plantas/:id/unidades devolve além do tipo base. */
+type Unidade = UnidadeBase & {
+  status?: string;
+  tipo?: string;
+  cidade?: string;
+  estado?: string;
+  potencia?: number | string;
+};
+type PlantaComDono = PlantaResponse & {
+  proprietario?: { nome?: string; cpf_cnpj?: string; tipo?: string };
+};
 import { api } from "@/config/api";
 import { useFiltrosNaUrl } from "@/hooks/useEstadoLembrado";
 import { useUserStore } from "@/store/useUserStore";
 
 const unidadeCasa = (u: Unidade, s: string) =>
   u.nome?.toLowerCase().includes(s) ||
-  (u as any).cidade?.toLowerCase().includes(s) ||
-  (u as any).tipo?.toLowerCase().includes(s);
+  u.cidade?.toLowerCase().includes(s) ||
+  u.tipo?.toLowerCase().includes(s);
 
 /** A planta entra na busca pelos próprios campos ou por alguma unidade dela. */
 const plantaCasa = (p: PlantaResponse, unidades: Unidade[], s: string) =>
@@ -31,6 +46,24 @@ const plantaCasa = (p: PlantaResponse, unidades: Unidade[], s: string) =>
   p.localizacao?.toLowerCase().includes(s) ||
   unidades.some((u) => unidadeCasa(u, s));
 
+/** Filtro por situação da unidade: a planta aparece se tiver ao menos uma unidade na situação. */
+const statusCasa = (u: Unidade, status: string) =>
+  !status || (u.status ?? "").toString().toLowerCase() === status;
+
+const filtrosConfig: FilterConfig[] = [
+  { key: "busca", type: "search", placeholder: "Buscar planta, unidade, CNPJ ou cidade" },
+  {
+    key: "status",
+    type: "select",
+    placeholder: "Situação",
+    options: [
+      { value: "todas", label: "Todas as situações" },
+      { value: "ativo", label: "Ativas" },
+      { value: "inativo", label: "Inativas" },
+    ],
+  },
+];
+
 export function SelecionarUnidadePage() {
   // NEXON-20: o proprietário não vê o próprio nome na lista — a coluna some.
   const verNomeProprietario = useUserStore((s) => s.capacidades.verNomeProprietario);
@@ -40,7 +73,8 @@ export function SelecionarUnidadePage() {
   // Busca, planta aberta, página e itens por página ficam na URL
   // (?busca=&planta=&page=&limit=) e são lembrados: ao voltar do sinóptico de
   // uma unidade, a lista está como foi deixada (NEXON-158).
-  const [tela, setTela] = useFiltrosNaUrl("sinoptico:unidades", { busca: "", planta: "", page: 1, limit: POR_PAGINA_PADRAO });
+  const [tela, setTela] = useFiltrosNaUrl("sinoptico:unidades", { busca: "", status: "", planta: "", page: 1, limit: POR_PAGINA_PADRAO });
+  const status = tela.status === "ativo" || tela.status === "inativo" ? tela.status : "";
   const limite = limiteValido(tela.limit, POR_PAGINA_PADRAO);
   const pagina = paginaValida(tela.page);
   const expandedPlantaId = tela.planta || null;
@@ -57,15 +91,18 @@ export function SelecionarUnidadePage() {
   // enquanto a pessoa não mexer na busca.
   const buscaRestauradaRef = useRef<string | null>(tela.planta ? tela.busca : null);
   const [loadingPlantas, setLoadingPlantas] = useState(true);
+  const [erroPlantas, setErroPlantas] = useState(false);
 
   const loadPlantas = useCallback(async () => {
     try {
       setLoadingPlantas(true);
+      setErroPlantas(false);
       const response = await PlantasService.getAllPlantas({ limit: 100 });
       const data = response.data || [];
       setPlantas(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error("Erro ao carregar plantas:", err);
+      setErroPlantas(true);
     } finally {
       setLoadingPlantas(false);
     }
@@ -109,20 +146,37 @@ export function SelecionarUnidadePage() {
   };
 
   const filteredPlantas = useMemo(() => {
-    if (!search.trim()) return plantas;
-    const s = search.toLowerCase();
-    return plantas.filter((p) => plantaCasa(p, unidadesByPlanta[p.id] || [], s));
-  }, [plantas, search, unidadesByPlanta]);
+    const s = search.trim().toLowerCase();
+    return plantas.filter((p) => {
+      const unidades = unidadesByPlanta[p.id] || [];
+      if (s && !plantaCasa(p, unidades, s)) return false;
+      if (status && !unidades.some((u) => statusCasa(u, status))) return false;
+      return true;
+    });
+  }, [plantas, search, status, unidadesByPlanta]);
+
+  // Indicadores do que já foi carregado (plantas + unidades de cada uma).
+  const indicadores = useMemo(() => {
+    const todas = Object.values(unidadesByPlanta).flat();
+    const ativas = todas.filter((u) => statusCasa(u, "ativo")).length;
+    const inativas = todas.filter((u) => statusCasa(u, "inativo")).length;
+    const potencia = todas.reduce((t, u) => t + (Number(u.potencia) || 0), 0);
+    return { unidades: todas.length, ativas, inativas, potencia };
+  }, [unidadesByPlanta]);
+  const unidadesCarregando =
+    loadingPlantas || plantas.some((p) => unidadesByPlanta[p.id] === undefined);
+  const temFiltro = Boolean(search.trim() || status);
+  const limparFiltros = () => setTela((t) => ({ ...t, busca: "", status: "", page: 1 }));
 
   const totalPaginas = Math.max(1, Math.ceil(filteredPlantas.length / limite));
   // Enquanto carrega, mantém a página pedida (a lista ainda está vazia).
   const atual = loadingPlantas && plantas.length === 0 ? pagina : Math.min(pagina, totalPaginas);
 
-  const getStatusBadge = (status: string) => {
-    const s = status?.toLowerCase();
-    if (s === "ativo") return <Badge className="bg-emerald-500/15 text-emerald-500 border-emerald-500/30 text-[11px]">Ativo</Badge>;
-    if (s === "inativo") return <Badge className="bg-zinc-500/15 text-zinc-400 border-zinc-500/30 text-[11px]">Inativo</Badge>;
-    return <Badge variant="outline" className="text-[11px]">{status || "—"}</Badge>;
+  const getStatusBadge = (situacao: string) => {
+    const s = situacao?.toLowerCase();
+    if (s === "ativo") return <StatusBadge tom="sucesso" ponto>Ativa</StatusBadge>;
+    if (s === "inativo") return <StatusBadge tom="neutro" ponto>Inativa</StatusBadge>;
+    return <StatusBadge>{situacao || "—"}</StatusBadge>;
   };
 
   const getTipoLabel = (tipo: string) => {
@@ -138,7 +192,7 @@ export function SelecionarUnidadePage() {
       render: (planta) => (
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <Factory className="h-4 w-4 text-blue-500" />
+            <Factory className="h-4 w-4 shrink-0 text-primary" />
             <span className="font-medium">{planta.nome}</span>
           </div>
           {planta.cnpj && (
@@ -156,12 +210,12 @@ export function SelecionarUnidadePage() {
           label: "Proprietário",
           render: (planta: PlantaResponse) => (
             <div className="flex items-center gap-2">
-              <Building2 className="h-4 w-4 text-gray-500" />
+              <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" />
               <div>
-                <span className="text-sm">{(planta as any).proprietario?.nome || "—"}</span>
-                {(planta as any).proprietario?.cpf_cnpj && (
+                <span className="text-sm">{(planta as PlantaComDono).proprietario?.nome || "—"}</span>
+                {(planta as PlantaComDono).proprietario?.cpf_cnpj && (
                   <div className="text-xs text-muted-foreground">
-                    {(planta as any).proprietario.tipo === 'pessoa_fisica' ? 'CPF' : 'CNPJ'}: {(planta as any).proprietario.cpf_cnpj}
+                    {(planta as PlantaComDono).proprietario.tipo === 'pessoa_fisica' ? 'CPF' : 'CNPJ'}: {(planta as PlantaComDono).proprietario.cpf_cnpj}
                   </div>
                 )}
               </div>
@@ -190,26 +244,34 @@ export function SelecionarUnidadePage() {
       className: "w-28 text-center",
       render: (planta) =>
         unidadesByPlanta[planta.id]
-          ? <span className="font-semibold">{unidadesByPlanta[planta.id].length}</span>
-          : <Loader2 className="h-3.5 w-3.5 animate-spin mx-auto text-muted-foreground" />,
+          ? <span className="font-semibold tabular-nums">{unidadesByPlanta[planta.id].length}</span>
+          : <Skeleton className="mx-auto h-4 w-6" />,
     },
   ];
 
   // Unidades da planta aberta: clicar abre o sinóptico da unidade.
   const renderUnidades = (planta: PlantaResponse) => {
-    const unidades = unidadesByPlanta[planta.id];
-    if (!unidades) {
+    const todasDaPlanta = unidadesByPlanta[planta.id];
+    if (!todasDaPlanta) {
       return (
-        <div className="flex items-center gap-2 px-4 py-4 sm:pl-14 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          Carregando unidades...
+        <div className="divide-y" aria-busy="true" aria-label="Carregando unidades">
+          {[0, 1].map((i) => (
+            <div key={i} className="flex items-center gap-3 px-4 py-3 sm:pl-14">
+              <Skeleton className="h-4 w-4 rounded-full" />
+              <Skeleton className="h-4 w-48 max-w-[50%]" />
+              <Skeleton className="ml-auto h-4 w-24" />
+            </div>
+          ))}
         </div>
       );
     }
+    const unidades = todasDaPlanta.filter((u) => statusCasa(u, status));
     if (unidades.length === 0) {
       return (
         <div className="px-4 py-4 sm:pl-14 text-sm text-muted-foreground">
-          Nenhuma unidade cadastrada nesta planta
+          {todasDaPlanta.length === 0
+            ? "Nenhuma unidade cadastrada nesta planta."
+            : "Nenhuma unidade nesta situação."}
         </div>
       );
     }
@@ -219,23 +281,23 @@ export function SelecionarUnidadePage() {
           <button
             type="button"
             key={unidade.id}
-            className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 sm:pl-14 text-left hover:bg-primary/5"
+            className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 sm:pl-14 text-left transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
             onClick={() => handleUnidadeClick(unidade.id)}
           >
             <span className="flex min-w-0 flex-1 basis-56 items-center gap-2">
-              <Zap className="h-4 w-4 shrink-0 text-amber-500" />
+              <Zap className="h-4 w-4 shrink-0 text-muted-foreground" />
               <span className="truncate text-sm font-medium">{unidade.nome}</span>
-              {getStatusBadge((unidade as any).status)}
+              {getStatusBadge(unidade.status)}
             </span>
-            <span className="w-36 text-sm text-muted-foreground">
-              {getTipoLabel((unidade as any).tipo)}
+            <span className="text-sm text-muted-foreground sm:w-36">
+              {getTipoLabel(unidade.tipo)}
             </span>
-            <span className="flex w-40 items-center gap-1.5 text-sm text-muted-foreground">
+            <span className="flex items-center gap-1.5 text-sm text-muted-foreground sm:w-40">
               <MapPin className="h-3.5 w-3.5 shrink-0" />
-              {(unidade as any).cidade || planta.endereco?.cidade || ""}/{(unidade as any).estado || planta.endereco?.uf || ""}
+              {unidade.cidade || planta.endereco?.cidade || ""}/{unidade.estado || planta.endereco?.uf || ""}
             </span>
-            <span className="w-20 text-sm text-muted-foreground sm:text-center">
-              {(unidade as any).potencia ? `${(unidade as any).potencia} kW` : "—"}
+            <span className="text-sm tabular-nums text-muted-foreground sm:w-20 sm:text-center">
+              {unidade.potencia ? `${unidade.potencia} kW` : "—"}
             </span>
             <ArrowRight className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" />
           </button>
@@ -250,27 +312,41 @@ export function SelecionarUnidadePage() {
         {/* Desktop: a tela ocupa a altura e só a tabela rola (NEXON-158). */}
         <div className="flex flex-col w-full sm:h-full">
           <TitleCard
-            title="Sinóptico"
-            description="Selecione uma unidade para visualizar o diagrama sinóptico"
+            title="Sinóptico do ativo"
+            description="Escolha a unidade para abrir o diagrama ao vivo."
+            icon={Workflow}
+            count={loadingPlantas ? undefined : filteredPlantas.length}
           />
 
-          {/* Filters */}
-          <div className="flex items-center gap-3 flex-wrap mb-6">
-            <div className="relative flex-1 min-w-0 w-full sm:min-w-[280px] max-w-lg">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Buscar planta, unidade, CNPJ ou localização..."
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                className="pl-9"
+          <div className="flex flex-col lg:flex-row gap-3 mb-6">
+            <div className="flex-1">
+              <BaseFilters<FiltrosTela>
+                filters={{ busca: search, status: status || "todas" }}
+                config={filtrosConfig}
+                onFilterChange={(f) => {
+                  if (f.busca !== undefined) setSearch(f.busca);
+                  if (f.status !== undefined) {
+                    const novo = f.status === "todas" ? "" : f.status;
+                    setTela((t) => ({ ...t, status: novo, page: 1 }));
+                  }
+                }}
               />
             </div>
-            <div className="flex-1" />
-            <Button variant="outline" onClick={loadPlantas} className="flex items-center gap-2">
-              <RefreshCw className="h-4 w-4" />
-              Atualizar
-            </Button>
+            <BotaoAtualizar onClick={loadPlantas} carregando={loadingPlantas} />
           </div>
+
+          <KpiFaixa colunas={4}>
+            <Kpi rotulo="Plantas" icone={Factory} valor={plantas.length} carregando={loadingPlantas} />
+            <Kpi rotulo="Unidades" icone={Zap} valor={indicadores.unidades} carregando={unidadesCarregando}
+              detalhe={indicadores.potencia > 0 ? `${indicadores.potencia.toLocaleString("pt-BR")} kW no total` : undefined} />
+            <Kpi rotulo="Ativas" icone={CircleCheck} valor={indicadores.ativas} carregando={unidadesCarregando}
+              onClick={() => setTela((t) => ({ ...t, status: status === "ativo" ? "" : "ativo", page: 1 }))}
+              ativo={status === "ativo"} />
+            <Kpi rotulo="Inativas" icone={CircleOff} valor={indicadores.inativas} carregando={unidadesCarregando}
+              tom={indicadores.inativas > 0 ? "aviso" : undefined}
+              onClick={() => setTela((t) => ({ ...t, status: status === "inativo" ? "" : "inativo", page: 1 }))}
+              ativo={status === "inativo"} />
+          </KpiFaixa>
 
           <div className="sm:flex-1 sm:min-h-64">
             <BaseTable
@@ -283,7 +359,13 @@ export function SelecionarUnidadePage() {
               renderExpandedRow={renderUnidades}
               expandedRowId={expandedPlantaId}
               onRowToggle={handlePlantaClick}
-              emptyMessage={search ? "Nenhuma planta encontrada" : "Nenhuma planta cadastrada"}
+              error={erroPlantas ? "Não foi possível carregar as plantas." : undefined}
+              onRetry={loadPlantas}
+              emptyMessage={temFiltro ? "Nenhuma planta encontrada" : "Nenhuma planta cadastrada"}
+              emptyDescription={temFiltro ? "Tente outra busca ou situação." : "Cadastre uma planta para ver o sinóptico dela aqui."}
+              emptyAction={temFiltro ? (
+                <Button variant="outline" size="sm" onClick={limparFiltros}>Limpar filtros</Button>
+              ) : undefined}
               emptyIcon={<Factory className="h-8 w-8 opacity-30" />}
             />
           </div>

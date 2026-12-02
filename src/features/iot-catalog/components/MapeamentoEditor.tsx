@@ -1,4 +1,5 @@
 import { Plus, Trash2, ChevronDown } from 'lucide-react';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -78,22 +79,22 @@ export function MapeamentoEditor({ value, onChange, hasTipo }: Props) {
         {value.aiBlocks.length === 0 ? (
           <p className="text-xs text-muted-foreground py-2">Nenhum bloco.</p>
         ) : (
-          <table className="w-full table-fixed text-xs">
-            <thead>
-              <tr className="text-left text-muted-foreground">
-                <th className="font-medium pb-1 pr-2 w-9">#</th>
-                <th className="font-medium pb-1 pr-2 w-[20%]">start *</th>
-                <th className="font-medium pb-1 pr-2 w-[16%]">count *</th>
-                <th className="font-medium pb-1 pr-2 w-[16%]">func</th>
-                <th className="font-medium pb-1 pr-2">label</th>
-                <th className="w-9" />
-              </tr>
-            </thead>
-            <tbody>
+          <Table className="table-fixed text-xs">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="h-8 px-1 w-9">#</TableHead>
+                <TableHead className="h-8 px-1 w-[20%]">start *</TableHead>
+                <TableHead className="h-8 px-1 w-[16%]">count *</TableHead>
+                <TableHead className="h-8 px-1 w-[16%]">func</TableHead>
+                <TableHead className="h-8 px-1">label</TableHead>
+                <TableHead className="h-8 w-9 px-1" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {value.aiBlocks.map((b, i) => (
-                <tr key={b._key}>
-                  <td className="py-0.5 pr-2 font-mono text-muted-foreground align-top pt-2.5">{i}</td>
-                  <td className="py-0.5 pr-2 align-top">
+                <TableRow key={b._key} className="border-0 hover:bg-transparent">
+                  <TableCell className="px-1 py-0.5 font-mono text-muted-foreground align-top pt-2.5">{i}</TableCell>
+                  <TableCell className="px-1 py-0.5 align-top">
                     <Input
                       className={cellInput}
                       value={b.start}
@@ -101,8 +102,8 @@ export function MapeamentoEditor({ value, onChange, hasTipo }: Props) {
                       placeholder="700"
                       inputMode="numeric"
                     />
-                  </td>
-                  <td className="py-0.5 pr-2 align-top">
+                  </TableCell>
+                  <TableCell className="px-1 py-0.5 align-top">
                     <Input
                       className={cellInput}
                       value={b.count}
@@ -110,8 +111,8 @@ export function MapeamentoEditor({ value, onChange, hasTipo }: Props) {
                       placeholder="23"
                       inputMode="numeric"
                     />
-                  </td>
-                  <td className="py-0.5 pr-2 align-top">
+                  </TableCell>
+                  <TableCell className="px-1 py-0.5 align-top">
                     <Input
                       className={cellInput}
                       value={b.func}
@@ -119,16 +120,16 @@ export function MapeamentoEditor({ value, onChange, hasTipo }: Props) {
                       placeholder="3"
                       inputMode="numeric"
                     />
-                  </td>
-                  <td className="py-0.5 pr-2 align-top">
+                  </TableCell>
+                  <TableCell className="px-1 py-0.5 align-top">
                     <Input
                       className={cellInput}
                       value={b.label}
                       onChange={(e) => updateBlock(b._key, { label: e.target.value })}
                       placeholder="Analogicos principais"
                     />
-                  </td>
-                  <td className="py-0.5 align-top">
+                  </TableCell>
+                  <TableCell className="px-1 py-0.5 align-top">
                     <ComDica dica="Remover bloco">
                       <Button
                         aria-label="Remover bloco"
@@ -140,11 +141,11 @@ export function MapeamentoEditor({ value, onChange, hasTipo }: Props) {
                         <Trash2 className="h-3.5 w-3.5 text-destructive" />
                       </Button>
                     </ComDica>
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         )}
       </div>
 
@@ -162,7 +163,7 @@ export function MapeamentoEditor({ value, onChange, hasTipo }: Props) {
                 Uma linha por ponto do tipo. Preencha block/offset dos que o modelo expoe.
               </p>
               {value.aiBlocks.length === 0 && (
-                <p className="text-xs text-amber-600 dark:text-amber-500 mt-1">
+                <p className="nx-tom-aviso nx-tom-texto mt-1 text-xs">
                   Nenhum bloco definido — adicione um em "Blocos AI (ai_blocks)" acima para poder
                   selecioná-lo na coluna "block". (Ou use o import por planilha, que deriva os blocos sozinho.)
                 </p>
@@ -171,23 +172,23 @@ export function MapeamentoEditor({ value, onChange, hasTipo }: Props) {
             {value.aiRows.length === 0 ? (
               <p className="text-xs text-muted-foreground py-2">Tipo sem pontos AI.</p>
             ) : (
-              <table className="w-full table-fixed text-xs">
-                <thead>
-                  <tr className="text-left text-muted-foreground">
-                    <th className="font-medium pb-1 pr-2 w-[16%]">ponto</th>
-                    <th className="font-medium pb-1 pr-2 w-[9%]">block</th>
-                    <th className="font-medium pb-1 pr-2 w-[9%]">offset</th>
-                    <th className="font-medium pb-1 pr-2 w-[15%]">scale</th>
-                    <th className="font-medium pb-1 pr-2 w-[15%]">dataType</th>
-                    <th className="font-medium pb-1 pr-2 w-[12%]">mode</th>
-                    <th className="font-medium pb-1 pr-2 w-[13%]">factor</th>
-                    <th className="w-9" />
-                  </tr>
-                </thead>
-                <tbody>
+              <Table className="table-fixed text-xs">
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="h-8 px-1 w-[16%]">ponto</TableHead>
+                    <TableHead className="h-8 px-1 w-[9%]">block</TableHead>
+                    <TableHead className="h-8 px-1 w-[9%]">offset</TableHead>
+                    <TableHead className="h-8 px-1 w-[15%]">scale</TableHead>
+                    <TableHead className="h-8 px-1 w-[15%]">dataType</TableHead>
+                    <TableHead className="h-8 px-1 w-[12%]">mode</TableHead>
+                    <TableHead className="h-8 px-1 w-[13%]">factor</TableHead>
+                    <TableHead className="h-8 w-9 px-1" />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {value.aiRows.map((row) => (
-                    <tr key={row._key}>
-                      <td className="py-0.5 pr-2 align-top pt-2">
+                    <TableRow key={row._key} className="border-0 hover:bg-transparent">
+                      <TableCell className="px-1 py-0.5 align-top pt-2">
                         {row.orphan ? (
                           <Input
                             className={`${cellInput} font-mono`}
@@ -200,8 +201,8 @@ export function MapeamentoEditor({ value, onChange, hasTipo }: Props) {
                             {row.pointId}
                           </span>
                         )}
-                      </td>
-                      <td className="py-0.5 pr-2 align-top">
+                      </TableCell>
+                      <TableCell className="px-1 py-0.5 align-top">
                         <select
                           className={selectCls}
                           value={row.block}
@@ -214,8 +215,8 @@ export function MapeamentoEditor({ value, onChange, hasTipo }: Props) {
                             </option>
                           ))}
                         </select>
-                      </td>
-                      <td className="py-0.5 pr-2 align-top">
+                      </TableCell>
+                      <TableCell className="px-1 py-0.5 align-top">
                         <Input
                           className={cellInput}
                           value={row.offset}
@@ -223,16 +224,16 @@ export function MapeamentoEditor({ value, onChange, hasTipo }: Props) {
                           placeholder="0"
                           inputMode="numeric"
                         />
-                      </td>
-                      <td className="py-0.5 pr-2 align-top">
+                      </TableCell>
+                      <TableCell className="px-1 py-0.5 align-top">
                         <Input
                           className={cellInput}
                           value={row.scale}
                           onChange={(e) => updateAi(row._key, { scale: e.target.value })}
                           placeholder="10 / voltage"
                         />
-                      </td>
-                      <td className="py-0.5 pr-2 align-top">
+                      </TableCell>
+                      <TableCell className="px-1 py-0.5 align-top">
                         <select
                           className={selectCls}
                           value={row.dataType}
@@ -245,8 +246,8 @@ export function MapeamentoEditor({ value, onChange, hasTipo }: Props) {
                             </option>
                           ))}
                         </select>
-                      </td>
-                      <td className="py-0.5 pr-2 align-top">
+                      </TableCell>
+                      <TableCell className="px-1 py-0.5 align-top">
                         <select
                           className={selectCls}
                           value={row.mode}
@@ -259,8 +260,8 @@ export function MapeamentoEditor({ value, onChange, hasTipo }: Props) {
                             </option>
                           ))}
                         </select>
-                      </td>
-                      <td className="py-0.5 pr-2 align-top">
+                      </TableCell>
+                      <TableCell className="px-1 py-0.5 align-top">
                         <select
                           className={selectCls}
                           value={row.apply_factor}
@@ -273,8 +274,8 @@ export function MapeamentoEditor({ value, onChange, hasTipo }: Props) {
                             </option>
                           ))}
                         </select>
-                      </td>
-                      <td className="py-0.5 align-top">
+                      </TableCell>
+                      <TableCell className="px-1 py-0.5 align-top">
                         {row.orphan && (
                           <ComDica dica="Remover ponto órfão">
                             <Button
@@ -288,11 +289,11 @@ export function MapeamentoEditor({ value, onChange, hasTipo }: Props) {
                             </Button>
                           </ComDica>
                         )}
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             )}
           </div>
 
@@ -383,7 +384,7 @@ function Triplet({ label, fields }: TripletProps) {
       <div className="grid grid-cols-3 gap-2">
         {fields.map(([name, val, onChange, placeholder]) => (
           <div key={name} className="space-y-1">
-            <Label className="text-[11px] text-muted-foreground">{name}</Label>
+            <Label className="text-xs text-muted-foreground">{name}</Label>
             <Input
               className={cellInput}
               value={val}
@@ -422,20 +423,20 @@ function BiboSection({ title, hint, rows, onUpdate, onRemove }: BiboSectionProps
         {rows.length === 0 ? (
           <p className="text-xs text-muted-foreground py-2">Tipo sem pontos.</p>
         ) : (
-          <table className="w-full table-fixed text-xs">
-            <thead>
-              <tr className="text-left text-muted-foreground">
-                <th className="font-medium pb-1 pr-2 w-[34%]">ponto</th>
-                <th className="font-medium pb-1 pr-2 w-[24%]">register</th>
-                <th className="font-medium pb-1 pr-2 w-[18%]">coil</th>
-                <th className="font-medium pb-1 pr-2 w-[18%]">func</th>
-                <th className="w-9" />
-              </tr>
-            </thead>
-            <tbody>
+          <Table className="table-fixed text-xs">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="h-8 px-1 w-[34%]">ponto</TableHead>
+                <TableHead className="h-8 px-1 w-[24%]">register</TableHead>
+                <TableHead className="h-8 px-1 w-[18%]">coil</TableHead>
+                <TableHead className="h-8 px-1 w-[18%]">func</TableHead>
+                <TableHead className="h-8 w-9 px-1" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {rows.map((row) => (
-                <tr key={row._key}>
-                  <td className="py-0.5 pr-2 align-top pt-2">
+                <TableRow key={row._key} className="border-0 hover:bg-transparent">
+                  <TableCell className="px-1 py-0.5 align-top pt-2">
                     {row.orphan ? (
                       <Input
                         className={`${cellInput} font-mono`}
@@ -448,8 +449,8 @@ function BiboSection({ title, hint, rows, onUpdate, onRemove }: BiboSectionProps
                         {row.pointId}
                       </span>
                     )}
-                  </td>
-                  <td className="py-0.5 pr-2 align-top">
+                  </TableCell>
+                  <TableCell className="px-1 py-0.5 align-top">
                     <Input
                       className={cellInput}
                       value={row.register}
@@ -457,8 +458,8 @@ function BiboSection({ title, hint, rows, onUpdate, onRemove }: BiboSectionProps
                       placeholder="673"
                       inputMode="numeric"
                     />
-                  </td>
-                  <td className="py-0.5 pr-2 align-top">
+                  </TableCell>
+                  <TableCell className="px-1 py-0.5 align-top">
                     <Input
                       className={cellInput}
                       value={row.coil}
@@ -466,8 +467,8 @@ function BiboSection({ title, hint, rows, onUpdate, onRemove }: BiboSectionProps
                       placeholder="2"
                       inputMode="numeric"
                     />
-                  </td>
-                  <td className="py-0.5 pr-2 align-top">
+                  </TableCell>
+                  <TableCell className="px-1 py-0.5 align-top">
                     <Input
                       className={cellInput}
                       value={row.func}
@@ -475,8 +476,8 @@ function BiboSection({ title, hint, rows, onUpdate, onRemove }: BiboSectionProps
                       placeholder="1"
                       inputMode="numeric"
                     />
-                  </td>
-                  <td className="py-0.5 align-top">
+                  </TableCell>
+                  <TableCell className="px-1 py-0.5 align-top">
                     {row.orphan && (
                       <ComDica dica="Remover ponto órfão">
                         <Button
@@ -490,11 +491,11 @@ function BiboSection({ title, hint, rows, onUpdate, onRemove }: BiboSectionProps
                         </Button>
                       </ComDica>
                     )}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         )}
       </CollapsibleContent>
     </Collapsible>

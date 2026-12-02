@@ -1,6 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { renderWithProviders, sonnerMockFactory } from '@/test-utils';
 import { CamerasService } from '../services/cameras.service';
 import type { AgenteGlobal } from '../types';
@@ -32,7 +33,11 @@ describe('AparelhosTodos', () => {
 
   it('lista todas as usinas, conta e atualiza só os desatualizados online', async () => {
     const user = userEvent.setup();
-    renderWithProviders(<AparelhosTodos />);
+    renderWithProviders(
+      <TooltipProvider>
+        <AparelhosTodos />
+      </TooltipProvider>,
+    );
     expect(await screen.findByText(/UFV Sul/)).toBeInTheDocument();
     expect(screen.getByText(/UFV Norte/)).toBeInTheDocument();
     expect(screen.getByText('Nunca se conectou')).toBeInTheDocument();
@@ -48,7 +53,11 @@ describe('AparelhosTodos', () => {
 
   it('busca por usina', async () => {
     const user = userEvent.setup();
-    renderWithProviders(<AparelhosTodos />);
+    renderWithProviders(
+      <TooltipProvider>
+        <AparelhosTodos />
+      </TooltipProvider>,
+    );
     await screen.findByText(/UFV Sul/);
     await user.type(screen.getByLabelText('Buscar aparelho'), 'norte');
     expect(screen.queryByText(/UFV Sul/)).toBeNull();

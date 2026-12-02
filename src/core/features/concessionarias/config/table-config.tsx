@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { TableColumn } from '@/core/types/base';
 import { Badge } from '@/core/components/ui/badge';
+import { StatusBadge } from '@/core/components/common/padrao';
 
 export const concessionariasTableColumns: TableColumn<any>[] = [
   {
@@ -16,7 +17,7 @@ export const concessionariasTableColumns: TableColumn<any>[] = [
     render: (concessionaria) => (
       <div className="space-y-1">
         <div className="flex items-center gap-2 font-medium text-foreground">
-          <Zap className="h-4 w-4 text-yellow-600" />
+          <Zap className="h-4 w-4 shrink-0 text-muted-foreground" />
           <span className="truncate max-w-48" title={concessionaria.nome}>
             {concessionaria.nome}
           </span>
@@ -30,7 +31,7 @@ export const concessionariasTableColumns: TableColumn<any>[] = [
   },
   {
     key: 'vigencia',
-    label: 'Vigencia',
+    label: 'Vigência',
     render: (concessionaria) => (
       <div className="space-y-1">
         {concessionaria.numero_reh && (
@@ -43,21 +44,15 @@ export const concessionariasTableColumns: TableColumn<any>[] = [
           <span>{formatDate(concessionaria.data_inicio)}</span>
         </div>
         <div className="text-xs text-muted-foreground">
-          ate {formatDate(concessionaria.data_validade)}
+          até {formatDate(concessionaria.data_validade)}
         </div>
         <div className="mt-1">
           {isVigenciaAtiva(concessionaria.data_inicio, concessionaria.data_validade) ? (
-            <Badge variant="default" className="bg-green-100 text-green-800 border-green-200">
-              Vigente
-            </Badge>
+            <StatusBadge tom="sucesso">Vigente</StatusBadge>
           ) : isVigenciaFutura(concessionaria.data_inicio) ? (
-            <Badge variant="secondary" className="bg-blue-100 text-blue-800 border-blue-200">
-              Futura
-            </Badge>
+            <StatusBadge tom="info">Futura</StatusBadge>
           ) : (
-            <Badge variant="secondary" className="bg-gray-100 text-gray-800 border-gray-200">
-              Expirada
-            </Badge>
+            <StatusBadge tom="neutro">Expirada</StatusBadge>
           )}
         </div>
       </div>
@@ -65,7 +60,7 @@ export const concessionariasTableColumns: TableColumn<any>[] = [
   },
   {
     key: 'tarifas',
-    label: 'Tarifas Cadastradas',
+    label: 'Tarifas cadastradas',
     hideOnMobile: true,
     render: (concessionaria) => {
       const tarifasCadastradas = [];

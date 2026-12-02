@@ -6,8 +6,7 @@ import { Layout } from '@/core/components/common/Layout';
 import { TitleCard } from '@/core/components/common/TitleCard';
 import { BaseTable, limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
 import { BaseFilters } from '@/core/components/common/base-filters/BaseFilters';
-import { Button } from '@/core/components/ui/button';
-import { Alert, AlertDescription } from '@/core/components/ui/alert';
+import { Aviso, BotaoAtualizar } from '@/core/components/common/padrao';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,7 +17,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/core/components/ui/alert-dialog';
-import { Wrench, ArrowLeft, AlertCircle, Copy } from 'lucide-react';
+import { Box, Plus, Wrench, Copy } from 'lucide-react';
 import { Equipamento, EquipamentosFilters } from '../types';
 import { getEquipamentosTableColumns } from '../config/table-config';
 import { createEquipamentosFilterConfig } from '../config/filter-config';
@@ -402,7 +401,9 @@ export function EquipamentosPage({ renderSecaoExtraUC, renderCampoDadosBasicosUC
 
     } catch (error) {
       console.error('❌ [EQUIPAMENTOS PAGE] Erro ao salvar equipamento UC:', error);
-      alert(`Erro ao salvar equipamento: ${error instanceof Error ? error.message : 'Erro desconhecido'}`);
+      toast.error('Não foi possível salvar o equipamento', {
+        description: error instanceof Error ? error.message : 'Tente de novo em instantes.',
+      });
     }
   };
 
@@ -533,8 +534,11 @@ export function EquipamentosPage({ renderSecaoExtraUC, renderCampoDadosBasicosUC
   // ============================================================================
   // NAVEGAÇÃO
   // ============================================================================
+  // Volta para quem abriu (Plantas ou Instalações); link direto cai em Plantas.
   const handleBackToPlantas = () => {
-    navigate('/cadastros/plantas');
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+    if (idx > 0) navigate(-1);
+    else navigate('/cadastros/plantas');
   };
 
   const handleClearPlantaFilter = () => {
@@ -556,10 +560,16 @@ export function EquipamentosPage({ renderSecaoExtraUC, renderCampoDadosBasicosUC
     hasPreviousPage: currentPage > 1
   };
 
-  const testarErro = () => {
-  // Para forçar um erro e testar se o Alert aparece, você pode:
-  createEquipamento({ nome: '' }); // Isso vai gerar erro e deve mostrar o Alert
-};
+  const filtrado = (plantaInfo || unidadeInfo) != null;
+  const nomeContexto = unidadeInfo?.nome ?? plantaInfo?.nome;
+  const temFiltro =
+    !!filters.search ||
+    ['proprietarioId', 'plantaId', 'unidadeId', 'classificacao', 'criticidade'].some(
+      (k) => (filters as unknown as Record<string, unknown>)[k] !== 'all',
+    );
+  const recarregar = () => {
+    void loadEquipamentos({ ...filters, page: paginaValida(filters.page), limit: limiteValido(filters.limit, POR_PAGINA_PADRAO) });
+  };
 
   // ============================================================================
   // RENDER
@@ -568,79 +578,42 @@ export function EquipamentosPage({ renderSecaoExtraUC, renderCampoDadosBasicosUC
     <Layout>
       <Layout.Main>
         <div className="flex flex-col w-full sm:h-full">
-          {/* Alerta de erro */}
-          {error && (
-            <Alert variant="destructive" className="mb-4 rounded-md">
-              <AlertCircle className="h-4 w-4" />
-              <AlertDescription className="text-sm">
-                {error}
-              </AlertDescription>
-            </Alert>
-          )}
+          <TitleCard
+            title={filtrado ? `Equipamentos · ${nomeContexto}` : 'Equipamentos'}
+            icon={Box}
+            count={loading && equipamentos.length === 0 ? undefined : total}
+            onBack={filtrado ? handleBackToPlantas : undefined}
+            backLabel="Voltar"
+            description={
+              filtrado
+                ? [unidadeInfo ? 'Equipamentos desta instalação' : 'Equipamentos desta planta', !unidadeInfo && plantaInfo?.localizacao]
+                    .filter(Boolean)
+                    .join(' · ')
+                : 'Equipamentos de cada instalação e os componentes de cada um'
+            }
+            actions={
+              filtrado ? (
+                <button type="button" className="btn-minimal-outline" onClick={handleClearPlantaFilter}>
+                  Ver todos
+                </button>
+              ) : undefined
+            }
+          />
 
-          {/* Header com informações do filtro de planta ou unidade */}
-          {(plantaInfo || unidadeInfo) ? (
-            <div className="mb-6">
-              <div className="flex items-center gap-2 mb-3">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => navigate('/cadastros/plantas')}
-                  className="text-muted-foreground hover:text-foreground h-8"
-                >
-                  <ArrowLeft className="h-3.5 w-3.5 mr-1.5" />
-                  {unidadeInfo ? 'Voltar às Unidades' : 'Voltar às Plantas'}
-                </Button>
-              </div>
-
-              <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 dark:bg-blue-950 dark:border-blue-800">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Wrench className="h-5 w-5 text-blue-600" />
-                    <div>
-                      <h2 className="font-semibold text-blue-900 dark:text-blue-100">
-                        {unidadeInfo ? `Equipamentos de ${unidadeInfo.nome}` : `Equipamentos de ${plantaInfo?.nome}`}
-                      </h2>
-                      <p className="text-sm text-blue-700 dark:text-blue-300">
-                        Visualizando {equipamentos.length} {equipamentos.length === 1 ? 'equipamento' : 'equipamentos'}
-                        {plantaInfo?.localizacao && !unidadeInfo && ` • ${plantaInfo.localizacao}`}
-                      </p>
-                    </div>
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleClearPlantaFilter}
-                    className="border-blue-200 text-blue-700 hover:bg-blue-100 dark:border-blue-700 dark:text-blue-300 dark:hover:bg-blue-800"
-                  >
-                    Ver Todos
-                  </Button>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <TitleCard
-              title="Equipamentos"
-              description="Gerencie equipamentos (UC) e seus componentes (UAR)"
-            />
-          )}
-          
           <div className="flex flex-col gap-4 mb-6">
-            {/* Erro dos filtros */}
+            {/* Falha ao carregar as opções dos filtros */}
             {filtersError && (
-              <Alert className="rounded-md border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950">
-                <AlertCircle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-                <AlertDescription className="text-sm text-amber-800 dark:text-amber-200">
-                  {filtersError} - Os dados podem estar desatualizados.
-                  <Button
-                    variant="link"
-                    className="p-0 h-auto text-amber-600 dark:text-amber-400 underline ml-2"
-                    onClick={clearFiltersError}
-                  >
-                    Tentar novamente
-                  </Button>
-                </AlertDescription>
-              </Alert>
+              <Aviso
+                tom="aviso"
+                titulo="Não foi possível carregar as opções dos filtros"
+                acao={
+                  <button type="button" className="btn-minimal-outline" onClick={clearFiltersError}>
+                    Tentar de novo
+                  </button>
+                }
+              >
+                {filtersError}. A lista pode estar desatualizada.
+              </Aviso>
             )}
 
             {/* Filtros e Botões */}
@@ -663,16 +636,19 @@ export function EquipamentosPage({ renderSecaoExtraUC, renderCampoDadosBasicosUC
               </div>
 
               {/* Botões de Ação */}
-              {podeCadastrar && (
-                <button
-                  onClick={() => openUCModal('create')}
-                  className="btn-minimal-primary w-full lg:w-auto whitespace-nowrap"
-                  disabled={loading}
-                >
-                  <Wrench className="mr-2 h-4 w-4" />
-                  <span>Novo Equipamento</span>
-                </button>
-              )}
+              <div className="flex flex-row gap-2 w-full lg:w-auto">
+                <BotaoAtualizar onClick={recarregar} carregando={loading} />
+                {podeCadastrar && (
+                  <button
+                    onClick={() => openUCModal('create')}
+                    className="btn-minimal-primary flex-1 lg:flex-none whitespace-nowrap"
+                    disabled={loading}
+                  >
+                    <Plus className="mr-2 h-4 w-4" />
+                    Novo equipamento
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
@@ -704,12 +680,28 @@ export function EquipamentosPage({ renderSecaoExtraUC, renderCampoDadosBasicosUC
                     ]
                   : []
               }
+              error={error && equipamentos.length === 0 ? error : undefined}
+              onRetry={recarregar}
               emptyMessage={
-                plantaInfo
-                  ? `Nenhum equipamento encontrado para ${plantaInfo.nome}.`
-                  : "Nenhum equipamento encontrado."
+                nomeContexto
+                  ? `Nenhum equipamento em ${nomeContexto}.`
+                  : temFiltro
+                    ? 'Nenhum equipamento com estes filtros.'
+                    : 'Nenhum equipamento cadastrado.'
               }
               emptyIcon={<Wrench className="h-8 w-8 text-muted-foreground/50" />}
+              emptyAction={
+                temFiltro && !filtrado ? (
+                  <button type="button" className="btn-minimal-outline" onClick={handleClearPlantaFilter}>
+                    Limpar filtros
+                  </button>
+                ) : podeCadastrar ? (
+                  <button type="button" className="btn-minimal-primary" onClick={() => openUCModal('create')}>
+                    <Plus className="mr-2 h-4 w-4" />
+                    Novo equipamento
+                  </button>
+                ) : undefined
+              }
             />
           </div>
         </div>
@@ -757,14 +749,14 @@ export function EquipamentosPage({ renderSecaoExtraUC, renderCampoDadosBasicosUC
         <AlertDialog open={deleteDialog.isOpen} onOpenChange={(open) => !open && setDeleteDialog({ isOpen: false, equipamento: null })}>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Confirmar exclusão</AlertDialogTitle>
+              <AlertDialogTitle>Remover equipamento?</AlertDialogTitle>
               <AlertDialogDescription>
                 Tem certeza que deseja remover o equipamento <strong>{deleteDialog.equipamento?.nome}</strong>?
                 {deleteDialog.equipamento?.classificacao === 'UC' && deleteDialog.equipamento?.totalComponentes > 0 && (
                   <>
                     <br /><br />
-                    <span className="text-amber-600 dark:text-amber-400 font-medium">
-                      Este equipamento possui {deleteDialog.equipamento.totalComponentes} componente(s) UAR vinculado(s).
+                    <span className="font-medium nx-tom-aviso nx-tom-texto">
+                      Este equipamento tem {deleteDialog.equipamento.totalComponentes} componente(s) vinculado(s).
                       Eles também serão removidos.
                     </span>
                   </>

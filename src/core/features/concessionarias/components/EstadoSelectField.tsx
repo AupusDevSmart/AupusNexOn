@@ -1,4 +1,5 @@
 // src/features/concessionarias/components/EstadoSelectField.tsx
+import { Aviso } from '@/core/components/common/padrao';
 import { useEffect, useRef } from 'react';
 import { useEstados } from '@/core/hooks/useIBGE';
 import {
@@ -41,9 +42,9 @@ export function EstadoSelectField({
 
   if (error) {
     return (
-      <div className="text-red-500 text-sm p-3 bg-red-50 rounded-md border border-red-200">
-        Erro ao carregar estados: {error}
-      </div>
+      <Aviso tom="perigo" titulo="Não foi possível carregar os estados">
+        {error}
+      </Aviso>
     );
   }
 

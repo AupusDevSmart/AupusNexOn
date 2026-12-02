@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Inbox, Plus, SearchX, X, ZapOff } from 'lucide-react';
+import { Inbox, Plus, SearchX, Wrench, ZapOff } from 'lucide-react';
+import { BotaoAtualizar, EstadoErro, EstadoVazio, FiltroAtivo } from '@/core/components/common/padrao';
 import { Layout } from '@/components/common/Layout';
 import { TitleCard } from '@/components/common/title-card';
 import { BaseTable, limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/components/common/base-table/BaseTable';
@@ -269,6 +270,8 @@ export default function ChamadosPage() {
         >
           <TitleCard
             title="Chamados"
+            icon={Wrench}
+            count={aba === 'lista' && !erro ? total : undefined}
             description={descricao}
             actions={
               <TabsList>
@@ -287,6 +290,11 @@ export default function ChamadosPage() {
               />
             </div>
             <div className="flex w-full flex-row gap-2 lg:ml-auto lg:w-auto">
+              <BotaoAtualizar
+                onClick={aba === 'lista' ? carregar : carregarStats}
+                carregando={aba === 'lista' ? loading : loadingStats}
+                className="touch:h-11 touch:w-11"
+              />
               {podeAvisarFalta && (
                 <button
                   onClick={() => setAvisarFalta(true)}
@@ -315,15 +323,12 @@ export default function ChamadosPage() {
               onChange={(periodo) => mudarFiltros({ periodo, de: '', ate: '' })}
             />
             {(f.orgao || (!f.periodo && (f.de || f.ate))) && (
-              <div className="flex flex-wrap items-center gap-2">
-                {f.orgao && (
-                  <Pilula rotulo={`Órgão: ${f.orgao}`} onTirar={() => mudarFiltros({ orgao: '' })} aria="Tirar filtro de órgão" />
-                )}
+              <div className="flex flex-wrap items-center gap-2 [&>div]:mb-0">
+                {f.orgao && <FiltroAtivo rotulo={`Órgão: ${f.orgao}`} onLimpar={() => mudarFiltros({ orgao: '' })} />}
                 {!f.periodo && (f.de || f.ate) && (
-                  <Pilula
+                  <FiltroAtivo
                     rotulo={[f.de && `De ${diaBR(f.de)}`, f.ate && `até ${diaBR(f.ate)}`].filter(Boolean).join(' ')}
-                    onTirar={() => mudarFiltros({ de: '', ate: '' })}
-                    aria="Tirar intervalo de datas"
+                    onLimpar={() => mudarFiltros({ de: '', ate: '' })}
                   />
                 )}
               </div>
@@ -332,7 +337,7 @@ export default function ChamadosPage() {
               <button
                 type="button"
                 onClick={limparFiltros}
-                className="self-start rounded px-1 text-sm text-nexon-link-claro hover:underline dark:text-nexon-verde sm:ml-auto sm:self-center touch:py-2"
+                className="self-start rounded px-1 text-sm font-medium text-primary hover:underline sm:ml-auto sm:self-center touch:py-2"
               >
                 Limpar filtros
               </button>
@@ -341,32 +346,33 @@ export default function ChamadosPage() {
 
           <TabsContent value="lista" className="mt-0 lg:min-h-0 lg:flex-1 lg:overflow-hidden">
             {erro ? (
-              <EstadoTela
-                icone={<AlertTriangle className="h-6 w-6" />}
-                titulo="Não deu para carregar os chamados"
-                texto={erro}
-                acao={<button className="btn-minimal-outline" onClick={carregar}>Tentar de novo</button>}
-              />
+              <Quadro>
+                <EstadoErro mensagem="Não deu para carregar os chamados" detalhe={erro} onTentarDeNovo={carregar} />
+              </Quadro>
             ) : vazio ? (
               filtrando ? (
-                <EstadoTela
-                  icone={<SearchX className="h-6 w-6" />}
-                  titulo="Nenhum chamado com esses filtros"
-                  texto="Tente outro período, status ou busca."
-                  acao={<button className="btn-minimal-outline" onClick={limparFiltros}>Limpar filtros</button>}
-                />
+                <Quadro>
+                  <EstadoVazio
+                    icone={SearchX}
+                    titulo="Nenhum chamado com esses filtros"
+                    descricao="Tente outro período, status ou busca."
+                    acao={<button className="btn-minimal-outline" onClick={limparFiltros}>Limpar filtros</button>}
+                  />
+                </Quadro>
               ) : (
-                <EstadoTela
-                  icone={<Inbox className="h-6 w-6" />}
-                  titulo="Nenhum chamado aberto"
-                  texto="Quando faltar energia ou um equipamento der problema, registre aqui."
-                  acao={
-                    <button className="btn-minimal-primary" onClick={() => setForm({ chamado: null })}>
-                      <Plus className="mr-2 h-4 w-4" />
-                      Abrir chamado
-                    </button>
-                  }
-                />
+                <Quadro>
+                  <EstadoVazio
+                    icone={Inbox}
+                    titulo="Nenhum chamado aberto"
+                    descricao="Quando faltar energia ou um equipamento der problema, registre aqui."
+                    acao={
+                      <button className="btn-minimal-primary" onClick={() => setForm({ chamado: null })}>
+                        <Plus className="mr-2 h-4 w-4" />
+                        Abrir chamado
+                      </button>
+                    }
+                  />
+                </Quadro>
               )
             ) : (
               <BaseTable
@@ -388,12 +394,9 @@ export default function ChamadosPage() {
 
           <TabsContent value="indicadores" className="mt-0">
             {erroStats && !stats ? (
-              <EstadoTela
-                icone={<AlertTriangle className="h-6 w-6" />}
-                titulo="Não deu para carregar os indicadores"
-                texto={erroStats}
-                acao={<button className="btn-minimal-outline" onClick={carregarStats}>Tentar de novo</button>}
-              />
+              <Quadro>
+                <EstadoErro mensagem="Não deu para carregar os indicadores" detalhe={erroStats} onTentarDeNovo={carregarStats} />
+              </Quadro>
             ) : (
               <ChamadosIndicadores
                 dados={stats}
@@ -444,32 +447,7 @@ export default function ChamadosPage() {
   );
 }
 
-function Pilula({ rotulo, onTirar, aria }: { rotulo: string; onTirar: () => void; aria: string }) {
-  return (
-    <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-card py-0.5 pl-2.5 pr-1 text-sm">
-      <span className="truncate">{rotulo}</span>
-      <button
-        type="button"
-        onClick={onTirar}
-        aria-label={aria}
-        className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground touch:p-2"
-      >
-        <X className="h-3.5 w-3.5" />
-      </button>
-    </span>
-  );
-}
-
-/** Vazio, sem resultado e erro: desenho simples, uma frase e o próximo passo. */
-function EstadoTela({ icone, titulo, texto, acao }: { icone: React.ReactNode; titulo: string; texto: string; acao: React.ReactNode }) {
-  return (
-    <div className="flex flex-col items-center gap-3 rounded-md border border-dashed border-border bg-card px-6 py-12 text-center">
-      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-muted text-muted-foreground">{icone}</span>
-      <div className="space-y-1">
-        <p className="font-medium">{titulo}</p>
-        <p className="max-w-sm text-sm text-muted-foreground">{texto}</p>
-      </div>
-      {acao}
-    </div>
-  );
+/** Moldura dos estados de tela (vazio, sem resultado, erro) no lugar da tabela. */
+function Quadro({ children }: { children: React.ReactNode }) {
+  return <div className="rounded-md border border-dashed bg-card">{children}</div>;
 }

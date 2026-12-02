@@ -1,3 +1,5 @@
+import { Cpu } from 'lucide-react';
+import { Aviso } from '@/core/components/common/padrao';
 import { Layout } from '@/components/common/Layout';
 import { TitleCard } from '@/components/common/title-card';
 import { AparelhosTodos } from '@/features/supervisorio/cameras/components/AparelhosTodos';
@@ -13,15 +15,18 @@ export default function ConfiguracoesAparelhos() {
         <div className="flex h-full w-full flex-col">
           <TitleCard
             title="Aparelhos das câmeras"
-            description="Todos os Raspberry de todas as usinas: versão, contato e câmeras. Atualize, reinicie e veja os registros pela internet."
+            icon={Cpu}
+            description="Aparelhos das câmeras em todas as usinas"
           />
           {papel === 'admin' ? (
-            <div className="flex flex-col gap-8 pb-8">
+            <div className="flex flex-col gap-6 pb-8">
               <AparelhosTodos />
               <InstalacoesPc />
             </div>
           ) : (
-            <p className="rounded-xl border border-border p-6 text-sm text-muted-foreground">Só o administrador vê esta tela.</p>
+            <Aviso tom="info" titulo="Só o administrador vê esta tela">
+              Peça a um administrador se precisar atualizar ou reiniciar um aparelho.
+            </Aviso>
           )}
         </div>
       </Layout.Main>

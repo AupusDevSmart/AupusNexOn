@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
-import { AlarmClock, CheckCircle2, CircleDot, Hourglass, Timer, Zap } from 'lucide-react';
+import { useEffect, useMemo, useRef } from 'react';
+import { AlarmClock, BarChart3, CheckCircle2, CircleDot, Hourglass, Timer, Zap } from 'lucide-react';
 import { BarChart } from '@/components/charts/bar-chart';
 import { Bar } from '@/components/charts/bar';
 import { BarXAxis } from '@/components/charts/bar-x-axis';
@@ -11,7 +11,7 @@ import { useChartHover, useChartStable } from '@/components/charts/chart-context
 import { COR } from '@/components/graficos/cores';
 import { TooltipDestaque } from '@/components/graficos/tooltip-destaque';
 import { LegendaSeries } from '@/features/supervisorio/components/sinoptico-graficos-v2/Legenda';
-import { Card } from '@/components/ui/card';
+import { EstadoVazio, Kpi, KpiFaixa, Painel } from '@/core/components/common/padrao';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import type { EstatisticasChamados, ItemRanking } from '../types';
@@ -43,12 +43,12 @@ export function ChamadosIndicadores({
 
   return (
     <div className={cn('space-y-4 pb-6 transition-opacity', loading && dados && 'opacity-60')}>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Kpi icone={CircleDot} rotulo="Abertos agora" valor={t ? String(t.abertos) : null} carregando={primeiraCarga}
+      <KpiFaixa colunas={3} className="mb-0 xl:grid-cols-6">
+        <Kpi icone={CircleDot} rotulo="Abertos agora" valor={t ? t.abertos : null} carregando={primeiraCarga}
           detalhe={t ? `${plural(t.externos_abertos, 'externo', 'externos')} · ${plural(t.internos_abertos, 'reparo', 'reparos')}` : undefined} />
-        <Kpi icone={AlarmClock} rotulo="Previsão vencida" valor={t ? String(t.previsao_vencida) : null} carregando={primeiraCarga}
-          detalhe="ainda abertos" alerta={!!t?.previsao_vencida} />
-        <Kpi icone={CheckCircle2} rotulo="Resolvidos no mês" valor={t ? String(t.resolvidos_no_mes) : null} carregando={primeiraCarga}
+        <Kpi icone={AlarmClock} rotulo="Previsão vencida" valor={t ? t.previsao_vencida : null} carregando={primeiraCarga}
+          detalhe="ainda abertos" tom={t?.previsao_vencida ? 'perigo' : undefined} />
+        <Kpi icone={CheckCircle2} rotulo="Resolvidos no mês" valor={t ? t.resolvidos_no_mes : null} carregando={primeiraCarga}
           detalhe={t ? `${plural(t.abertos_no_mes, 'aberto', 'abertos')} no mês` : undefined} />
         <Kpi icone={Timer} rotulo="Tempo até resolver" valor={t ? formatarDuracao(t.horas_media_resolucao) : null} carregando={primeiraCarga}
           detalhe="média, do início ao fim" />
@@ -56,13 +56,13 @@ export function ChamadosIndicadores({
           detalhe="duração média" />
         <Kpi icone={Hourglass} rotulo="Mais antigo" valor={t ? formatarDuracao(t.horas_aberto_mais_antigo) : null} carregando={primeiraCarga}
           detalhe="aberto há" />
-      </div>
+      </KpiFaixa>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Painel
           titulo="Abertos × resolvidos por mês"
           className="lg:col-span-2"
-          extra={<LegendaSeries itens={[{ rotulo: 'Abertos', cor: COR_ABERTOS }, { rotulo: 'Resolvidos', cor: COR_RESOLVIDOS }]} />}
+          acoes={<LegendaSeries itens={[{ rotulo: 'Abertos', cor: COR_ABERTOS }, { rotulo: 'Resolvidos', cor: COR_RESOLVIDOS }]} />}
         >
           <div className="h-[220px] sm:h-[260px]">
             {!temMensal ? (
@@ -111,57 +111,9 @@ export function ChamadosIndicadores({
   );
 }
 
-function Kpi({
-  icone: Icone,
-  rotulo,
-  valor,
-  detalhe,
-  alerta,
-  carregando,
-}: {
-  icone: typeof Zap;
-  rotulo: string;
-  valor: string | null;
-  detalhe?: string;
-  alerta?: boolean;
-  carregando: boolean;
-}) {
-  return (
-    <div className="min-w-0 rounded-lg border bg-card p-4">
-      <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-        <Icone className={cn('h-3.5 w-3.5 shrink-0', alerta && 'text-destructive')} />
-        <span className="truncate">{rotulo}</span>
-      </div>
-      {carregando ? (
-        <>
-          <Skeleton className="mt-2 h-7 w-16" />
-          <Skeleton className="mt-1.5 h-3 w-24" />
-        </>
-      ) : (
-        <>
-          <div className={cn('mt-1.5 truncate text-2xl font-bold tabular-nums', alerta && 'text-destructive')}>{valor ?? '—'}</div>
-          {detalhe && <div className="mt-0.5 truncate text-xs text-muted-foreground">{detalhe}</div>}
-        </>
-      )}
-    </div>
-  );
-}
-
-function Painel({ titulo, extra, className, children }: { titulo: string; extra?: ReactNode; className?: string; children: ReactNode }) {
-  return (
-    <Card className={cn('min-w-0 p-4', className)}>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <h4 className="text-sm font-semibold">{titulo}</h4>
-        {extra}
-      </div>
-      {children}
-    </Card>
-  );
-}
-
 function SemDados({ carregando }: { carregando: boolean }) {
   if (carregando) return <Skeleton className="h-full w-full" />;
-  return <div className="flex h-full items-center justify-center text-sm text-muted-foreground">Nada no período</div>;
+  return <EstadoVazio icone={BarChart3} titulo="Nada no período" className="h-full py-0" />;
 }
 
 /**
@@ -223,7 +175,7 @@ function Ranking({
   return (
     <Painel
       titulo={titulo}
-      extra={onClick && linhas.length > 0 ? <span className="text-xs text-muted-foreground">Toque na barra para ver na lista</span> : undefined}
+      acoes={onClick && linhas.length > 0 ? <span className="text-xs text-muted-foreground">Toque na barra para ver na lista</span> : undefined}
     >
       <div style={{ height: carregando || linhas.length === 0 ? 120 : altura }} className={cn(onClick && '[&_g]:!cursor-pointer')}>
         {linhas.length === 0 ? (

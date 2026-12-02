@@ -18,6 +18,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RenderOptions, render } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
+import { TooltipProvider } from '@/components/ui/tooltip';
 
 interface ProvidersOptions {
   /** Wrap em <MemoryRouter>. Default true. */
@@ -54,7 +55,8 @@ function AllProviders({
     content = <MemoryRouter initialEntries={[initialRoute]}>{content}</MemoryRouter>;
   }
 
-  return <>{content}</>;
+  // O App tem TooltipProvider global; ComDica/BotaoAtualizar/FiltroAtivo precisam dele.
+  return <TooltipProvider>{content}</TooltipProvider>;
 }
 
 export function renderWithProviders(

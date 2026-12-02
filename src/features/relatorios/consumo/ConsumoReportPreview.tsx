@@ -1,12 +1,16 @@
 // @ts-nocheck — RelatorioConsumo é um componente .jsx sem tipos (portado do designer).
 import { useEffect, useState } from 'react';
-import { Loader2, AlertCircle, FileBarChart2, FileText } from 'lucide-react';
+import { FileBarChart2, FileText, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { api } from '@/config/api';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { EstadoErro, EstadoVazio, Painel } from '@/core/components/common/padrao';
 import RelatorioConsumo from './RelatorioConsumo.jsx';
 import './relatorio-consumo.css';
 import { useEstadoLembrado } from '@/hooks/useEstadoLembrado';
+import { BarraRelatorio, FolhaPrevia, Parametro } from '../molde';
 
 const unwrap = (r: any) => r?.data?.data ?? r?.data;
 
@@ -32,16 +36,16 @@ function fmtUltima(ultima: string | null): string {
  * momento também aparecem (têm o medidor). Sem seleção: nada é mostrado (nada de dados fake).
  */
 export function ConsumoReportPreview() {
-  const [unidades, setUnidades] = useState<UnidadeElegivel[]>([]);
+  const [unidades, setUnidades] = useState<UnidadeElegivel[] | null>(null);
   const [unidadeId, setUnidadeId] = useEstadoLembrado<string>('relatorios:consumo:unidade', '');
   const [dados, setDados] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [carregandoPdf, setCarregandoPdf] = useState(false);
   const [erro, setErro] = useState<string>('');
+  const [tentativa, setTentativa] = useState(0);
 
   const abrirPdf = async () => {
     if (!unidadeId) return;
-    setErro('');
     setCarregandoPdf(true);
     try {
       const r = await api.get(`/relatorios/consumo/preview?unidadeId=${encodeURIComponent(unidadeId)}&formato=pdf`, {
@@ -51,14 +55,14 @@ export function ConsumoReportPreview() {
       window.open(url, '_blank');
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (e: any) {
-      let msg = 'Falha ao gerar o PDF';
+      let msg = 'Não foi possível gerar o PDF';
       try {
         const txt = e?.response?.data && (await e.response.data.text?.());
         if (txt) msg = JSON.parse(txt)?.message || msg;
       } catch {
         /* */
       }
-      setErro(msg);
+      toast.error(msg);
     } finally {
       setCarregandoPdf(false);
     }
@@ -83,72 +87,76 @@ export function ConsumoReportPreview() {
     api
       .get(`/relatorios/consumo/dados?unidadeId=${encodeURIComponent(unidadeId)}`)
       .then((r) => setDados(unwrap(r)))
-      .catch((e) => setErro(e?.response?.data?.message || 'Falha ao gerar o relatório desta unidade.'))
+      .catch((e) => setErro(e?.response?.data?.message || 'Não foi possível gerar o relatório desta unidade.'))
       .finally(() => setLoading(false));
-  }, [unidadeId]);
+  }, [unidadeId, tentativa]);
+
+  const lista = unidades ?? [];
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-3 flex-wrap">
-        <span className="text-sm font-medium">Unidade:</span>
-        <Select value={unidadeId} onValueChange={setUnidadeId}>
-          <SelectTrigger className="w-full sm:w-[320px]">
-            <SelectValue
-              placeholder={unidades.length ? 'Selecione uma unidade medida…' : 'Nenhuma unidade medida disponível'}
-            />
-          </SelectTrigger>
-          <SelectContent>
-            {unidades.map((u) => (
-              <SelectItem key={u.id} value={u.id}>
-                <span className="inline-flex items-center gap-2">
-                  <span
-                    className={`inline-block h-2 w-2 rounded-full ${online(u.ultima) ? 'bg-emerald-500' : 'bg-muted-foreground/40'}`}
-                    title={online(u.ultima) ? 'online' : 'off'}
-                  />
-                  {u.nome}
-                  <span className="text-xs text-muted-foreground">· {fmtUltima(u.ultima)}</span>
-                </span>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Button variant="outline" size="sm" onClick={abrirPdf} disabled={!unidadeId || carregandoPdf || loading}>
-          {carregandoPdf ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <FileText className="mr-1 h-4 w-4" />}Abrir PDF
-        </Button>
-        {loading && (
-          <span className="inline-flex items-center gap-1 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" /> gerando…
-          </span>
-        )}
-      </div>
+    <div>
+      <BarraRelatorio
+        parametros={
+          <Parametro rotulo="Unidade medida" largura="lg:w-96">
+            <Select value={unidadeId} onValueChange={setUnidadeId} disabled={unidades == null}>
+              <SelectTrigger>
+                <SelectValue
+                  placeholder={unidades == null ? 'Carregando unidades…' : lista.length ? 'Selecionar unidade medida' : 'Nenhuma unidade medida disponível'}
+                />
+              </SelectTrigger>
+              <SelectContent>
+                {lista.map((u) => (
+                  <SelectItem key={u.id} value={u.id}>
+                    <span className="inline-flex items-center gap-2">
+                      <span
+                        aria-hidden
+                        className={`inline-block h-2 w-2 rounded-full ${online(u.ultima) ? 'bg-primary' : 'bg-muted-foreground/40'}`}
+                      />
+                      {u.nome}
+                      <span className="text-xs text-muted-foreground">
+                        · {online(u.ultima) ? 'online' : 'sem sinal'} · {fmtUltima(u.ultima)}
+                      </span>
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Parametro>
+        }
+        acoes={
+          <Button variant="outline" onClick={abrirPdf} disabled={!unidadeId || carregandoPdf || loading}>
+            {carregandoPdf ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileText className="mr-2 h-4 w-4" />}
+            Ver PDF
+          </Button>
+        }
+      />
 
-      {dados && (
-        <p className="text-sm text-muted-foreground">
-          <b>Dados reais</b> da semana anterior • medidor: <b>{dados?.unidade?.ponto ?? '—'}</b>. Disponibilidade/FIC/DIC
-          são de <b>medição</b> (gaps de leitura, não SAIDI/SAIFI); tempo por posto e acionamentos ainda aproximados.
-        </p>
-      )}
-
-      {erro && (
-        <div className="flex items-center gap-2 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded p-2">
-          <AlertCircle className="h-4 w-4 shrink-0" /> {erro}
-        </div>
-      )}
-
-      {!unidadeId && !loading && (
-        <div className="flex flex-col items-center justify-center gap-2 rounded-md border border-dashed py-12 text-center text-muted-foreground">
-          <FileBarChart2 className="h-8 w-8 opacity-50" />
-          <p className="text-sm">Selecione uma unidade medida para ver o relatório de gestão de energia.</p>
-        </div>
-      )}
-
-      {dados && (
-        <div style={{ overflowX: 'auto' }}>
-          <div style={{ background: '#fff', width: 'fit-content', margin: '0 auto', boxShadow: '0 1px 8px rgba(0,0,0,.12)' }}>
-            <RelatorioConsumo dados={dados} logo={undefined} />
+      <Painel
+        titulo="Relatório de gestão de energia"
+        descricao={
+          dados
+            ? `Dados reais da semana anterior · medidor ${dados?.unidade?.ponto ?? '—'}. Disponibilidade, FIC e DIC vêm das falhas de leitura do medidor; tempo por posto e acionamentos ainda são aproximados.`
+            : 'Semana anterior da unidade medida, em PDF A4.'
+        }
+      >
+        {!unidadeId ? (
+          <EstadoVazio icone={FileBarChart2} titulo="Escolha uma unidade medida" descricao="O relatório da semana anterior aparece aqui." />
+        ) : loading ? (
+          <div className="mx-auto w-full max-w-[820px] space-y-3" aria-busy="true" aria-label="Gerando relatório">
+            <Skeleton className="h-8 w-2/3" />
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-16" />)}
+            </div>
+            <Skeleton className="h-64 w-full" />
           </div>
-        </div>
-      )}
+        ) : erro ? (
+          <EstadoErro mensagem="Não foi possível gerar o relatório." detalhe={erro} onTentarDeNovo={() => setTentativa((n) => n + 1)} />
+        ) : dados ? (
+          <FolhaPrevia>
+            <RelatorioConsumo dados={dados} logo={undefined} />
+          </FolhaPrevia>
+        ) : null}
+      </Painel>
     </div>
   );
 }

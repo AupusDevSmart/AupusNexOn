@@ -1,19 +1,15 @@
-import { cn } from '@/lib/utils';
+import { StatusBadge, type Tom } from '@/core/components/common/padrao';
 import { STATUS_ROTULO, type StatusChamado } from '../types';
 
+const TOM: Record<StatusChamado, Tom> = {
+  ABERTO: 'aviso',
+  EM_ANDAMENTO: 'info',
+  ENCAMINHADO: 'sucesso',
+  RESOLVIDO: 'sucesso',
+  FECHADO: 'neutro',
+  CANCELADO: 'neutro',
+};
+
 export function SeloStatus({ status }: { status: StatusChamado }) {
-  return (
-    <span
-      className={cn(
-        'inline-flex rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap',
-        status === 'ABERTO' && 'bg-amber-500/15 text-amber-700 dark:text-amber-400',
-        status === 'EM_ANDAMENTO' && 'bg-sky-500/15 text-sky-700 dark:text-sky-400',
-        status === 'ENCAMINHADO' && 'bg-nexon-verde/15 text-nexon-link-claro dark:text-nexon-verde',
-        status === 'RESOLVIDO' && 'bg-nexon-verde/15 text-nexon-link-claro dark:text-nexon-verde',
-        (status === 'FECHADO' || status === 'CANCELADO') && 'bg-muted text-muted-foreground',
-      )}
-    >
-      {STATUS_ROTULO[status]}
-    </span>
-  );
+  return <StatusBadge tom={TOM[status] ?? 'neutro'}>{STATUS_ROTULO[status]}</StatusBadge>;
 }

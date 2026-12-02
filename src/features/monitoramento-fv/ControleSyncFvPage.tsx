@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Plus, RefreshCw, AlertCircle, CheckCircle2, Power } from 'lucide-react';
+import { Plus } from 'lucide-react';
+import { toast } from 'sonner';
 import { api } from '@/config/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent } from '@/components/ui/card';
+import { Switch } from '@/components/ui/switch';
+import { BotaoAtualizar, Kpi, KpiFaixa, Painel, type Tom } from '@/core/components/common/padrao';
+import { CampoForm, msgErro, useConfirmar } from './envio-compartilhado';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { BaseTable, limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
 import type { TableColumn } from '@/core/types/base';
@@ -37,7 +40,8 @@ export function ControleSyncFvPage() {
   const [budget, setBudget] = useState<Budget[]>([]);
   const [disp, setDisp] = useState<UnidadeDisp[]>([]);
   const [loading, setLoading] = useState(false);
-  const [status, setStatus] = useState<{ tipo: 'ok' | 'erro'; msg: string } | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [confirmar, dialogo] = useConfirmar();
   const [novo, setNovo] = useState({ unidadeId: '', provedor: 'isolarcloud', plantaId: '', predicao: '', freq: 1440 });
   const [plantasProv, setPlantasProv] = useState<Array<{ id: string; nome: string; capacidade_kwp: number | null }>>([]);
   const [loadingPlantas, setLoadingPlantas] = useState(false);
@@ -47,6 +51,7 @@ export function ControleSyncFvPage() {
 
   const carregar = useCallback(async () => {
     setLoading(true);
+    setErro(null);
     try {
       const [r, d] = await Promise.all([
         api.get('/monitoramento-fv/config'),
@@ -57,7 +62,7 @@ export function ControleSyncFvPage() {
       setBudget(data?.budget ?? []);
       setDisp((d?.data?.data ?? d?.data ?? []) as UnidadeDisp[]);
     } catch (e: any) {
-      setStatus({ tipo: 'erro', msg: e?.response?.data?.message || 'Falha ao carregar' });
+      setErro(msgErro(e, 'Não foi possível carregar as usinas do sync.'));
     } finally { setLoading(false); }
   }, []);
 
@@ -81,31 +86,40 @@ export function ControleSyncFvPage() {
         unidadeId: c.unidadeId, provedorMonitoramento: c.provedor, provedorPlantaId: c.plantaId,
         predicaoDiariaKwh: c.predicao, frequenciaMin: c.freq, ativo: c.ativo,
       });
-      setStatus({ tipo: 'ok', msg: 'Configuração salva.' });
+      toast.success('Configuração salva');
       await carregar();
+      return true;
     } catch (e: any) {
-      setStatus({ tipo: 'erro', msg: e?.response?.data?.message || 'Falha ao salvar' });
+      toast.error(msgErro(e, 'Não foi possível salvar'));
+      return false;
     }
   };
 
   const salvarNovo = async () => {
-    if (!novo.unidadeId) { setStatus({ tipo: 'erro', msg: 'Selecione a usina' }); return; }
-    if (!novo.plantaId.trim()) { setStatus({ tipo: 'erro', msg: 'Informe o ID da planta no provedor' }); return; }
-    await salvar({ unidadeId: novo.unidadeId, provedor: novo.provedor, plantaId: novo.plantaId.trim(),
+    if (!novo.unidadeId) { toast.error('Escolha a usina'); return; }
+    if (!novo.plantaId.trim()) { toast.error('Informe a planta no provedor'); return; }
+    const ok = await salvar({ unidadeId: novo.unidadeId, provedor: novo.provedor, plantaId: novo.plantaId.trim(),
       predicao: novo.predicao ? Number(novo.predicao) : null, freq: novo.freq, ativo: true });
-    setNovo({ unidadeId: '', provedor: 'isolarcloud', plantaId: '', predicao: '', freq: 1440 });
+    // Mantém o que foi digitado quando a API recusa (ex.: estourou o teto de requisições).
+    if (ok) setNovo({ unidadeId: '', provedor: 'isolarcloud', plantaId: '', predicao: '', freq: 1440 });
   };
 
   const toggleAtivo = (c: Config) => salvar({ unidadeId: c.unidade_id, provedor: c.provedor, plantaId: c.provedor_planta_id, predicao: c.predicao, freq: c.frequencia_min, ativo: !c.ativo });
   const mudarFreq = (c: Config, freq: number) => salvar({ unidadeId: c.unidade_id, provedor: c.provedor, plantaId: c.provedor_planta_id, predicao: c.predicao, freq, ativo: c.ativo });
 
   const remover = async (c: Config) => {
-    if (!confirm(`Remover a config de ${c.nome}? Ela deixa de ser sincronizada.`)) return;
+    const ok = await confirmar({
+      titulo: `Tirar ${c.nome} do sync?`,
+      descricao: 'A geração desta usina deixa de ser puxada da nuvem. O que já foi gravado continua.',
+      confirmar: 'Tirar do sync',
+      perigo: true,
+    });
+    if (!ok) return;
     try {
       await api.delete(`/monitoramento-fv/config?unidadeId=${encodeURIComponent(c.unidade_id)}`);
-      setStatus({ tipo: 'ok', msg: `${c.nome} removida do sync.` });
+      toast.success(`${c.nome} saiu do sync`);
       await carregar();
-    } catch (e: any) { setStatus({ tipo: 'erro', msg: e?.response?.data?.message || 'Falha ao remover' }); }
+    } catch (e: any) { toast.error(msgErro(e, 'Não foi possível remover')); }
   };
 
   const provLabel = (v: string) => PROVEDORES.find((p) => p.v === v)?.l ?? v;
@@ -131,74 +145,67 @@ export function ControleSyncFvPage() {
         </Select>
       ),
     },
-    { key: 'req_hora', label: 'req/h', className: 'text-right', render: (c) => <span className={`tabular-nums ${apagada(c)}`}>{c.req_hora}</span> },
+    { key: 'req_hora', label: 'Req./hora', className: 'text-right', render: (c) => <span className={`tabular-nums ${apagada(c)}`}>{c.req_hora}</span> },
     { key: 'ultima_sync', label: 'Última sync', render: (c) => <span className="text-xs text-muted-foreground">{c.ultima_sync ?? '—'}</span> },
     {
       key: 'ativo',
       label: 'Estado',
       render: (c) => (
-        <button onClick={() => toggleAtivo(c)} className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded ${c.ativo ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-muted text-muted-foreground'}`}>
-          <Power className="h-3 w-3" />{c.ativo ? 'Ativo' : 'Inativo'}
-        </button>
+        <label className="inline-flex cursor-pointer items-center gap-2 text-xs">
+          <Switch checked={c.ativo} onCheckedChange={() => toggleAtivo(c)} aria-label={c.ativo ? `Pausar sync de ${c.nome}` : `Ligar sync de ${c.nome}`} />
+          <span className={c.ativo ? 'text-foreground' : 'text-muted-foreground'}>{c.ativo ? 'Ligado' : 'Pausado'}</span>
+        </label>
       ),
     },
   ];
 
+  const tomBudget = (pct: number): Tom | undefined => (pct >= 90 ? 'perigo' : pct >= 70 ? 'aviso' : undefined);
+
   return (
     // Desktop: a aba ocupa a altura e só a tabela rola (NEXON-158).
-    <div className="space-y-4 sm:flex sm:h-full sm:flex-col sm:space-y-0 sm:gap-4">
-      <p className="text-sm text-muted-foreground">
-        Gerencie quais usinas puxar da API, de qual provedor e com que periodicidade. O teto de <b>2000 requisições/hora por provedor</b> é imposto — o sistema bloqueia configs que estourem.
-      </p>
+    <div className="space-y-6 sm:flex sm:h-full sm:flex-col sm:space-y-0 sm:gap-6">
+      {dialogo}
 
-      {status && (
-        <div className={`flex items-start gap-2 rounded-md border p-3 text-sm ${status.tipo === 'ok' ? 'border-emerald-500/40 text-emerald-600 dark:text-emerald-400' : 'border-red-500/40 text-red-600 dark:text-red-400'}`}>
-          {status.tipo === 'ok' ? <CheckCircle2 className="h-4 w-4 mt-0.5" /> : <AlertCircle className="h-4 w-4 mt-0.5" />}<span>{status.msg}</span>
-        </div>
+      {/* Uso do teto de 2000 requisições/hora por provedor */}
+      {budget.length > 0 && (
+        <KpiFaixa colunas={3} className="mb-0">
+          {budget.map((b) => {
+            const pct = b.limite > 0 ? Math.min(100, (b.req_hora / b.limite) * 100) : 0;
+            return (
+              <Kpi
+                key={b.provedor}
+                rotulo={provLabel(b.provedor)}
+                valor={b.req_hora.toLocaleString('pt-BR')}
+                unidade={`de ${b.limite.toLocaleString('pt-BR')} req./hora`}
+                detalhe={`${b.usinas_ativas} usina${b.usinas_ativas === 1 ? '' : 's'} ligada${b.usinas_ativas === 1 ? '' : 's'} · sobra ${b.folga.toLocaleString('pt-BR')}`}
+                tom={tomBudget(pct)}
+              />
+            );
+          })}
+        </KpiFaixa>
       )}
 
-      {/* Budget por provedor */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        {budget.length === 0 && <div className="col-span-full rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">Nenhuma usina configurada ainda.</div>}
-        {budget.map((b) => {
-          const pct = Math.min(100, (b.req_hora / b.limite) * 100);
-          const cor = pct >= 90 ? 'bg-red-500' : pct >= 70 ? 'bg-amber-500' : 'bg-emerald-500';
-          return (
-            <Card key={b.provedor}><CardContent className="p-4">
-              <div className="flex justify-between items-baseline">
-                <span className="font-medium">{provLabel(b.provedor)}</span>
-                <span className="text-xs text-muted-foreground">{b.usinas_ativas} usina(s) ativa(s)</span>
-              </div>
-              <div className="mt-2 text-sm"><b>{b.req_hora}</b> / {b.limite} req/h</div>
-              <div className="mt-1 h-2 rounded bg-muted overflow-hidden"><div className={`h-full ${cor}`} style={{ width: `${pct}%` }} /></div>
-              <div className="mt-1 text-xs text-muted-foreground">folga: {b.folga} req/h</div>
-            </CardContent></Card>
-          );
-        })}
-      </div>
-
-      {/* Adicionar */}
-      <Card><CardContent className="p-4">
-        <div className="grid grid-cols-1 md:grid-cols-6 gap-2 items-end">
-          <div className="md:col-span-2">
-            <label className="text-xs text-muted-foreground">Usina (sem config)</label>
+      <Painel
+        titulo="Adicionar usina ao sync"
+        descricao="De qual nuvem puxar a geração e com que frequência. Cada provedor aceita até 2000 requisições por hora; acima disso a configuração é recusada."
+      >
+        <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-6">
+          <CampoForm rotulo="Usina (ainda fora do sync)" className="sm:col-span-2">
             <Select value={novo.unidadeId} onValueChange={(v) => setNovo((s) => ({ ...s, unidadeId: v }))}>
-              <SelectTrigger><SelectValue placeholder={disp.length ? 'Selecionar…' : 'Todas já configuradas'} /></SelectTrigger>
+              <SelectTrigger><SelectValue placeholder={disp.length ? 'Selecionar usina' : 'Todas já estão no sync'} /></SelectTrigger>
               <SelectContent>{disp.map((u) => <SelectItem key={u.unidade_id} value={u.unidade_id}>{u.nome}</SelectItem>)}</SelectContent>
             </Select>
-          </div>
-          <div>
-            <label className="text-xs text-muted-foreground">Provedor</label>
+          </CampoForm>
+          <CampoForm rotulo="Provedor">
             <Select value={novo.provedor} onValueChange={(v) => setNovo((s) => ({ ...s, provedor: v }))}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>{PROVEDORES.map((p) => <SelectItem key={p.v} value={p.v}>{p.l}</SelectItem>)}</SelectContent>
             </Select>
-          </div>
-          <div>
-            <label className="text-xs text-muted-foreground">Planta no provedor</label>
+          </CampoForm>
+          <CampoForm rotulo="Planta no provedor">
             {loadingPlantas || plantasProv.length > 0 ? (
               <Select value={novo.plantaId} onValueChange={(v) => setNovo((s) => ({ ...s, plantaId: v }))}>
-                <SelectTrigger><SelectValue placeholder={loadingPlantas ? 'Buscando…' : 'Selecionar planta…'} /></SelectTrigger>
+                <SelectTrigger><SelectValue placeholder={loadingPlantas ? 'Buscando plantas…' : 'Selecionar planta'} /></SelectTrigger>
                 <SelectContent>
                   {plantasProv.map((p) => (
                     <SelectItem key={p.id} value={p.id}>{p.nome} ({p.id})</SelectItem>
@@ -206,40 +213,48 @@ export function ControleSyncFvPage() {
                 </SelectContent>
               </Select>
             ) : (
-              <Input value={novo.plantaId} onChange={(e) => setNovo((s) => ({ ...s, plantaId: e.target.value }))} placeholder="ID (não listou — digite)" />
+              <Input value={novo.plantaId} onChange={(e) => setNovo((s) => ({ ...s, plantaId: e.target.value }))} placeholder="Código da planta" />
             )}
-          </div>
-          <div>
-            <label className="text-xs text-muted-foreground">Periodicidade</label>
+          </CampoForm>
+          <CampoForm rotulo="Frequência">
             <Select value={String(novo.freq)} onValueChange={(v) => setNovo((s) => ({ ...s, freq: Number(v) }))}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>{FREQS.map((f) => <SelectItem key={f.v} value={String(f.v)}>{f.l}</SelectItem>)}</SelectContent>
             </Select>
-          </div>
-          <div className="flex gap-2 items-end">
-            <div className="flex-1"><label className="text-xs text-muted-foreground">Meta/dia (kWh)</label><Input inputMode="decimal" value={novo.predicao} onChange={(e) => setNovo((s) => ({ ...s, predicao: e.target.value }))} placeholder="opc." /></div>
-            <Button size="sm" onClick={salvarNovo} disabled={!disp.length}><Plus className="h-4 w-4 mr-1" />Adicionar</Button>
-          </div>
+          </CampoForm>
+          <CampoForm rotulo="Meta por dia (kWh)">
+            <Input inputMode="decimal" value={novo.predicao} onChange={(e) => setNovo((s) => ({ ...s, predicao: e.target.value }))} placeholder="Opcional" />
+          </CampoForm>
         </div>
-      </CardContent></Card>
-
-      <div className="flex justify-end">
-        <Button variant="outline" size="sm" onClick={carregar} disabled={loading}><RefreshCw className={`h-4 w-4 mr-1 ${loading ? 'animate-spin' : ''}`} />Atualizar</Button>
-      </div>
+        <div className="mt-4 flex justify-end">
+          <Button onClick={salvarNovo} disabled={!disp.length} className="w-full sm:w-auto">
+            <Plus className="mr-2 h-4 w-4" />Adicionar ao sync
+          </Button>
+        </div>
+      </Painel>
 
       {/* Desktop: só a tabela rola, com a paginação sempre à vista (NEXON-158). */}
-      <div className="sm:flex-1 sm:min-h-64">
-        <BaseTable
-          data={linhas.slice((atual - 1) * limite, atual * limite)}
-          columns={colunas}
-          pagination={{ page: atual, limit: limite, total: linhas.length, totalPages }}
-          loading={loading && configs.length === 0}
-          onPageChange={(syncPage) => setFiltros((f) => ({ ...f, syncPage }))}
-          onLimitChange={(syncLimit) => setFiltros((f) => ({ ...f, syncLimit, syncPage: 1 }))}
-          onDelete={(c: LinhaConfig) => { void remover(c); }}
-          emptyMessage="Nenhuma config."
-        />
-      </div>
+      <section className="sm:flex sm:min-h-64 sm:flex-1 sm:flex-col">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold">Usinas no sync</h2>
+          <BotaoAtualizar onClick={carregar} carregando={loading} />
+        </div>
+        <div className="sm:min-h-0 sm:flex-1">
+          <BaseTable
+            data={linhas.slice((atual - 1) * limite, atual * limite)}
+            columns={colunas}
+            pagination={{ page: atual, limit: limite, total: linhas.length, totalPages }}
+            loading={loading && configs.length === 0}
+            onPageChange={(syncPage) => setFiltros((f) => ({ ...f, syncPage }))}
+            onLimitChange={(syncLimit) => setFiltros((f) => ({ ...f, syncLimit, syncPage: 1 }))}
+            onDelete={(c: LinhaConfig) => { void remover(c); }}
+            error={erro}
+            onRetry={carregar}
+            emptyMessage="Nenhuma usina no sync"
+            emptyDescription="Adicione uma usina acima para começar a puxar a geração da nuvem."
+          />
+        </div>
+      </section>
 
       <InversorNuvemConfig
         fusionUnidades={configs

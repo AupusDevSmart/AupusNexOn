@@ -31,6 +31,7 @@ import { Skeleton } from '@/core/components/ui/skeleton';
 import { ScrollArea } from '@/core/components/ui/scroll-area';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/core/components/ui/select';
 import { BaseEntity, TableColumn, Pagination, TableAction } from '@/core/types/base';
+import { EstadoErro, EstadoVazio } from '@/core/components/common/padrao';
 
 export type CustomAction<T> = TableAction<T>;
 
@@ -66,6 +67,13 @@ interface BaseTableProps<T extends BaseEntity> {
   customActions?: CustomAction<T>[]; // NOVA: Ações customizadas
   emptyMessage?: string;
   emptyIcon?: React.ReactNode;
+  /** Frase de apoio do vazio (o que fazer). */
+  emptyDescription?: React.ReactNode;
+  /** Botão do vazio: "Nova planta", "Limpar filtros" (NEXON-168). */
+  emptyAction?: React.ReactNode;
+  /** Falha ao carregar: mostra o estado de erro no lugar das linhas. */
+  error?: React.ReactNode;
+  onRetry?: () => void;
   // NOVA: Expansão de linha (controlada pelo consumidor, que costuma precisar do
   // id aberto para buscar/recarregar o conteúdo aninhado).
   // Só liga quando renderExpandedRow é fornecido.
@@ -112,6 +120,10 @@ export function BaseTable<T extends BaseEntity>({
   customActions = [], // NOVA: Array de ações customizadas
   emptyMessage = "Nenhum registro encontrado.",
   emptyIcon,
+  emptyDescription,
+  emptyAction,
+  error,
+  onRetry,
   renderExpandedRow,
   expandedRowId = null,
   onRowToggle,
@@ -305,6 +317,22 @@ export function BaseTable<T extends BaseEntity>({
   const valorDaColuna = (column: TableColumn<T>, entity: T) =>
     column.render ? column.render(entity) : String((entity as any)[column.key] ?? '');
 
+  // Vazio e erro no padrão (NEXON-168): ícone, frase, ação.
+  const estadoSemLinhas = error ? (
+    <EstadoErro mensagem={error} onTentarDeNovo={onRetry} />
+  ) : (
+    <EstadoVazio
+      icone={
+        emptyIcon
+          ? () => <span className="inline-flex [&>svg]:!h-5 [&>svg]:!w-5 [&>svg]:!text-current">{emptyIcon}</span>
+          : undefined
+      }
+      titulo={emptyMessage}
+      descricao={emptyDescription}
+      acao={emptyAction}
+    />
+  );
+
   if (loading) {
     return (
       <div className="border rounded-md flex flex-col sm:h-full">
@@ -374,7 +402,7 @@ export function BaseTable<T extends BaseEntity>({
     <div className="tabela-adaptavel border rounded-md bg-card flex flex-col sm:h-full relative min-w-0">
       {/* Loading overlay discreto - aparece sobre a tabela */}
       {loading && (
-        <div className="absolute inset-0 bg-background/50 backdrop-blur-[2px] z-10 flex items-center justify-center rounded-md">
+        <div className="absolute inset-0 bg-background/60 z-10 flex items-center justify-center rounded-md">
           <div className="flex items-center gap-3 bg-card border rounded-lg px-4 py-3 shadow-lg">
             <div className="animate-spin h-5 w-5 border-2 border-primary border-t-transparent rounded-full"></div>
             <span className="text-sm text-muted-foreground">Atualizando...</span>
@@ -406,10 +434,7 @@ export function BaseTable<T extends BaseEntity>({
           interna, que la faz sentido porque sobra espaco. */}
       <div className="p-2 sm:hidden">
         {data.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 py-8 text-center text-muted-foreground">
-            {emptyIcon}
-            <p>{emptyMessage}</p>
-          </div>
+          estadoSemLinhas
         ) : (
           <div className="flex flex-col gap-2">
             {data.map((entity) => {
@@ -518,11 +543,8 @@ export function BaseTable<T extends BaseEntity>({
           <TableBody>
           {data.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={totalColumns} className="text-center py-8 text-muted-foreground">
-                <div className="flex flex-col items-center gap-2">
-                  {emptyIcon}
-                  <p>{emptyMessage}</p>
-                </div>
+              <TableCell colSpan={totalColumns} className="p-0 text-center">
+                {estadoSemLinhas}
               </TableCell>
             </TableRow>
           ) : (

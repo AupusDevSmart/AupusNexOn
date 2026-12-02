@@ -160,7 +160,7 @@ export function RegraNotificacaoModal({ isOpen, mode, regra, onClose, onSuccess 
         <DialogHeader>
           <DialogTitle>{titulo}</DialogTitle>
           <DialogDescription>
-            Quem é avisado, de quê e por qual canal. Os avisos que acontecem aparecem em Alarmes e Eventos.
+            Quem é avisado, de quê e por qual canal. Os avisos que acontecem aparecem em Alarmes e eventos.
           </DialogDescription>
         </DialogHeader>
 

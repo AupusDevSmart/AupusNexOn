@@ -19,7 +19,16 @@ const dataHoraBR = (iso: string) =>
  * NEXON-151: manda (de novo) o link para o usuário criar a senha. Depois de enviar,
  * mostra o link para copiar e mandar por WhatsApp se o e-mail não chegar.
  */
-export function LinkSenhaDialog({ alvo, onFechar }: { alvo: AlvoLinkSenha | null; onFechar: () => void }) {
+export function LinkSenhaDialog({
+  alvo,
+  onFechar,
+  posicao = 'lateral',
+}: {
+  alvo: AlvoLinkSenha | null;
+  onFechar: () => void;
+  /** `centro` quando abre por cima de outra folha (ficha do proprietário). */
+  posicao?: 'lateral' | 'centro';
+}) {
   const [enviando, setEnviando] = useState(false);
   const [resposta, setResposta] = useState<LinkSenhaResposta | null>(null);
   const [copiado, setCopiado] = useState(false);
@@ -56,7 +65,7 @@ export function LinkSenhaDialog({ alvo, onFechar }: { alvo: AlvoLinkSenha | null
 
   return (
     <Dialog open={!!alvo} onOpenChange={(o) => !o && !enviando && onFechar()}>
-      <DialogContent className="w-full max-w-[calc(100vw-2rem)] sm:max-w-md">
+      <DialogContent posicao={posicao} className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Link para criar senha</DialogTitle>
           <DialogDescription>
@@ -74,9 +83,9 @@ export function LinkSenhaDialog({ alvo, onFechar }: { alvo: AlvoLinkSenha | null
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2 text-sm">
               {resposta.enviado ? (
-                <MailCheck className="h-4 w-4 text-emerald-500" />
+                <MailCheck className="h-4 w-4 nx-tom-sucesso nx-tom-texto" />
               ) : (
-                <MailWarning className="h-4 w-4 text-amber-500" />
+                <MailWarning className="h-4 w-4 nx-tom-aviso nx-tom-texto" />
               )}
               <span className="text-muted-foreground">{resposta.enviado ? 'E-mail enviado' : 'E-mail não enviado'}</span>
             </div>

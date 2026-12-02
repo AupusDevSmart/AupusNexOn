@@ -1,4 +1,4 @@
-import { BellRing, BellOff } from 'lucide-react';
+import { StatusBadge } from '@/core/components/common/padrao';
 import { FilterConfig, TableColumn } from '@/types/base';
 import type { RegraNotificacao, RegraNotificacaoLinha } from '@/services/regras-notificacao.services';
 import { CANAIS, EVENTOS, rotuloCanal, rotuloEvento, rotuloPapel } from './constants';
@@ -66,15 +66,11 @@ export const regrasNotificacaoColumns: TableColumn<RegraNotificacaoLinha>[] = [
     label: 'Status',
     render: (r) =>
       r.ativo ? (
-        <div className="flex items-center gap-1 text-green-600 dark:text-green-400">
-          <BellRing className="h-4 w-4" />
-          <span className="text-xs">Ativa</span>
-        </div>
+        <StatusBadge tom="sucesso" ponto>
+          Ativa
+        </StatusBadge>
       ) : (
-        <div className="flex items-center gap-1 text-muted-foreground">
-          <BellOff className="h-4 w-4" />
-          <span className="text-xs">Pausada</span>
-        </div>
+        <StatusBadge tom="neutro">Pausada</StatusBadge>
       ),
   },
 ];

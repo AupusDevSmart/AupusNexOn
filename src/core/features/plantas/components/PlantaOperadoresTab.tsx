@@ -7,14 +7,15 @@ import {
 } from 'react';
 import {
   Trash2,
-  UserPlus,
-  AlertCircle,
   Loader2,
   Search,
   Plus,
   Undo2,
 } from 'lucide-react';
 import { Button } from '@/core/components/ui/button';
+import { ComDica } from '@/components/ui/com-dica';
+import { Aviso, StatusBadge } from '@/core/components/common/padrao';
+import { Skeleton } from '@/core/components/ui/skeleton';
 import { Input } from '@/core/components/ui/input';
 import { useHttpClient } from '@/core/context/hooks';
 
@@ -223,8 +224,8 @@ export const PlantaOperadoresTab = forwardRef<
         <p className="text-xs text-muted-foreground">
           Operadores com acesso a esta planta. Vincular aqui libera todos os equipamentos da planta.
           {hasPendingChanges() && !readOnly && (
-            <span className="ml-1 text-amber-700 dark:text-amber-400 font-medium">
-              · alteracoes pendentes (salvas no &quot;Salvar Alteracoes&quot;)
+            <span className="ml-1 font-medium nx-tom-aviso nx-tom-texto">
+              · alterações pendentes (valem ao salvar a planta)
             </span>
           )}
         </p>
@@ -234,10 +235,7 @@ export const PlantaOperadoresTab = forwardRef<
       </div>
 
       {error && (
-        <div className="p-3 bg-red-50 border border-red-200 rounded-md dark:bg-red-950 dark:border-red-800 flex items-start gap-2">
-          <AlertCircle className="h-4 w-4 text-red-600 mt-0.5 shrink-0" />
-          <p className="text-xs text-red-700 dark:text-red-300">{error}</p>
-        </div>
+        <Aviso tom="perigo">{error}</Aviso>
       )}
 
       {/* VINCULADOS */}
@@ -246,12 +244,12 @@ export const PlantaOperadoresTab = forwardRef<
           Vinculados ({vinculadosEfetivos.length})
         </div>
         {loading ? (
-          <div className="text-sm text-muted-foreground flex items-center gap-2 py-2">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Carregando...
+          <div className="space-y-2 py-2" aria-busy="true">
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
           </div>
         ) : vinculadosEfetivos.length === 0 ? (
-          <div className="text-sm text-muted-foreground italic py-2">
+          <div className="text-sm text-muted-foreground py-2">
             Nenhum operador vinculado.
           </div>
         ) : (
@@ -262,16 +260,14 @@ export const PlantaOperadoresTab = forwardRef<
                 <li
                   key={v.id}
                   className={`px-3 py-2 flex items-center justify-between ${
-                    pendingAdd ? 'bg-emerald-50 dark:bg-emerald-950/30' : ''
+                    pendingAdd ? 'bg-muted/40' : ''
                   }`}
                 >
                   <div className="min-w-0">
                     <div className="text-sm font-medium truncate flex items-center gap-2">
                       {v.usuario.nome}
                       {pendingAdd && (
-                        <span className="text-[10px] uppercase tracking-wide bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-300 px-1.5 py-0.5 rounded">
-                          a adicionar
-                        </span>
+                        <StatusBadge tom="sucesso">A adicionar</StatusBadge>
                       )}
                     </div>
                     {v.usuario.email && (
@@ -281,15 +277,18 @@ export const PlantaOperadoresTab = forwardRef<
                     )}
                   </div>
                   {!readOnly && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => removerLocal(v.usuario_id)}
-                      className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950 shrink-0"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
+                    <ComDica dica="Remover operador">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label="Remover operador"
+                        onClick={() => removerLocal(v.usuario_id)}
+                        className="text-destructive hover:bg-destructive/10 hover:text-destructive shrink-0"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </ComDica>
                   )}
                 </li>
               );
@@ -300,10 +299,10 @@ export const PlantaOperadoresTab = forwardRef<
         {/* Items que vao ser removidos (visualmente exibidos com opcao de desfazer) */}
         {pendingRemoves.size > 0 && !readOnly && (
           <div className="mt-2 space-y-1">
-            <div className="text-xs font-medium text-amber-700 dark:text-amber-400">
+            <div className="text-xs font-medium nx-tom-aviso nx-tom-texto">
               A remover ({pendingRemoves.size})
             </div>
-            <ul className="border border-amber-200 dark:border-amber-800 rounded-md divide-y divide-amber-200 dark:divide-amber-800 bg-amber-50/50 dark:bg-amber-950/30">
+            <ul className="nx-tom-aviso nx-tom-fundo rounded-md border divide-y text-foreground">
               {Array.from(pendingRemoves).map((uid) => {
                 const original = vinculosOriginais.find(
                   (v) => v.usuario_id.trim() === uid,
@@ -324,16 +323,18 @@ export const PlantaOperadoresTab = forwardRef<
                         </div>
                       )}
                     </div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => desfazerRemover(uid)}
-                      className="text-muted-foreground hover:text-foreground shrink-0"
-                      title="Desfazer remocao"
-                    >
-                      <Undo2 className="h-3.5 w-3.5" />
-                    </Button>
+                    <ComDica dica="Desfazer remoção">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label="Desfazer remoção"
+                        onClick={() => desfazerRemover(uid)}
+                        className="text-muted-foreground hover:text-foreground shrink-0"
+                      >
+                        <Undo2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </ComDica>
                   </li>
                 );
               })}
@@ -347,7 +348,7 @@ export const PlantaOperadoresTab = forwardRef<
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <label className="text-xs font-medium text-muted-foreground">
-              Disponiveis ({disponiveis.length})
+              Disponíveis ({disponiveis.length})
             </label>
             {loadingOperadores && (
               <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />
@@ -356,7 +357,7 @@ export const PlantaOperadoresTab = forwardRef<
           <div className="relative">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
             <Input
-              placeholder="Filtrar por nome ou email..."
+              placeholder="Filtrar por nome ou e-mail..."
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
               disabled={loadingOperadores}
@@ -372,10 +373,10 @@ export const PlantaOperadoresTab = forwardRef<
             ) : disponiveis.length === 0 ? (
               <div className="px-3 py-2 text-xs text-muted-foreground">
                 {todosOperadores.length === 0
-                  ? 'Nenhum usuario com role "operador" encontrado.'
+                  ? 'Nenhum operador cadastrado.'
                   : busca.trim()
                   ? 'Nenhum operador bate com o filtro.'
-                  : 'Todos os operadores ja estao vinculados a esta planta.'}
+                  : 'Todos os operadores já estão vinculados a esta planta.'}
               </div>
             ) : (
               disponiveis.map((u) => (

@@ -1,6 +1,7 @@
 // src/features/plantas/components/ProprietarioSelector.tsx - ATUALIZADO COM COMBOBOX
 import React, { useEffect, useState } from 'react';
-import { Building2, User, Loader2, AlertCircle } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
+import { Aviso } from '@/core/components/common/padrao';
 import { Button } from '@/core/components/ui/button';
 import { Combobox, ComboboxOption } from '@/core/components/ui/combobox';
 import { useProprietariosForPlantas, useHttpClient } from '@/core/context/hooks';
@@ -109,24 +110,17 @@ export function ProprietarioSelector({ value, onChange, disabled }: Proprietario
   if (error) {
     return (
       <div className="space-y-2">
-        <div className="p-3 border border-red-200 rounded-md bg-red-50">
-          <div className="flex items-center gap-2 text-red-700 mb-2">
-            <AlertCircle className="h-4 w-4" />
-            <span className="text-sm font-medium">Erro ao carregar</span>
-          </div>
-          <p className="text-xs text-red-600 mb-3">
-            {error}
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleReload}
-            className="border-red-300 text-red-700 hover:bg-red-100"
-          >
-            Tentar Novamente
-          </Button>
-        </div>
+        <Aviso
+          tom="perigo"
+          titulo="Não foi possível carregar os proprietários"
+          acao={
+            <Button type="button" variant="outline" size="sm" onClick={handleReload}>
+              Tentar de novo
+            </Button>
+          }
+        >
+          {error}
+        </Aviso>
       </div>
     );
   }
@@ -145,17 +139,9 @@ export function ProprietarioSelector({ value, onChange, disabled }: Proprietario
 
       {/* ✅ Aviso se não houver proprietários */}
       {proprietarios.length === 0 && !loading && !error && (
-        <div className="p-3 bg-amber-50 border border-amber-200 rounded-md">
-          <div className="flex items-center gap-2 text-amber-700">
-            <AlertCircle className="h-4 w-4" />
-            <span className="text-sm font-medium">
-              Nenhum proprietário encontrado
-            </span>
-          </div>
-          <p className="text-xs text-amber-600 mt-1">
-            Certifique-se de que existem usuários cadastrados com perfil de proprietário, admin ou gerente.
-          </p>
-        </div>
+        <Aviso tom="aviso" titulo="Nenhum proprietário cadastrado">
+          Cadastre o proprietário em Usuários e permissões antes de criar a planta.
+        </Aviso>
       )}
     </div>
   );

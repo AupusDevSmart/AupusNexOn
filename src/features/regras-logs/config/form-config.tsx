@@ -5,7 +5,8 @@ import { RegrasLogsService, CampoMqtt } from '@/services/regras-logs.services';
 import { PlantasService } from '@/services/plantas.services';
 import { getUnidadesByPlanta } from '@/services/unidades.services';
 import { equipamentosApi } from '@/services/equipamentos.services';
-import { OPERADORES, SEVERIDADES } from '../types';
+import { OPERADORES, SEVERIDADE_ROTULO, SEVERIDADES } from '../types';
+import { SeloSeveridade } from '../components/SeloSeveridade';
 
 const PlantaUnidadeEquipamentoSelector = ({ value, onChange, disabled, onMultipleChange, formData }: any) => {
   const [plantas, setPlantas] = useState<any[]>([]);
@@ -302,12 +303,12 @@ const SeveridadeSelector = ({ value, onChange, disabled }: any) => {
   if (disabled) {
     return (
       <div className="flex items-center p-3 border rounded-md bg-muted/30">
-        <span className="text-sm font-medium">{value || 'N/A'}</span>
+        {value ? <SeloSeveridade severidade={value} /> : <span className="text-sm text-muted-foreground">—</span>}
       </div>
     );
   }
 
-  const options = SEVERIDADES.map((s) => ({ value: s, label: s }));
+  const options = SEVERIDADES.map((s) => ({ value: s, label: SEVERIDADE_ROTULO[s] ?? s }));
 
   return (
     <Combobox
@@ -382,7 +383,7 @@ export const regrasLogsFormFields: FormField[] = [
   } as any,
   {
     key: 'nome',
-    label: 'Nome da Regra',
+    label: 'Nome da regra',
     type: 'text',
     required: true,
     placeholder: 'Ex: Tensao baixa fase A',
@@ -439,7 +440,7 @@ export const regrasLogsFormFields: FormField[] = [
   } as any,
   {
     key: 'cooldown_minutos',
-    label: 'Cooldown (minutos)',
+    label: 'Intervalo entre avisos (minutos)',
     type: 'number',
     required: true,
     defaultValue: 5,
@@ -449,7 +450,7 @@ export const regrasLogsFormFields: FormField[] = [
   },
   {
     key: 'ativo',
-    label: 'Ativo',
+    label: 'Ativa',
     type: 'checkbox',
     defaultValue: true,
     group: 'configuracao',
@@ -459,12 +460,12 @@ export const regrasLogsFormFields: FormField[] = [
 export const regrasLogsFormGroups = [
   {
     key: 'equipamento_mqtt',
-    title: 'Equipamento e Tipo',
+    title: 'Equipamento e tipo',
     fields: ['equipamento_id', 'tipo', 'campo_json'],
   },
   {
     key: 'configuracao',
-    title: 'Configuracao da Regra',
+    title: 'Configuração da regra',
     fields: ['nome', 'operador', 'valor', 'minutos', 'mensagem', 'severidade', 'cooldown_minutos', 'ativo'],
   },
 ];

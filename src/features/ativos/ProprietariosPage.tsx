@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Briefcase, Factory, KeyRound, Loader2, Mail, MapPin, Pencil, Phone, RefreshCw } from 'lucide-react';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Briefcase, Factory, KeyRound, Loader2, Mail, MapPin, Phone } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { ComDica } from '@/components/ui/com-dica';
+import { BotaoAtualizar, Campo, Secao } from '@/core/components/common/padrao';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -92,15 +94,6 @@ const colunas: TableColumn<Proprietario>[] = [
   },
 ];
 
-function Campo({ rotulo, children }: { rotulo: string; children: React.ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-xs uppercase tracking-wide text-muted-foreground">{rotulo}</dt>
-      <dd className="mt-0.5 text-sm text-foreground break-words">{children || <span className="text-muted-foreground">Não informado</span>}</dd>
-    </div>
-  );
-}
-
 /** Ficha do proprietário: o cadastro completo (só leitura) e os atalhos para plantas e instalações. */
 function FichaProprietario({ p, onFechar }: { p: Proprietario | null; onFechar: () => void }) {
   const navigate = useNavigate();
@@ -137,87 +130,79 @@ function FichaProprietario({ p, onFechar }: { p: Proprietario | null; onFechar: 
   const cidadeUf = p?.cidade ? `${p.cidade}${p.estado ? `/${p.estado}` : ''}` : p?.estado;
   const doc = p?.cpf_cnpj ? `${p.tipo === 'pessoa_juridica' ? 'CNPJ' : 'CPF'} ${exibirCpfCnpj(p.cpf_cnpj)}` : 'CPF/CNPJ não informado';
 
+  const naoInformado = <span className="text-muted-foreground">Não informado</span>;
+
   return (
-    <Sheet open={!!p} onOpenChange={(aberto) => !aberto && onFechar()}>
-      <SheetContent className="w-full sm:max-w-md overflow-y-auto">
+    <Dialog open={!!p} onOpenChange={(aberto) => !aberto && onFechar()}>
+      <DialogContent className="sm:max-w-md">
         {p && (
           <>
-            <SheetHeader>
-              <SheetTitle className="flex items-center gap-2">
+            <DialogHeader className="pr-6">
+              <DialogTitle className="flex min-w-0 items-center gap-2">
                 <Briefcase className="h-5 w-5 shrink-0 text-muted-foreground" />
-                <span className="truncate" title={p.nome}>{p.nome}</span>
-              </SheetTitle>
-              <SheetDescription className="tabular-nums">
+                <span className="truncate">{p.nome}</span>
+              </DialogTitle>
+              <DialogDescription className="tabular-nums">
                 {doc}
                 {p.status && p.status !== 'Ativo' ? ` · ${p.status}` : ''}
-              </SheetDescription>
-            </SheetHeader>
+              </DialogDescription>
+            </DialogHeader>
 
-            <div className="mt-6 flex flex-col gap-6">
-              <section className="flex flex-col gap-3">
-                <h3 className="text-sm font-semibold">Contato</h3>
+            <div className="flex flex-col gap-6">
+              <Secao titulo="Contato">
                 <dl className="grid gap-3">
                   <Campo rotulo="E-mail">
-                    {p.email && (
+                    {p.email ? (
                       <a href={`mailto:${p.email}`} className="inline-flex items-center gap-1.5 hover:underline">
                         <Mail className="h-3.5 w-3.5 shrink-0" />
                         {p.email}
                       </a>
+                    ) : (
+                      naoInformado
                     )}
                   </Campo>
                   <Campo rotulo="Telefone">
-                    {p.telefone && (
+                    {p.telefone ? (
                       <a href={`tel:${p.telefone.replace(/[^\d+]/g, '')}`} className="inline-flex items-center gap-1.5 hover:underline tabular-nums">
                         <Phone className="h-3.5 w-3.5 shrink-0" />
                         {exibirTelefone(p.telefone)}
                       </a>
+                    ) : (
+                      naoInformado
                     )}
                   </Campo>
                   {p.instagram && <Campo rotulo="Instagram">{p.instagram}</Campo>}
                 </dl>
-              </section>
+              </Secao>
 
               {podeReenviarSenha && (
-                <section className="flex flex-col gap-3">
-                  <h3 className="text-sm font-semibold">Acesso</h3>
+                <Secao titulo="Acesso">
                   <div className="flex flex-wrap gap-2">
-                    <button
-                      className="btn-minimal-outline"
-                      disabled={!p.email}
-                      title={p.email ? 'Ele mesmo cria a senha pelo link' : 'Cadastre um e-mail para mandar o link'}
-                      onClick={() => setLinkSenhaAberto(true)}
-                    >
-                      <Mail className="h-4 w-4 mr-2" />
-                      Enviar link para criar senha
-                    </button>
-                    <button
-                      className="btn-minimal-outline"
-                      disabled={!p.email || enviandoSenha}
-                      title={p.email ? undefined : 'Cadastre um e-mail para reenviar a senha'}
-                      onClick={() => setConfirmarSenha(true)}
-                    >
-                      <KeyRound className="h-4 w-4 mr-2" />
-                      Reenviar senha por e-mail
-                    </button>
+                    <ComDica dica={p.email ? 'Ele mesmo cria a senha pelo link' : 'Cadastre um e-mail para mandar o link'} desabilitado={!p.email}>
+                      <button className="btn-minimal-outline" disabled={!p.email} onClick={() => setLinkSenhaAberto(true)}>
+                        <Mail className="h-4 w-4 mr-2" />
+                        Enviar link para criar senha
+                      </button>
+                    </ComDica>
+                    <ComDica dica={p.email ? undefined : 'Cadastre um e-mail para reenviar a senha'} desabilitado={!p.email || enviandoSenha}>
+                      <button className="btn-minimal-outline" disabled={!p.email || enviandoSenha} onClick={() => setConfirmarSenha(true)}>
+                        <KeyRound className="h-4 w-4 mr-2" />
+                        Reenviar senha por e-mail
+                      </button>
+                    </ComDica>
                   </div>
-                </section>
+                </Secao>
               )}
 
-              <section className="flex flex-col gap-3">
-                <h3 className="text-sm font-semibold">Endereço</h3>
+              <Secao titulo="Endereço">
                 <dl className="grid gap-3 sm:grid-cols-2">
-                  <div className="sm:col-span-2">
-                    <Campo rotulo="Logradouro">{p.endereco}</Campo>
-                  </div>
-                  <Campo rotulo="Cidade/UF">{cidadeUf}</Campo>
-                  <Campo rotulo="CEP">{p.cep && <span className="tabular-nums">{p.cep}</span>}</Campo>
+                  <Campo rotulo="Logradouro" className="sm:col-span-2">{p.endereco || naoInformado}</Campo>
+                  <Campo rotulo="Cidade/UF">{cidadeUf || naoInformado}</Campo>
+                  <Campo rotulo="CEP">{p.cep ? <span className="tabular-nums">{p.cep}</span> : naoInformado}</Campo>
                 </dl>
-              </section>
+              </Secao>
 
-              <section className="flex flex-col gap-3">
-                <h3 className="text-sm font-semibold">
-                  Plantas <span className="font-normal text-muted-foreground tabular-nums">({p.totalPlantas ?? 0})</span>
-                </h3>
+              <Secao titulo={`Plantas (${p.totalPlantas ?? 0})`}>
                 <div className="flex flex-wrap gap-2">
                   <button className="btn-minimal-outline" onClick={() => ir(`/cadastros/plantas?proprietarioId=${p.id.trim()}`)}>
                     <Factory className="h-4 w-4 mr-2" />
@@ -228,14 +213,13 @@ function FichaProprietario({ p, onFechar }: { p: Proprietario | null; onFechar: 
                     Ver instalações
                   </button>
                 </div>
-              </section>
+              </Secao>
 
               {podeEditar && (
-                <p className="text-xs text-muted-foreground border-t pt-4">
+                <p className="border-t pt-4 text-xs text-muted-foreground">
                   Para alterar estes dados, edite a pessoa em{' '}
-                  <button className="inline-flex items-center gap-1 text-foreground hover:underline" onClick={() => ir('/cadastros/usuarios')}>
-                    <Pencil className="h-3 w-3" />
-                    Usuários e Permissões
+                  <button type="button" className="font-medium text-primary hover:underline" onClick={() => ir('/cadastros/usuarios')}>
+                    Usuários e permissões
                   </button>
                   .
                 </p>
@@ -243,7 +227,7 @@ function FichaProprietario({ p, onFechar }: { p: Proprietario | null; onFechar: 
             </div>
           </>
         )}
-      </SheetContent>
+      </DialogContent>
       <AlertDialog open={confirmarSenha} onOpenChange={(v) => !enviandoSenha && setConfirmarSenha(v)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -269,10 +253,11 @@ function FichaProprietario({ p, onFechar }: { p: Proprietario | null; onFechar: 
         </AlertDialogContent>
       </AlertDialog>
       <LinkSenhaDialog
+        posicao="centro"
         alvo={linkSenhaAberto && p ? { id: p.id.trim(), nome: p.nome, email: p.email ?? null } : null}
         onFechar={() => setLinkSenhaAberto(false)}
       />
-    </Sheet>
+    </Dialog>
   );
 }
 
@@ -284,12 +269,14 @@ export default function ProprietariosPage() {
   const paginaAtual = paginaValida(filtros.page);
   const [lista, setLista] = useState<Proprietario[]>([]);
   const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState<string | null>(null);
   const [aberto, setAberto] = useState<Proprietario | null>(null);
   const requisicao = useRef(0);
 
   const carregar = useCallback(async () => {
     const minha = ++requisicao.current;
     setCarregando(true);
+    setErro(null);
     try {
       const res = await api.get('/plantas/proprietarios');
       if (minha !== requisicao.current) return;
@@ -299,9 +286,7 @@ export default function ProprietariosPage() {
       // aqui ficam só os proprietários de fato e quem tem planta no nome.
       setLista(itens.filter((p) => p.role === 'proprietario' || (p.totalPlantas ?? 0) > 0));
     } catch {
-      if (minha === requisicao.current) {
-        toast({ title: 'Não foi possível carregar os proprietários', variant: 'destructive' });
-      }
+      if (minha === requisicao.current) setErro('Não foi possível carregar os proprietários.');
     } finally {
       if (minha === requisicao.current) setCarregando(false);
     }
@@ -348,7 +333,12 @@ export default function ProprietariosPage() {
     <Layout>
       <Layout.Main>
         <div className="flex flex-col w-full sm:h-full">
-          <TitleCard title="Proprietários" description="Donos das plantas e quantas plantas cada um tem" />
+          <TitleCard
+            title="Proprietários"
+            icon={Briefcase}
+            count={carregando && lista.length === 0 ? undefined : filtrados.length}
+            description="Donos das plantas e quantas plantas cada um tem"
+          />
 
           <div className="flex flex-col lg:flex-row gap-3 mb-6 lg:items-start">
             <div className="flex-1">
@@ -358,16 +348,7 @@ export default function ProprietariosPage() {
                 onFilterChange={(novos: Partial<typeof inicial>) => setFiltros((f) => ({ ...f, ...novos, page: 1 }))}
               />
             </div>
-            <div className="flex flex-row gap-2 w-full lg:w-auto">
-              <button
-                onClick={() => void carregar()}
-                disabled={carregando}
-                className="btn-minimal-outline flex-1 lg:flex-none whitespace-nowrap"
-              >
-                <RefreshCw className={`h-4 w-4 md:mr-2 ${carregando ? 'animate-spin' : ''}`} />
-                <span className="hidden md:inline">Atualizar</span>
-              </button>
-            </div>
+            <BotaoAtualizar onClick={() => void carregar()} carregando={carregando} />
           </div>
 
           <div className="sm:flex-1 sm:min-h-64">
@@ -393,12 +374,22 @@ export default function ProprietariosPage() {
                   handler: (p) => navigate(`/ativos/instalacoes?proprietarioId=${p.id.trim()}`),
                 },
               ]}
+              error={erro && lista.length === 0 ? erro : undefined}
+              onRetry={() => void carregar()}
               emptyMessage={
                 filtros.search
                   ? `Nenhum proprietário encontrado para "${filtros.search}".`
-                  : 'Nenhum proprietário encontrado.'
+                  : 'Nenhum proprietário cadastrado.'
               }
+              emptyDescription={filtros.search ? undefined : 'O proprietário é cadastrado em Usuários e permissões.'}
               emptyIcon={<Briefcase className="h-8 w-8 text-muted-foreground/50" />}
+              emptyAction={
+                filtros.search ? (
+                  <button type="button" className="btn-minimal-outline" onClick={() => setFiltros((f) => ({ ...f, search: '', page: 1 }))}>
+                    Limpar busca
+                  </button>
+                ) : undefined
+              }
             />
           </div>
         </div>
