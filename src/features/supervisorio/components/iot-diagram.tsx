@@ -892,6 +892,15 @@ export function IoTDiagram({ unidadeId, unidadeNome }: IoTDiagramProps) {
     const linkavel =
       ['inversor', 'power_meter', 'medidor_comum', 'medidor_ssu', 'rele_protecao', 'bomba', 'carregador'].includes(tipo);
     if (!linkavel) return;
+    // Relé de proteção é só-IoT: não existe relé no unifilar pra escolher (a lista vinha
+    // sempre vazia). O equipamento dele é criado no save (ensureDeviceEquipamentos) e a
+    // ligação com o DJ (status CB Open/Closed, comando) é feita em "Configurar I/O".
+    if (tipo === 'rele_protecao') {
+      import('sonner').then(({ toast }) =>
+        toast.info('Relé adicionado. Para ligar ao disjuntor (status e comando), selecione o relé e use "Configurar I/O".'),
+      );
+      return;
+    }
     const lista = tipo === 'power_meter'
       ? await listarDisjuntoresScs().catch(() => [])
       : isMedConcComp(tipo)
