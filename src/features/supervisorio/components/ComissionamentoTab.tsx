@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { CheckCircle2, AlertTriangle, XCircle, Circle, RefreshCw, ClipboardCheck, ChevronRight } from "lucide-react";
 import { Expandir } from "@/components/ui/expandir";
 import { cn } from "@/lib/utils";
+import { ComDica } from "@/components/ui/com-dica";
 
 /**
  * Aba COMISSIONAMENTO do sinóptico. NÚCLEO = conferência humana: o instalador compara os
@@ -479,8 +480,10 @@ export function ComissionamentoTab({
                             <img src={fotoSrc(f.url)} alt={f.nome || "foto"} className="w-full h-24 object-cover rounded border border-border" />
                           </a>
                           {isAdmin && (
-                            <button onClick={() => removerFoto(f.url)} title="Remover"
-                              className="absolute top-1 right-1 bg-black/60 text-white rounded-full w-5 h-5 touch:w-8 touch:h-8 touch:text-base text-xs leading-none mouse:opacity-0 mouse:group-hover:opacity-100">×</button>
+                            <ComDica dica="Remover foto">
+                              <button onClick={() => removerFoto(f.url)} aria-label="Remover foto"
+                                className="absolute top-1 right-1 bg-black/60 text-white rounded-full w-5 h-5 touch:w-8 touch:h-8 touch:text-base text-xs leading-none mouse:opacity-0 mouse:group-hover:opacity-100">×</button>
+                            </ComDica>
                           )}
                           {f.em && <span className="block text-[10px] text-muted-foreground truncate mt-0.5">{new Date(f.em).toLocaleString("pt-BR")}</span>}
                         </div>

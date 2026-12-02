@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { CentroCusto } from '@/types/dtos/financeiro';
+import { ComDica } from '@/components/ui/com-dica';
 
 interface CentrosCustoTableProps {
   centros: CentroCusto[];
@@ -313,20 +314,26 @@ export function CentrosCustoTable({
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex items-center justify-end space-x-1">
-                      <Button 
-                        variant="ghost" 
-                        size="sm"
-                        onClick={() => onViewItem(centro)}
-                      >
-                        <Eye className="h-4 w-4" />
-                      </Button>
-                      <Button 
-                        variant="ghost" 
-                        size="sm"
-                        onClick={() => onEditItem(centro)}
-                      >
-                        <Edit className="h-4 w-4" />
-                      </Button>
+                      <ComDica dica="Ver detalhes">
+                        <Button 
+                          aria-label="Ver detalhes"
+                          variant="ghost" 
+                          size="sm"
+                          onClick={() => onViewItem(centro)}
+                        >
+                          <Eye className="h-4 w-4" />
+                        </Button>
+                      </ComDica>
+                      <ComDica dica="Editar">
+                        <Button 
+                          aria-label="Editar"
+                          variant="ghost" 
+                          size="sm"
+                          onClick={() => onEditItem(centro)}
+                        >
+                          <Edit className="h-4 w-4" />
+                        </Button>
+                      </ComDica>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -344,14 +351,17 @@ export function CentrosCustoTable({
           </div>
           
           <div className="flex items-center space-x-2">
-            <Button 
-              variant="outline" 
-              size="sm" 
-              onClick={() => goToPage(currentPage - 1)}
-              disabled={currentPage === 1}
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
+            <ComDica dica="Página anterior" desabilitado={currentPage === 1}>
+              <Button 
+                aria-label="Página anterior"
+                variant="outline" 
+                size="sm" 
+                onClick={() => goToPage(currentPage - 1)}
+                disabled={currentPage === 1}
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+            </ComDica>
             
             <div className="flex items-center space-x-1">
               {Array.from({ length: totalPages }, (_, i) => i + 1)
@@ -391,14 +401,17 @@ export function CentrosCustoTable({
                 })}
             </div>
             
-            <Button 
-              variant="outline" 
-              size="sm" 
-              onClick={() => goToPage(currentPage + 1)}
-              disabled={currentPage === totalPages}
-            >
-              <ChevronRight className="h-4 w-4" />
-            </Button>
+            <ComDica dica="Próxima página" desabilitado={currentPage === totalPages}>
+              <Button 
+                aria-label="Próxima página"
+                variant="outline" 
+                size="sm" 
+                onClick={() => goToPage(currentPage + 1)}
+                disabled={currentPage === totalPages}
+              >
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </ComDica>
           </div>
         </div>
       )}

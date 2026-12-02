@@ -22,6 +22,7 @@ import {
 import { Equipamento } from '../../types';
 import { ComponenteUARModal } from './ComponenteUARModal';
 import { useEquipamentos } from '@/core/context/hooks';
+import { ComDica } from '@/components/ui/com-dica';
 
 interface GerenciarUARsModalProps {
   isOpen: boolean;
@@ -298,27 +299,33 @@ export const GerenciarUARsModal: React.FC<GerenciarUARsModalProps> = ({
                   </div>
 
                   <div className="flex gap-0.5 text-muted-foreground transition-colors">
-                    <button
-                      onClick={() => handleVisualizarUAR(uar)}
-                      className="btn-minimal-ghost h-8 w-8 p-0"
-                      title="Visualizar detalhes"
-                    >
-                      <Eye className="h-3.5 w-3.5 shrink-0" />
-                    </button>
-                    <button
-                      onClick={() => handleEditarUAR(uar)}
-                      className="btn-minimal-ghost h-8 w-8 p-0"
-                      title="Editar"
-                    >
-                      <Edit className="h-3.5 w-3.5 shrink-0" />
-                    </button>
-                    <button
-                      onClick={() => handleRemoverUAR(uar.id)}
-                      className="btn-minimal-ghost h-8 w-8 p-0 hover:text-destructive"
-                      title="Remover"
-                    >
-                      <Trash2 className="h-3.5 w-3.5 shrink-0" />
-                    </button>
+                    <ComDica dica="Visualizar detalhes">
+                      <button
+                        aria-label="Visualizar detalhes"
+                        onClick={() => handleVisualizarUAR(uar)}
+                        className="btn-minimal-ghost h-8 w-8 p-0"
+                      >
+                        <Eye className="h-3.5 w-3.5 shrink-0" />
+                      </button>
+                    </ComDica>
+                    <ComDica dica="Editar">
+                      <button
+                        aria-label="Editar"
+                        onClick={() => handleEditarUAR(uar)}
+                        className="btn-minimal-ghost h-8 w-8 p-0"
+                      >
+                        <Edit className="h-3.5 w-3.5 shrink-0" />
+                      </button>
+                    </ComDica>
+                    <ComDica dica="Remover">
+                      <button
+                        aria-label="Remover"
+                        onClick={() => handleRemoverUAR(uar.id)}
+                        className="btn-minimal-ghost h-8 w-8 p-0 hover:text-destructive"
+                      >
+                        <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                      </button>
+                    </ComDica>
                   </div>
                 </div>
               </div>

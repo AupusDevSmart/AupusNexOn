@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Plus, X } from 'lucide-react';
 import { equipamentosApi } from '@/services/equipamentos.services';
 import { equipamentoPontosApi, type EquipamentoPonto } from '@/services/equipamento-pontos.services';
+import { ComDica } from '@/components/ui/com-dica';
 
 // coil/func = OVERRIDE por instância do endereço Modbus do comando (o catálogo é só default).
 // addr/count/value: comandos FC15 (write multiple coils / DPC double-bit, ex: CB-1 do
@@ -282,9 +283,11 @@ export const DeviceIoConfigModal: React.FC<DeviceIoConfigModalProps> = ({
                       </Button>
                     ) : <span />}
                     {/* remover */}
-                    <Button size="sm" variant="ghost" className="h-7 w-7 p-0 shrink-0" onClick={() => removeLink(l.key)} title="Remover link">
-                      <X className="h-3.5 w-3.5" />
-                    </Button>
+                    <ComDica dica="Remover link">
+                      <Button aria-label="Remover link" size="sm" variant="ghost" className="h-7 w-7 p-0 shrink-0" onClick={() => removeLink(l.key)}>
+                        <X className="h-3.5 w-3.5" />
+                      </Button>
+                    </ComDica>
                   </div>
                 );
               })}

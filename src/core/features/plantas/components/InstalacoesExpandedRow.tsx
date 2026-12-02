@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Button } from '@/core/components/ui/button';
 import { Eye, Pencil } from 'lucide-react';
 import type { Unidade } from '@/core/features/unidades/types';
+import { ComDica } from '@/components/ui/com-dica';
 
 /**
  * Instalacoes de uma planta, dentro da linha expandida da tabela de plantas.
@@ -136,25 +137,29 @@ export function InstalacoesExpandedRow({
                 um botão, e sem isso a coluna encolhia e desalinhava do
                 cabeçalho. */}
             <div className="flex w-[3.75rem] items-center justify-end gap-0.5 flex-shrink-0">
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7"
-                onClick={() => onVisualizar(unidade)}
-                title="Visualizar"
-              >
-                <Eye className="h-3.5 w-3.5" />
-              </Button>
-              {!somenteLeitura && (
+              <ComDica dica="Visualizar">
                 <Button
+                  aria-label="Visualizar"
                   variant="ghost"
                   size="icon"
                   className="h-7 w-7"
-                  onClick={() => onEditar(unidade)}
-                  title="Editar"
+                  onClick={() => onVisualizar(unidade)}
                 >
-                  <Pencil className="h-3.5 w-3.5" />
+                  <Eye className="h-3.5 w-3.5" />
                 </Button>
+              </ComDica>
+              {!somenteLeitura && (
+                <ComDica dica="Editar">
+                  <Button
+                    aria-label="Editar"
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7"
+                    onClick={() => onEditar(unidade)}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </Button>
+                </ComDica>
               )}
             </div>
           </div>

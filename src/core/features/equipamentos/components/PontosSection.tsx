@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from '@/core/components/ui/select';
 import { PONTO_TIPOS, type PontoTipo } from '../types';
+import { ComDica } from '@/components/ui/com-dica';
 
 /**
  * Linha de ponto editavel no modal. id eh opcional: pontos existentes vem do
@@ -265,14 +266,16 @@ export function PontosSection({ pontos, onChange, readOnly }: PontosSectionProps
                     </button>
                   </td>
                   <td className="px-3 py-2 text-right">
-                    <button
-                      type="button"
-                      onClick={() => handleRemove(idx)}
-                      className="text-muted-foreground hover:text-destructive transition-colors p-1"
-                      title="Remover ponto"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    <ComDica dica="Remover ponto">
+                      <button
+                        aria-label="Remover ponto"
+                        type="button"
+                        onClick={() => handleRemove(idx)}
+                        className="text-muted-foreground hover:text-destructive transition-colors p-1"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </ComDica>
                   </td>
                 </tr>
               );

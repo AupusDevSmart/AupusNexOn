@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { emptyKvRow, type KvRow } from '../iot-catalog-shapes';
+import { ComDica } from '@/components/ui/com-dica';
 
 export const cellInput = 'h-8 text-xs w-full rounded-sm';
 // Select nativo (leve) — usado nas tabelas grandes pra evitar dezenas de
@@ -50,15 +51,17 @@ export function StringListField({
                 onChange={(e) => update(i, e.target.value)}
                 placeholder={placeholder}
               />
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-8 w-8 p-0 shrink-0"
-                onClick={() => remove(i)}
-                title="Remover"
-              >
-                <Trash2 className="h-3.5 w-3.5 text-destructive" />
-              </Button>
+              <ComDica dica="Remover">
+                <Button
+                  aria-label="Remover"
+                  size="sm"
+                  variant="ghost"
+                  className="h-8 w-8 p-0 shrink-0"
+                  onClick={() => remove(i)}
+                >
+                  <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                </Button>
+              </ComDica>
             </div>
           ))}
         </div>
@@ -131,15 +134,17 @@ export function KvEditor({
                   />
                 </td>
                 <td className="py-0.5 align-top">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="h-8 w-8 p-0"
-                    onClick={() => remove(row._key)}
-                    title="Remover"
-                  >
-                    <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                  </Button>
+                  <ComDica dica="Remover">
+                    <Button
+                      aria-label="Remover"
+                      size="sm"
+                      variant="ghost"
+                      className="h-8 w-8 p-0"
+                      onClick={() => remove(row._key)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                    </Button>
+                  </ComDica>
                 </td>
               </tr>
             ))}

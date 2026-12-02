@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/utils';
+import { ComDica } from '@/components/ui/com-dica';
 
 const unwrap = (r: any) => r?.data?.data ?? r?.data;
 const erroMsg = (e: any, padrao: string) => e?.response?.data?.message || e?.response?.data?.error?.message || padrao;
@@ -355,9 +356,11 @@ export function BombaModal({ bomba, open, onOpenChange }: { bomba: Bomba | null;
                 {conectada ? `Conectada · ${haQuanto(idadeS ?? 0)}` : 'Sem comunicação'}
               </span>
             )}
-            <Button size="icon" variant="ghost" className="ml-auto h-8 w-8" onClick={() => carregar(true)} title="Atualizar agora">
-              {atualizando ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-            </Button>
+            <ComDica dica="Atualizar agora">
+              <Button aria-label="Atualizar agora" size="icon" variant="ghost" className="ml-auto h-8 w-8" onClick={() => carregar(true)}>
+                {atualizando ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+              </Button>
+            </ComDica>
           </DialogTitle>
         </DialogHeader>
 
@@ -510,7 +513,9 @@ export function BombaModal({ bomba, open, onOpenChange }: { bomba: Bomba | null;
                     <div className="font-semibold">{form.id ? 'Editar máquina' : 'Nova máquina'}</div>
                     <div className="text-xs text-muted-foreground">{form.uid && !form.id ? 'Tag lida pelo leitor. Agora dê um nome à máquina.' : 'A tag identifica a máquina na bomba.'}</div>
                   </div>
-                  <Button size="icon" variant="ghost" onClick={fecharCadastro} title="Fechar"><X className="h-4 w-4" /></Button>
+                  <ComDica dica="Fechar">
+                    <Button aria-label="Fechar" size="icon" variant="ghost" onClick={fecharCadastro}><X className="h-4 w-4" /></Button>
+                  </ComDica>
                 </div>
 
                 <div className="grid gap-3 sm:grid-cols-[200px_1fr]">
@@ -554,7 +559,9 @@ export function BombaModal({ bomba, open, onOpenChange }: { bomba: Bomba | null;
                     <span className="flex items-center gap-1">
                       <Input value={outraMat} onChange={(e) => setOutraMat(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); adicionarOutraMat(); } }}
                         placeholder="outra matrícula" className="h-8 w-36 text-sm" />
-                      <Button size="sm" variant="ghost" onClick={adicionarOutraMat} disabled={!outraMat.trim()}><Plus className="h-4 w-4" /></Button>
+                      <ComDica dica="Adicionar matrícula" desabilitado={!outraMat.trim()}>
+                        <Button aria-label="Adicionar matrícula" size="sm" variant="ghost" onClick={adicionarOutraMat} disabled={!outraMat.trim()}><Plus className="h-4 w-4" /></Button>
+                      </ComDica>
                     </span>
                   </div>
                   <div className="text-xs text-muted-foreground">
@@ -608,8 +615,12 @@ export function BombaModal({ bomba, open, onOpenChange }: { bomba: Bomba | null;
                         </span>
                       ) : (
                         <span className="flex gap-1">
-                          <Button size="icon" variant="ghost" className="h-8 w-8" title="Editar" onClick={() => abrirEdicao(r)}><Pencil className="h-4 w-4" /></Button>
-                          <Button size="icon" variant="ghost" className="h-8 w-8" title="Remover" onClick={() => setConfirmaDel(r.id)}><Trash2 className="h-4 w-4" /></Button>
+                          <ComDica dica="Editar">
+                            <Button aria-label="Editar" size="icon" variant="ghost" className="h-8 w-8" onClick={() => abrirEdicao(r)}><Pencil className="h-4 w-4" /></Button>
+                          </ComDica>
+                          <ComDica dica="Remover">
+                            <Button aria-label="Remover" size="icon" variant="ghost" className="h-8 w-8" onClick={() => setConfirmaDel(r.id)}><Trash2 className="h-4 w-4" /></Button>
+                          </ComDica>
                         </span>
                       )}
                     </li>
@@ -653,7 +664,9 @@ export function BombaModal({ bomba, open, onOpenChange }: { bomba: Bomba | null;
                         <Button size="sm" variant="ghost" onClick={() => setConfirmaDel(null)}>Não</Button>
                       </span>
                     ) : (
-                      <Button size="icon" variant="ghost" className="h-8 w-8" title="Remover" onClick={() => setConfirmaDel(o.id)}><Trash2 className="h-4 w-4" /></Button>
+                      <ComDica dica="Remover">
+                        <Button aria-label="Remover" size="icon" variant="ghost" className="h-8 w-8" onClick={() => setConfirmaDel(o.id)}><Trash2 className="h-4 w-4" /></Button>
+                      </ComDica>
                     )}
                   </li>
                 ))}

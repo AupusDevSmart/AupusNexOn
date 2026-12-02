@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { BaseTable, limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
 import type { TableColumn } from '@/core/types/base';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
+import { ComDica } from '@/components/ui/com-dica';
 
 // A API responde { data: <payload> }. NAO descer um nivel a mais: o payload do
 // disparo tem um campo `data` (a data do boletim, string), e a busca gulosa de 3
@@ -178,9 +179,11 @@ export function EnvioFvPage() {
               <div key={d.id} className="flex items-center gap-2 text-sm">
                 <span className="font-medium">{d.nome}</span>
                 <span className="text-muted-foreground">{exibirTelefone(d.telefone)}</span>
-                <Button size="sm" variant="ghost" className="h-6 w-6 p-0" onClick={() => removerDest(d)}>
-                  <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                </Button>
+                <ComDica dica="Remover número">
+                  <Button aria-label="Remover número" size="sm" variant="ghost" className="h-6 w-6 p-0" onClick={() => removerDest(d)}>
+                    <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                  </Button>
+                </ComDica>
               </div>
             ))}
             <div className="flex flex-wrap items-center gap-2 pt-1">

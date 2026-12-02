@@ -12,6 +12,7 @@ import {
 import { BaseTable, limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
 import type { TableColumn } from '@/core/types/base';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
+import { ComDica } from '@/components/ui/com-dica';
 
 interface Unidade { unidade_id: string; nome: string; provedor: string | null; predicao: number | null }
 interface Linha { unidade_id: string; nome: string; data: string; kwh_realizado: number; kwh_previsto: number; origem: string }
@@ -279,9 +280,13 @@ export function GeracaoFvPage() {
             </label>
             <span><span className={`text-xs px-2 py-0.5 rounded ${badgeOrigem[l.origem] ?? badgeOrigem.nuvem}`}>{l.origem}</span></span>
             <div className="flex justify-end whitespace-nowrap">
-              <Button size="sm" variant="ghost" onClick={() => salvarLinha(l)} title="Salvar como manual"><Save className="h-4 w-4" /></Button>
+              <ComDica dica="Salvar como manual">
+                <Button aria-label="Salvar como manual" size="sm" variant="ghost" onClick={() => salvarLinha(l)}><Save className="h-4 w-4" /></Button>
+              </ComDica>
               {l.origem === 'manual' && (
-                <Button size="sm" variant="ghost" onClick={() => removerManual(l)} title="Remover correção manual"><Trash2 className="h-4 w-4 text-red-500" /></Button>
+                <ComDica dica="Remover correção manual">
+                  <Button aria-label="Remover correção manual" size="sm" variant="ghost" onClick={() => removerManual(l)}><Trash2 className="h-4 w-4 text-red-500" /></Button>
+                </ComDica>
               )}
             </div>
           </div>
@@ -353,10 +358,12 @@ export function GeracaoFvPage() {
                     <Input inputMode="decimal" value={val} placeholder="kWh/dia" className="h-7 w-28 text-right"
                       onChange={(e) => setMetaEdits((s) => ({ ...s, [u.unidade_id]: e.target.value }))}
                       onKeyDown={(e) => e.key === 'Enter' && salvarMeta(u)} />
-                    <Button size="sm" variant={dirty ? 'default' : 'outline'} className="h-7"
-                      disabled={salvandoMeta === u.unidade_id} onClick={() => salvarMeta(u)}>
-                      <Save className="h-3.5 w-3.5" />
-                    </Button>
+                    <ComDica dica="Salvar meta" desabilitado={salvandoMeta === u.unidade_id}>
+                      <Button aria-label="Salvar meta" size="sm" variant={dirty ? 'default' : 'outline'} className="h-7"
+                        disabled={salvandoMeta === u.unidade_id} onClick={() => salvarMeta(u)}>
+                        <Save className="h-3.5 w-3.5" />
+                      </Button>
+                    </ComDica>
                   </div>
                 );
               })}

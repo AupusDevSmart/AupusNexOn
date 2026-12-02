@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Button } from '@/core/components/ui/button';
 import { Wand2, Trash2, AlertCircle } from 'lucide-react';
 import type { EquipamentoDoLote } from '@/core/types/contracts';
+import { ComDica } from '@/components/ui/com-dica';
 
 interface ItensDoLoteFieldProps {
   itens: EquipamentoDoLote[];
@@ -279,18 +280,19 @@ export function ItensDoLoteField({
                 </div>
               ))}
 
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8 text-muted-foreground hover:text-destructive justify-self-center"
-                onClick={() => remover(indice)}
-                disabled={itens.length <= 1}
-                title="Remover do lote"
-                aria-label={`Remover a linha ${indice + 1}`}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </Button>
+              <ComDica dica="Remover do lote">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 text-muted-foreground hover:text-destructive justify-self-center"
+                  onClick={() => remover(indice)}
+                  disabled={itens.length <= 1}
+                  aria-label={`Remover a linha ${indice + 1}`}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              </ComDica>
 
               {problema && (
                 <p className="sm:col-span-6 flex items-center gap-1.5 text-xs text-destructive">

@@ -20,6 +20,7 @@ import {
   type MapeamentoForm,
 } from '../iot-catalog-shapes';
 import { KvEditor, addBtn, cellInput, selectCls } from './editor-fields';
+import { ComDica } from '@/components/ui/com-dica';
 
 interface Props {
   value: MapeamentoForm;
@@ -128,15 +129,17 @@ export function MapeamentoEditor({ value, onChange, hasTipo }: Props) {
                     />
                   </td>
                   <td className="py-0.5 align-top">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-8 w-8 p-0"
-                      onClick={() => removeBlock(b._key)}
-                      title="Remover bloco"
-                    >
-                      <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                    </Button>
+                    <ComDica dica="Remover bloco">
+                      <Button
+                        aria-label="Remover bloco"
+                        size="sm"
+                        variant="ghost"
+                        className="h-8 w-8 p-0"
+                        onClick={() => removeBlock(b._key)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                      </Button>
+                    </ComDica>
                   </td>
                 </tr>
               ))}
@@ -273,15 +276,17 @@ export function MapeamentoEditor({ value, onChange, hasTipo }: Props) {
                       </td>
                       <td className="py-0.5 align-top">
                         {row.orphan && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="h-8 w-8 p-0"
-                            onClick={() => removeAi(row._key)}
-                            title="Remover ponto orfao"
-                          >
-                            <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                          </Button>
+                          <ComDica dica="Remover ponto órfão">
+                            <Button
+                              aria-label="Remover ponto órfão"
+                              size="sm"
+                              variant="ghost"
+                              className="h-8 w-8 p-0"
+                              onClick={() => removeAi(row._key)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                            </Button>
+                          </ComDica>
                         )}
                       </td>
                     </tr>
@@ -473,15 +478,17 @@ function BiboSection({ title, hint, rows, onUpdate, onRemove }: BiboSectionProps
                   </td>
                   <td className="py-0.5 align-top">
                     {row.orphan && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 w-8 p-0"
-                        onClick={() => onRemove(row._key)}
-                        title="Remover ponto orfao"
-                      >
-                        <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                      </Button>
+                      <ComDica dica="Remover ponto órfão">
+                        <Button
+                          aria-label="Remover ponto órfão"
+                          size="sm"
+                          variant="ghost"
+                          className="h-8 w-8 p-0"
+                          onClick={() => onRemove(row._key)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                        </Button>
+                      </ComDica>
                     )}
                   </td>
                 </tr>
