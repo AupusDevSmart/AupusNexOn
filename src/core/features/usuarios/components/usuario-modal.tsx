@@ -69,8 +69,7 @@ export function UsuarioModal({
   } = useUsuarios();
 
   // NEXON-20: papel de quem está logado decide o que aparece.
-  const { papel, capacidades, acessivel } = useUserStore();
-  const mostrarPermissoes = !!capacidades?.global;
+  const { capacidades } = useUserStore();
   const podeGerirAcesso = !!capacidades?.gerirAcessoOperador && !!onAbrirAcesso;
   const ehOperador = isOperador(usuario);
 
@@ -86,21 +85,13 @@ export function UsuarioModal({
     // Limpar erros anteriores
     clearError();
 
-    // PER-3: ninguém concede permissão que não tem. Sem o seletor (proprietário)
-    // não manda nada; não-admin manda só as que ele mesmo tem.
+    // NEXON-166: acesso é só por planta/instalação/equipamento; a tela não
+    // mexe mais em permissão direta (as que existirem no usuário ficam como estão).
     const data = { ...dataBruta };
     if (typeof data.telefone === 'string') data.telefone = normalizarTelefone(data.telefone);
     if (typeof data.cpfCnpj === 'string') data.cpfCnpj = somenteDigitos(data.cpfCnpj);
-    if (!mostrarPermissoes) {
-      delete data.permissions;
-      delete data.permissao;
-    } else if (papel !== 'admin') {
-      const minhas = new Set<string>(Array.isArray(acessivel) ? acessivel : []);
-      const filtra = (v: unknown) =>
-        Array.isArray(v) ? v.filter((p: any) => minhas.has(typeof p === 'string' ? p : p?.name)) : v;
-      data.permissions = filtra(data.permissions);
-      data.permissao = filtra(data.permissao);
-    }
+    delete data.permissions;
+    delete data.permissao;
 
     try {
       let resultado;
@@ -233,10 +224,6 @@ export function UsuarioModal({
       title: 'Configurações do Sistema',
       fields: ['roleNames', 'status']
     },
-    // Permissões diretas só para papéis globais (PER-3); o proprietário não vê.
-    ...(mostrarPermissoes
-      ? [{ key: 'permissoes', title: 'Permissões do sistema (avançado)', fields: ['permissions'] }]
-      : []),
   ];
 
   // Carrega dados completos do usuario ao editar/visualizar.
