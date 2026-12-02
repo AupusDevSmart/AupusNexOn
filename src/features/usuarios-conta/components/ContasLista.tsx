@@ -9,6 +9,7 @@ import type { TableColumn } from '@/core/types/base';
 import { useContas } from '../hooks/useContas';
 import type { ContaResumo } from '../types';
 import { exibirCpfCnpj } from '@/lib/documentos';
+import { ComDica } from '@/components/ui/com-dica';
 
 /** Busca, página e itens por página na URL (`?search=&page=&limit=`) e lembrados (NEXON-156). */
 const FILTROS_INICIAIS = { search: '', page: 1, limit: POR_PAGINA_PADRAO };
@@ -87,9 +88,11 @@ export function ContasLista({ onAbrir, abas }: { onAbrir: (id: string) => void; 
         actions={
           <>
             {abas}
-            <button type="button" className="btn-minimal-outline" onClick={() => void recarregar()} disabled={carregando} title="Atualizar">
-              <RefreshCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} />
-            </button>
+            <ComDica dica="Atualizar" desabilitado={carregando}>
+              <button aria-label="Atualizar" type="button" className="btn-minimal-outline" onClick={() => void recarregar()} disabled={carregando}>
+                <RefreshCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} />
+              </button>
+            </ComDica>
           </>
         }
       />

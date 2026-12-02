@@ -50,6 +50,7 @@ import {
   FilterUnidadeDto,
   UnidadeNexon,
 } from "@/services";
+import { ComDica } from "@/components/ui/com-dica";
 
 // Estados brasileiros
 const estados = [
@@ -249,9 +250,11 @@ export function CadastroUnidadesPage() {
               <h3 className="text-lg font-semibold">
                 {editingId ? "Editar Unidade" : "Nova Unidade"}
               </h3>
-              <Button variant="ghost" size="sm" onClick={resetForm}>
-                <X className="h-4 w-4" />
-              </Button>
+              <ComDica dica="Fechar">
+                <Button aria-label="Fechar" variant="ghost" size="sm" onClick={resetForm}>
+                  <X className="h-4 w-4" />
+                </Button>
+              </ComDica>
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-6">
@@ -453,13 +456,16 @@ export function CadastroUnidadesPage() {
                       className="px-3 py-1"
                     >
                       {ponto}
-                      <button
-                        type="button"
-                        onClick={() => removerPontoMedicao(index)}
-                        className="ml-2 hover:text-red-500"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
+                      <ComDica dica="Remover ponto de medição">
+                        <button
+                          aria-label="Remover ponto de medição"
+                          type="button"
+                          onClick={() => removerPontoMedicao(index)}
+                          className="ml-2 hover:text-red-500"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </ComDica>
                     </Badge>
                   ))}
                 </div>
@@ -592,22 +598,28 @@ export function CadastroUnidadesPage() {
                         <td className="py-3 px-4">{unidade.ultimaAtualizacao}</td>
                         <td className="py-3 px-4">
                           <div className="flex justify-end gap-1">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleEdit(unidade)}
-                              disabled={loadingCRUD}
-                            >
-                              <Edit className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleDelete(unidade.id)}
-                              disabled={loadingCRUD}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
+                            <ComDica dica="Editar" desabilitado={loadingCRUD}>
+                              <Button
+                                aria-label="Editar"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleEdit(unidade)}
+                                disabled={loadingCRUD}
+                              >
+                                <Edit className="h-4 w-4" />
+                              </Button>
+                            </ComDica>
+                            <ComDica dica="Excluir" desabilitado={loadingCRUD}>
+                              <Button
+                                aria-label="Excluir"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleDelete(unidade.id)}
+                                disabled={loadingCRUD}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </ComDica>
                           </div>
                         </td>
                       </tr>

@@ -17,6 +17,7 @@ import {
   type PublishForm,
 } from '../iot-catalog-shapes';
 import { StringListField, addBtn, cellInput, selectCls } from './editor-fields';
+import { ComDica } from '@/components/ui/com-dica';
 
 interface Props {
   value: PontosForm;
@@ -126,15 +127,17 @@ export function PontosEditor({ value, onChange }: Props) {
                         />
                       </td>
                       <td className="py-0.5 align-top">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-8 w-8 p-0"
-                          onClick={() => removeRow(kind, row._key)}
-                          title="Remover ponto"
-                        >
-                          <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                        </Button>
+                        <ComDica dica="Remover ponto">
+                          <Button
+                            aria-label="Remover ponto"
+                            size="sm"
+                            variant="ghost"
+                            className="h-8 w-8 p-0"
+                            onClick={() => removeRow(kind, row._key)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                          </Button>
+                        </ComDica>
                       </td>
                     </tr>
                   ))}

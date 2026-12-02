@@ -36,6 +36,7 @@ import {
 } from "lucide-react";
 import React, { useState } from "react";
 import { parse, format } from "date-fns";
+import { ComDica } from "@/components/ui/com-dica";
 
 // Tipos
 interface Evento {
@@ -696,26 +697,34 @@ export function LogsEventosPage() {
                         </td>
                         <td className="py-3 px-2">
                           <div className="flex justify-end gap-1">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleVerDetalhes(evento)}
-                            >
-                              <Eye className="h-4 w-4" />
-                            </Button>
-                            {evento.status === "aberto" && (
+                            <ComDica dica="Ver detalhes">
                               <Button
+                                aria-label="Ver detalhes"
                                 variant="ghost"
                                 size="sm"
-                                onClick={() => handleReconhecer([evento.id])}
+                                onClick={() => handleVerDetalhes(evento)}
                               >
-                                <CheckCircle className="h-4 w-4" />
+                                <Eye className="h-4 w-4" />
                               </Button>
+                            </ComDica>
+                            {evento.status === "aberto" && (
+                              <ComDica dica="Reconhecer">
+                                <Button
+                                  aria-label="Reconhecer"
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => handleReconhecer([evento.id])}
+                                >
+                                  <CheckCircle className="h-4 w-4" />
+                                </Button>
+                              </ComDica>
                             )}
                             {!evento.osAssociada && (
-                              <Button variant="ghost" size="sm">
-                                <Link className="h-4 w-4" />
-                              </Button>
+                              <ComDica dica="Associar ordem de serviço">
+                                <Button aria-label="Associar ordem de serviço" variant="ghost" size="sm">
+                                  <Link className="h-4 w-4" />
+                                </Button>
+                              </ComDica>
                             )}
                           </div>
                         </td>

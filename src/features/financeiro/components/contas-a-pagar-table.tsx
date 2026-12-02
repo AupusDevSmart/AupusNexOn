@@ -33,6 +33,7 @@ import {
   SelectValue 
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { ComDica } from '@/components/ui/com-dica';
 
 // Interfaces TypeScript
 interface Despesa {
@@ -159,14 +160,17 @@ function DespesaModal({ despesa, isOpen, onClose, mode = 'view' }: DespesaModalP
                 Salvar
               </Button>
             )}
-            <Button 
-              variant="ghost" 
-              size="sm" 
-              onClick={onClose}
-              className="text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800"
-            >
-              <X className="h-4 w-4" />
-            </Button>
+            <ComDica dica="Fechar">
+              <Button 
+                aria-label="Fechar"
+                variant="ghost" 
+                size="sm" 
+                onClick={onClose}
+                className="text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </ComDica>
           </div>
         </div>
 
@@ -728,22 +732,28 @@ export function ContasAPagarTable({ contas, selectedItems, onSelectedItemsChange
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center space-x-1">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => openModal(conta, 'view')}
-                        className="h-8 w-8 p-0"
-                      >
-                        <Eye className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => openModal(conta, 'edit')}
-                        className="h-8 w-8 p-0"
-                      >
-                        <Edit className="h-4 w-4" />
-                      </Button>
+                      <ComDica dica="Ver detalhes">
+                        <Button
+                          aria-label="Ver detalhes"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openModal(conta, 'view')}
+                          className="h-8 w-8 p-0"
+                        >
+                          <Eye className="h-4 w-4" />
+                        </Button>
+                      </ComDica>
+                      <ComDica dica="Editar">
+                        <Button
+                          aria-label="Editar"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openModal(conta, 'edit')}
+                          className="h-8 w-8 p-0"
+                        >
+                          <Edit className="h-4 w-4" />
+                        </Button>
+                      </ComDica>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -759,14 +769,17 @@ export function ContasAPagarTable({ contas, selectedItems, onSelectedItemsChange
             </div>
             
             <div className="flex items-center space-x-2">
-              <Button 
-                variant="outline" 
-                size="sm" 
-                onClick={() => goToPage(currentPage - 1)}
-                disabled={currentPage === 1}
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </Button>
+              <ComDica dica="Página anterior" desabilitado={currentPage === 1}>
+                <Button 
+                  aria-label="Página anterior"
+                  variant="outline" 
+                  size="sm" 
+                  onClick={() => goToPage(currentPage - 1)}
+                  disabled={currentPage === 1}
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </Button>
+              </ComDica>
               
               <div className="flex items-center space-x-1">
                 {Array.from({ length: totalPages }, (_, i) => i + 1)
@@ -806,14 +819,17 @@ export function ContasAPagarTable({ contas, selectedItems, onSelectedItemsChange
                   })}
               </div>
               
-              <Button 
-                variant="outline" 
-                size="sm" 
-                onClick={() => goToPage(currentPage + 1)}
-                disabled={currentPage === totalPages}
-              >
-                <ChevronRight className="h-4 w-4" />
-              </Button>
+              <ComDica dica="Próxima página" desabilitado={currentPage === totalPages}>
+                <Button 
+                  aria-label="Próxima página"
+                  variant="outline" 
+                  size="sm" 
+                  onClick={() => goToPage(currentPage + 1)}
+                  disabled={currentPage === totalPages}
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </Button>
+              </ComDica>
             </div>
           </div>
         )}

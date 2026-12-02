@@ -10,6 +10,7 @@ import {
   TableRow 
 } from '@/core/components/ui/table';
 import { Button } from '@/core/components/ui/button';
+import { ComDica } from '@/components/ui/com-dica';
 import { Checkbox } from '@/core/components/ui/checkbox';
 import {
   DropdownMenu,
@@ -249,30 +250,33 @@ export function BaseTable<T extends BaseEntity>({
     return (
       <div className="flex items-center gap-1">
         {aVista.map((acao) => (
-          <Button
-            key={acao.chave}
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 touch:h-10 touch:w-10 hover:bg-transparent hover:text-primary"
-            onClick={acao.executar}
-            title={acao.titulo}
-          >
-            {acao.icone}
-          </Button>
+          <ComDica key={acao.chave} dica={acao.titulo}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 touch:h-10 touch:w-10 hover:bg-transparent hover:text-primary"
+              onClick={acao.executar}
+              aria-label={acao.titulo}
+            >
+              {acao.icone}
+            </Button>
+          </ComDica>
         ))}
 
         {noMenu.length > 0 && (
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8 touch:h-10 touch:w-10"
-                title={`Mais ${noMenu.length} ações`}
-              >
-                <MoreHorizontal className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
+            <ComDica dica={`Mais ${noMenu.length} ações`}>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 touch:h-10 touch:w-10"
+                  aria-label={`Mais ${noMenu.length} ações`}
+                >
+                  <MoreHorizontal className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+            </ComDica>
             <DropdownMenuContent align="end">
               {noMenu.map((acao) => (
                 <DropdownMenuItem
