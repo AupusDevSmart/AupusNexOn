@@ -1,6 +1,6 @@
 import { TableColumn } from '@/types/base';
 import { LogMqtt } from '../types';
-import { SEVERIDADE_COLORS } from '@/features/regras-logs/types';
+import { SeloSeveridade } from '@/features/regras-logs/components/SeloSeveridade';
 
 function formatDate(dateStr: string): string {
   try {
@@ -45,17 +45,17 @@ export const logsMqttTableColumns: TableColumn<LogMqtt>[] = [
   },
   {
     key: 'condicao',
-    label: 'Condicao',
+    label: 'Condição',
     hideOnMobile: true,
     render: (log) => (
-      <code className="text-xs bg-muted px-2 py-1 rounded">
+      <code className="rounded-md bg-muted px-2 py-1 text-xs">
         {log.regra?.campo_json} {log.regra?.operador} {log.regra?.valor}
       </code>
     ),
   },
   {
     key: 'valor_lido',
-    label: 'Valor Lido',
+    label: 'Valor lido',
     render: (log) => (
       <span className="text-sm font-mono">{Number(log.valor_lido)}</span>
     ),
@@ -71,11 +71,7 @@ export const logsMqttTableColumns: TableColumn<LogMqtt>[] = [
     key: 'severidade',
     label: 'Severidade',
     render: (log) => (
-      <span
-        className={`text-xs font-medium px-2 py-1 rounded-full ${SEVERIDADE_COLORS[log.severidade] || ''}`}
-      >
-        {log.severidade}
-      </span>
+      <SeloSeveridade severidade={log.severidade} />
     ),
   },
 ];

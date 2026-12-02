@@ -1,3 +1,4 @@
+import { FileChartColumn } from 'lucide-react';
 import { Layout } from '@/components/common/Layout';
 import { TitleCard } from '@/components/common/title-card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -10,6 +11,8 @@ import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
 
 /**
  * Área de Relatórios (top-level): Geração (usinas) e Consumo (unidades medidas).
+ * NEXON-168: toda aba segue o molde de `molde.tsx` — parâmetros e ações numa barra, prévia
+ * num Painel e, quando existe, um Painel separado "Envio automático".
  * Operação (NEXON-33): relatórios mensais A4 de irrigação, geração, consumo e recargas.
  * Geração reusa a página de boletim semanal; Consumo renderiza o componente React
  * de gestão de energia.
@@ -23,8 +26,10 @@ export function RelatoriosPage() {
         <Tabs className="w-full" value={tela.aba} onValueChange={(aba) => setTela({ aba })}>
           <TitleCard
             title="Relatórios"
+            icon={FileChartColumn}
+            description="Boletins de geração, consumo, abastecimento e operação, em PDF"
             actions={
-              <TabsList>
+              <TabsList className="w-full min-w-0 max-w-full overflow-x-auto scrollbar-minimal sm:w-auto">
                 <TabsTrigger value="geracao">Geração</TabsTrigger>
                 <TabsTrigger value="consumo">Consumo</TabsTrigger>
                 <TabsTrigger value="abastecimento">Abastecimento</TabsTrigger>
@@ -34,7 +39,7 @@ export function RelatoriosPage() {
           />
           <TabsContent value="geracao"><BoletimSemanalFvPage /></TabsContent>
           <TabsContent value="consumo">
-            <div className="space-y-4">
+            <div className="space-y-6">
               <ConsumoReportPreview />
               <ConsumoEnvioConfig />
             </div>

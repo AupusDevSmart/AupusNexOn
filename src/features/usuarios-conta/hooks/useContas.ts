@@ -7,16 +7,19 @@ import type { ContaDetalhe, ContaResumo } from '../types';
 export function useContas(ativo = true) {
   const [contas, setContas] = useState<ContaResumo[]>([]);
   const [carregando, setCarregando] = useState(ativo);
+  const [erro, setErro] = useState<string | null>(null);
   const requisicao = useRef(0);
 
   const carregar = useCallback(async () => {
     const minha = ++requisicao.current;
     setCarregando(true);
+    setErro(null);
     try {
       const lista = await ContasApi.listar();
       if (minha === requisicao.current) setContas(lista);
     } catch (e) {
       if (minha === requisicao.current) {
+        setErro(mensagemDoErro(e, 'Não foi possível carregar as contas.'));
         toast({
           title: 'Não foi possível carregar as contas',
           description: mensagemDoErro(e, 'Tente de novo em instantes.'),
@@ -32,7 +35,7 @@ export function useContas(ativo = true) {
     if (ativo) void carregar();
   }, [ativo, carregar]);
 
-  return { contas, carregando, recarregar: carregar };
+  return { contas, carregando, erro, recarregar: carregar };
 }
 
 /** Uma conta com plantas e membros (`GET /contas/:id`). */

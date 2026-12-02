@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, useMemo } from 'react';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
 import { limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
+import { formatApiError } from '@/utils/api-error';
 import { RegraNotificacaoLinha, RegrasNotificacaoService } from '@/services/regras-notificacao.services';
 
 const initialFilters = {
@@ -18,6 +19,7 @@ export function useRegrasNotificacao() {
   const [regras, setRegras] = useState<RegraNotificacaoLinha[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [erro, setErro] = useState<string | null>(null);
   const [filtrosBrutos, setFilters] = useFiltrosNaUrl('configuracoes:notificacoes', initialFilters);
   // Página e itens por página da URL saneados (NEXON-158).
   const filters = useMemo(
@@ -28,6 +30,7 @@ export function useRegrasNotificacao() {
   const fetchRegras = useCallback(async () => {
     try {
       setLoading(true);
+      setErro(null);
       const response = await RegrasNotificacaoService.getAll({
         ...filters,
         search: filters.search || undefined,
@@ -35,7 +38,7 @@ export function useRegrasNotificacao() {
       setRegras((response.data || []).map((r) => ({ ...r, createdAt: r.created_at, updatedAt: r.updated_at })));
       setTotal(response.pagination?.total || 0);
     } catch (error) {
-      console.error('Erro ao carregar regras de notificação:', error);
+      setErro(formatApiError(error));
       setRegras([]);
       setTotal(0);
     } finally {
@@ -51,5 +54,5 @@ export function useRegrasNotificacao() {
     setFilters((prev) => ({ ...prev, ...novos, page: novos.page || 1 }));
   };
 
-  return { regras, total, loading, filters, setFilters: updateFilters, refresh: fetchRegras };
+  return { regras, total, loading, erro, filters, setFilters: updateFilters, refresh: fetchRegras };
 }

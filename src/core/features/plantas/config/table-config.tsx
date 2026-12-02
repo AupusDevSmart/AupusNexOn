@@ -3,8 +3,6 @@ import {
   Factory,
   Building2,
   MapPin,
-  Clock,
-  Calendar,
 } from 'lucide-react';
 import { TableColumn } from '@/core/types/base';
 import { PlantaApiResponse } from '../types'; // ✅ Usando tipo da API
@@ -28,7 +26,7 @@ export const plantasTableColumns: TableColumn<PlantaApiResponse>[] = [
     label: 'Proprietário',
     render: (planta) => (
       <div className="flex items-center gap-2">
-        <Building2 className="h-4 w-4 text-gray-500" />
+        <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" />
         <div className="min-w-0 flex-1">
           {planta.proprietario ? (
             <span className="text-sm truncate block max-w-40" title={planta.proprietario.nome}>

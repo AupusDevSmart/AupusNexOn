@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Download, Upload, Save, Trash2, Plus, RefreshCw, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { ChevronDown, Download, Upload, Save, Trash2, Plus } from 'lucide-react';
+import { toast } from 'sonner';
 import { api } from '@/config/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent } from '@/components/ui/card';
+import { BotaoAtualizar, Painel, StatusBadge, type Tom } from '@/core/components/common/padrao';
+import { CampoForm, msgErro, useConfirmar } from './envio-compartilhado';
 import { Expandir } from '@/components/ui/expandir';
 import { cn } from '@/lib/utils';
 import {
@@ -32,12 +34,14 @@ function parseNum(v: any): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-const badgeOrigem: Record<string, string> = {
-  manual: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
-  bdo: 'bg-violet-500/15 text-violet-600 dark:text-violet-400',
-  ton: 'bg-sky-500/15 text-sky-600 dark:text-sky-400',
-  nuvem: 'bg-muted text-muted-foreground',
+/** De onde veio o número do dia. Manual vence o sync, por isso ganha o tom de sucesso. */
+const ORIGEM: Record<string, { tom: Tom; rotulo: string }> = {
+  manual: { tom: 'sucesso', rotulo: 'Manual' },
+  bdo: { tom: 'info', rotulo: 'BDO' },
+  ton: { tom: 'info', rotulo: 'TON' },
+  nuvem: { tom: 'neutro', rotulo: 'Nuvem' },
 };
+const origem = (o: string) => ORIGEM[o] ?? { tom: 'neutro' as Tom, rotulo: o };
 
 /**
  * Filtros, dia aberto, página e itens por página na URL com prefixo da aba
@@ -63,7 +67,8 @@ export function GeracaoFvPage() {
   const mudarFiltro = (patch: Partial<ReturnType<typeof filtrosIniciais>>) =>
     setFiltros((f) => ({ ...f, ...patch, ajustePage: 1 }));
   const [loading, setLoading] = useState(false);
-  const [status, setStatus] = useState<{ tipo: 'ok' | 'erro'; msg: string } | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [confirmar, dialogo] = useConfirmar();
   // Edições por linha (chave unidade|data): sobrevivem à troca de página e ao abrir/fechar dia.
   const [edits, setEdits] = useState<Record<string, { real: string; prev: string }>>({});
   const toggleDia = (d: Dia) => setFiltros((f) => ({ ...f, ajusteDia: f.ajusteDia === d.id ? '' : d.id }));
@@ -80,15 +85,15 @@ export function GeracaoFvPage() {
   const salvarMeta = async (u: Unidade) => {
     const raw = metaEdits[u.unidade_id];
     const predicao = raw != null && raw.trim() !== '' ? parseNum(raw) : null;
-    if (predicao != null && (predicao < 0 || predicao == null)) { setStatus({ tipo: 'erro', msg: `Meta inválida em ${u.nome}` }); return; }
+    if (predicao != null && (predicao < 0 || predicao == null)) { toast.error(`Meta inválida em ${u.nome}`); return; }
     setSalvandoMeta(u.unidade_id);
     try {
       await api.put('/monitoramento-fv/geracao/unidades/meta', { unidadeId: u.unidade_id, predicao });
       setUnidades((us) => us.map((x) => (x.unidade_id === u.unidade_id ? { ...x, predicao } : x)));
       setMetaEdits((s) => { const n = { ...s }; delete n[u.unidade_id]; return n; });
-      setStatus({ tipo: 'ok', msg: `Meta de ${u.nome} salva: ${predicao ?? '—'} kWh/dia.` });
+      toast.success(`Meta de ${u.nome}: ${predicao ?? '—'} kWh por dia`);
     } catch (err: any) {
-      setStatus({ tipo: 'erro', msg: err?.response?.data?.message || 'Falha ao salvar meta' });
+      toast.error(msgErro(err, 'Não foi possível salvar a meta'));
     } finally { setSalvandoMeta(null); }
   };
 
@@ -101,6 +106,7 @@ export function GeracaoFvPage() {
 
   const carregar = useCallback(async () => {
     setLoading(true);
+    setErro(null);
     try {
       const params = new URLSearchParams({ de, ate });
       if (filtroUnidade !== 'todas') params.set('unidadeId', filtroUnidade);
@@ -108,7 +114,7 @@ export function GeracaoFvPage() {
       setLinhas((r?.data?.data ?? r?.data ?? []) as Linha[]);
       setEdits({});
     } catch (e: any) {
-      setStatus({ tipo: 'erro', msg: e?.response?.data?.message || 'Falha ao carregar' });
+      setErro(msgErro(e, 'Não foi possível carregar a geração do período.'));
     } finally {
       setLoading(false);
     }
@@ -123,43 +129,49 @@ export function GeracaoFvPage() {
     const e = edits[chave(l)];
     const real = e ? parseNum(e.real) : l.kwh_realizado;
     const prev = e ? parseNum(e.prev) : l.kwh_previsto;
-    if (real == null || real < 0) { setStatus({ tipo: 'erro', msg: `Realizado inválido em ${l.nome}` }); return; }
+    if (real == null || real < 0) { toast.error(`Realizado inválido em ${l.nome}`); return; }
     try {
       await api.put('/monitoramento-fv/geracao', {
         unidadeId: l.unidade_id, data: l.data, kwhRealizado: real, kwhPrevisto: prev,
       });
-      setStatus({ tipo: 'ok', msg: `${l.nome} (${l.data}) salvo como manual.` });
+      toast.success(`${l.nome} em ${l.data} salvo como manual`);
       await carregar();
     } catch (err: any) {
-      setStatus({ tipo: 'erro', msg: err?.response?.data?.message || 'Falha ao salvar' });
+      toast.error(msgErro(err, 'Não foi possível salvar'));
     }
   };
 
   const removerManual = async (l: Linha) => {
-    if (!confirm(`Remover a correção manual de ${l.nome} em ${l.data}? Volta a ser preenchida pela nuvem.`)) return;
+    const ok = await confirmar({
+      titulo: 'Desfazer a correção manual?',
+      descricao: `${l.nome} em ${l.data} volta a ser preenchida pela nuvem.`,
+      confirmar: 'Desfazer correção',
+      perigo: true,
+    });
+    if (!ok) return;
     try {
       await api.delete(`/monitoramento-fv/geracao?unidadeId=${encodeURIComponent(l.unidade_id)}&data=${l.data}`);
-      setStatus({ tipo: 'ok', msg: `Correção de ${l.nome} removida.` });
+      toast.success(`Correção de ${l.nome} desfeita`);
       await carregar();
     } catch (err: any) {
-      setStatus({ tipo: 'erro', msg: err?.response?.data?.message || 'Falha ao remover' });
+      toast.error(msgErro(err, 'Não foi possível desfazer'));
     }
   };
 
   const salvarNovo = async () => {
     const real = parseNum(novo.real);
-    if (!novo.unidadeId) { setStatus({ tipo: 'erro', msg: 'Selecione a usina' }); return; }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(novo.data)) { setStatus({ tipo: 'erro', msg: 'Data inválida' }); return; }
-    if (real == null || real < 0) { setStatus({ tipo: 'erro', msg: 'Realizado inválido' }); return; }
+    if (!novo.unidadeId) { toast.error('Escolha a usina'); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(novo.data)) { toast.error('Data inválida'); return; }
+    if (real == null || real < 0) { toast.error('Realizado inválido'); return; }
     try {
       await api.put('/monitoramento-fv/geracao', {
         unidadeId: novo.unidadeId, data: novo.data, kwhRealizado: real, kwhPrevisto: parseNum(novo.prev),
       });
-      setStatus({ tipo: 'ok', msg: 'Lançamento manual salvo.' });
+      toast.success('Dia lançado');
       setNovo({ unidadeId: '', data: hoje(), real: '', prev: '' });
       await carregar();
     } catch (err: any) {
-      setStatus({ tipo: 'erro', msg: err?.response?.data?.message || 'Falha ao salvar' });
+      toast.error(msgErro(err, 'Não foi possível lançar'));
     }
   };
 
@@ -177,10 +189,9 @@ export function GeracaoFvPage() {
   };
 
   const importarArquivo = async (file: File) => {
-    setStatus(null);
     const txt = await file.text();
     const linhasTxt = txt.replace(/\r/g, '').split('\n').filter((l) => l.trim());
-    if (linhasTxt.length < 2) { setStatus({ tipo: 'erro', msg: 'Arquivo vazio ou só cabeçalho' }); return; }
+    if (linhasTxt.length < 2) { toast.error('Arquivo vazio ou só com o cabeçalho'); return; }
     const delim = (linhasTxt[0].match(/;/g)?.length ?? 0) >= (linhasTxt[0].match(/,/g)?.length ?? 0) ? ';' : ',';
     const cols = linhasTxt[0].split(delim).map((c) => c.trim().toLowerCase());
     const iNome = cols.findIndex((c) => c.includes('nome') || c.includes('usina'));
@@ -188,7 +199,7 @@ export function GeracaoFvPage() {
     const iReal = cols.findIndex((c) => c.includes('realizado') || c.includes('geracao') || c.includes('kwh_real'));
     const iPrev = cols.findIndex((c) => c.includes('previsto') || c.includes('meta'));
     if (iNome < 0 || iData < 0 || iReal < 0) {
-      setStatus({ tipo: 'erro', msg: 'Cabeçalho precisa ter: nome, data, kwh_realizado (e opcional kwh_previsto)' });
+      toast.error('Cabeçalho incompleto', { description: 'Precisa ter nome, data e kwh_realizado (kwh_previsto é opcional).' });
       return;
     }
     const payload = linhasTxt.slice(1).map((ln) => {
@@ -203,18 +214,23 @@ export function GeracaoFvPage() {
       };
     }).filter((r) => r.nome && r.data && r._real != null).map(({ _real, ...r }) => r);
 
-    if (payload.length === 0) { setStatus({ tipo: 'erro', msg: 'Nenhuma linha válida (verifique nome/data/realizado)' }); return; }
+    if (payload.length === 0) { toast.error('Nenhuma linha válida', { description: 'Confira nome, data e realizado.' }); return; }
     try {
       const r = await api.post('/monitoramento-fv/geracao/importar', { linhas: payload });
       const res = r?.data?.data ?? r?.data;
       const nErr = res?.erros?.length ?? 0;
-      setStatus({
-        tipo: nErr > 0 ? 'erro' : 'ok',
-        msg: `Importadas ${res?.aplicadas ?? 0} linha(s).${nErr ? ` ${nErr} com erro: ${res.erros.slice(0, 3).map((e: any) => `L${e.linha}: ${e.erro}`).join(' | ')}${nErr > 3 ? '…' : ''}` : ''}`,
-      });
+      const titulo = `${res?.aplicadas ?? 0} linha(s) importada(s)`;
+      if (nErr > 0) {
+        toast.warning(`${titulo}, ${nErr} com erro`, {
+          description: `${res.erros.slice(0, 3).map((e: any) => `Linha ${e.linha}: ${e.erro}`).join(' · ')}${nErr > 3 ? '…' : ''}`,
+          duration: 10_000,
+        });
+      } else {
+        toast.success(titulo);
+      }
       await carregar();
     } catch (err: any) {
-      setStatus({ tipo: 'erro', msg: err?.response?.data?.message || 'Falha na importação' });
+      toast.error(msgErro(err, 'Não foi possível importar'));
     }
   };
 
@@ -264,8 +280,8 @@ export function GeracaoFvPage() {
         const k = chave(l);
         const e = edits[k];
         return (
-          <div key={k} className={cn('grid grid-cols-2 items-center gap-x-3 gap-y-2 px-3 py-2 sm:px-4 sm:pl-14', GRADE, l.origem === 'manual' && 'bg-emerald-500/5')}>
-            <span className="col-span-2 sm:col-span-1 truncate text-sm font-medium" title={l.nome}>{l.nome}</span>
+          <div key={k} className={cn('grid grid-cols-2 items-center gap-x-3 gap-y-2 px-3 py-2 sm:px-4 sm:pl-14', GRADE, l.origem === 'manual' && 'bg-muted/40')}>
+            <span className="col-span-2 sm:col-span-1 truncate text-sm font-medium">{l.nome}</span>
             <label className="flex flex-col gap-1 sm:block">
               <span className="text-xs text-muted-foreground sm:hidden">Realizado (kWh)</span>
               <Input className="h-8 w-full sm:w-28 sm:ml-auto text-right" inputMode="decimal"
@@ -278,14 +294,14 @@ export function GeracaoFvPage() {
                 value={e ? e.prev : String(l.kwh_previsto)}
                 onChange={(ev) => setEdits((s) => ({ ...s, [k]: { prev: ev.target.value, real: (s[k]?.real ?? String(l.kwh_realizado)) } }))} />
             </label>
-            <span><span className={`text-xs px-2 py-0.5 rounded ${badgeOrigem[l.origem] ?? badgeOrigem.nuvem}`}>{l.origem}</span></span>
+            <span><StatusBadge tom={origem(l.origem).tom}>{origem(l.origem).rotulo}</StatusBadge></span>
             <div className="flex justify-end whitespace-nowrap">
               <ComDica dica="Salvar como manual">
                 <Button aria-label="Salvar como manual" size="sm" variant="ghost" onClick={() => salvarLinha(l)}><Save className="h-4 w-4" /></Button>
               </ComDica>
               {l.origem === 'manual' && (
-                <ComDica dica="Remover correção manual">
-                  <Button aria-label="Remover correção manual" size="sm" variant="ghost" onClick={() => removerManual(l)}><Trash2 className="h-4 w-4 text-red-500" /></Button>
+                <ComDica dica="Desfazer correção manual">
+                  <Button aria-label="Desfazer correção manual" size="sm" variant="ghost" onClick={() => removerManual(l)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
                 </ComDica>
               )}
             </div>
@@ -295,71 +311,78 @@ export function GeracaoFvPage() {
     </div>
   );
 
+  const semMeta = unidades.filter((u) => u.predicao == null || u.predicao === 0).length;
+  const filtroMexido = filtroUnidade !== 'todas' || de !== diasAtras(30) || ate !== hoje();
+  const limparFiltros = () => setFiltros((f) => ({ ...filtrosIniciais(), ajusteLimit: f.ajusteLimit }));
+
   return (
     // Desktop: a aba ocupa a altura e só a tabela rola (NEXON-158).
-    <div className="space-y-4 sm:flex sm:h-full sm:flex-col sm:space-y-0 sm:gap-4">
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <p className="text-sm text-muted-foreground">Lançamento e correção manual. Valores <b>manuais têm precedência</b> — o sync de nuvem não os sobrescreve.</p>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={baixarTemplate}><Download className="h-4 w-4 mr-1" />Modelo (CSV)</Button>
-          <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()}><Upload className="h-4 w-4 mr-1" />Importar</Button>
-          <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden"
-            onChange={(e) => { const f = e.target.files?.[0]; if (f) importarArquivo(f); e.currentTarget.value = ''; }} />
-        </div>
-      </div>
+    <div className="space-y-6 sm:flex sm:h-full sm:flex-col sm:space-y-0 sm:gap-6">
+      {dialogo}
+      <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden"
+        onChange={(e) => { const f = e.target.files?.[0]; if (f) importarArquivo(f); e.currentTarget.value = ''; }} />
 
-      {status && (
-        <div className={`flex items-start gap-2 rounded-md border p-3 text-sm ${status.tipo === 'ok' ? 'border-emerald-500/40 text-emerald-600 dark:text-emerald-400' : 'border-red-500/40 text-red-600 dark:text-red-400'}`}>
-          {status.tipo === 'ok' ? <CheckCircle2 className="h-4 w-4 mt-0.5" /> : <AlertCircle className="h-4 w-4 mt-0.5" />}
-          <span>{status.msg}</span>
-        </div>
-      )}
-
-      {/* Novo lançamento */}
-      <Card><CardContent className="p-4">
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-2 items-end">
-          <div className="md:col-span-2">
-            <label className="text-xs text-muted-foreground">Usina</label>
-            <Select value={novo.unidadeId} onValueChange={(v) => setNovo((s) => ({ ...s, unidadeId: v }))}>
-              <SelectTrigger><SelectValue placeholder="Selecionar usina…" /></SelectTrigger>
-              <SelectContent>
-                {unidades.map((u) => <SelectItem key={u.unidade_id} value={u.unidade_id}>{u.nome}</SelectItem>)}
-              </SelectContent>
-            </Select>
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <Painel
+          titulo="Lançar dia à mão"
+          descricao="O que é lançado ou corrigido aqui vale mais que a nuvem: o sync não sobrescreve."
+          acoes={
+            <>
+              <Button variant="outline" size="sm" onClick={baixarTemplate}><Download className="mr-2 h-4 w-4" />Modelo CSV</Button>
+              <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()}><Upload className="mr-2 h-4 w-4" />Importar CSV</Button>
+            </>
+          }
+        >
+          <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2">
+            <CampoForm rotulo="Usina" className="sm:col-span-2">
+              <Select value={novo.unidadeId} onValueChange={(v) => setNovo((s) => ({ ...s, unidadeId: v }))}>
+                <SelectTrigger><SelectValue placeholder="Selecionar usina" /></SelectTrigger>
+                <SelectContent>
+                  {unidades.map((u) => <SelectItem key={u.unidade_id} value={u.unidade_id}>{u.nome}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </CampoForm>
+            <CampoForm rotulo="Dia"><Input type="date" value={novo.data} onChange={(e) => setNovo((s) => ({ ...s, data: e.target.value }))} /></CampoForm>
+            <CampoForm rotulo="Realizado (kWh)"><Input inputMode="decimal" value={novo.real} onChange={(e) => setNovo((s) => ({ ...s, real: e.target.value }))} placeholder="0" /></CampoForm>
+            <CampoForm rotulo="Meta (kWh)"><Input inputMode="decimal" value={novo.prev} onChange={(e) => setNovo((s) => ({ ...s, prev: e.target.value }))} placeholder="Opcional" /></CampoForm>
+            <Button onClick={salvarNovo}><Plus className="mr-2 h-4 w-4" />Lançar</Button>
           </div>
-          <div><label className="text-xs text-muted-foreground">Data</label><Input type="date" value={novo.data} onChange={(e) => setNovo((s) => ({ ...s, data: e.target.value }))} /></div>
-          <div><label className="text-xs text-muted-foreground">Realizado (kWh)</label><Input inputMode="decimal" value={novo.real} onChange={(e) => setNovo((s) => ({ ...s, real: e.target.value }))} placeholder="0" /></div>
-          <div className="flex gap-2 items-end">
-            <div className="flex-1"><label className="text-xs text-muted-foreground">Meta (kWh)</label><Input inputMode="decimal" value={novo.prev} onChange={(e) => setNovo((s) => ({ ...s, prev: e.target.value }))} placeholder="opcional" /></div>
-            <Button size="sm" onClick={salvarNovo}><Plus className="h-4 w-4 mr-1" />Lançar</Button>
-          </div>
-        </div>
-      </CardContent></Card>
+        </Painel>
 
-      {/* Metas das usinas (cadastro) — meta fixa kWh/dia por usina, a fonte do "% da meta" */}
-      <Card>
-        <CardContent className="p-3 sm:p-4">
-          <button type="button" onClick={() => setMetasAbertas((v) => !v)}
-            className="flex items-center gap-2 text-sm font-medium">
-            <span className={`transition-transform ${metasAbertas ? 'rotate-90' : ''}`}>▸</span>
-            Metas das usinas (kWh/dia)
-            <span className="text-xs text-muted-foreground font-normal">— meta fixa do cadastro; vale p/ todas, inclusive as manuais</span>
-          </button>
+        {/* Metas das usinas (cadastro): meta fixa kWh/dia por usina, a base do "% da meta". */}
+        <Painel
+          titulo="Metas das usinas"
+          descricao="Meta fixa em kWh por dia, do cadastro. Vale para todas, inclusive as lançadas à mão."
+          acoes={
+            <Button variant="ghost" size="sm" onClick={() => setMetasAbertas((v) => !v)} aria-expanded={metasAbertas}>
+              {metasAbertas ? 'Esconder' : 'Editar metas'}
+              <ChevronDown className={cn('ml-1 h-4 w-4 transition-transform', metasAbertas && 'rotate-180')} />
+            </Button>
+          }
+        >
+          {!metasAbertas ? (
+            <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              <span>{unidades.length} usina{unidades.length === 1 ? '' : 's'}</span>
+              {semMeta > 0
+                ? <StatusBadge tom="aviso">{semMeta} sem meta</StatusBadge>
+                : unidades.length > 0 && <StatusBadge tom="sucesso">Todas com meta</StatusBadge>}
+            </div>
+          ) : null}
           <Expandir aberto={metasAbertas}>
-            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
+            <div className="grid max-h-80 grid-cols-1 gap-x-6 gap-y-1 overflow-y-auto sm:grid-cols-2">
               {unidades.map((u) => {
                 const edit = metaEdits[u.unidade_id];
                 const val = edit != null ? edit : (u.predicao != null ? String(u.predicao) : '');
                 const dirty = edit != null && edit !== (u.predicao != null ? String(u.predicao) : '');
                 return (
-                  <div key={u.unidade_id} className="flex items-center gap-2 py-0.5">
-                    <span className="flex-1 text-sm truncate" title={u.nome}>{u.nome}</span>
-                    {(u.predicao == null || u.predicao === 0) && <span className="text-[11px] text-amber-500">sem meta</span>}
-                    <Input inputMode="decimal" value={val} placeholder="kWh/dia" className="h-7 w-28 text-right"
+                  <div key={u.unidade_id} className="flex items-center gap-2 py-1">
+                    <span className="min-w-0 flex-1 truncate text-sm">{u.nome}</span>
+                    {(u.predicao == null || u.predicao === 0) && <StatusBadge tom="aviso">Sem meta</StatusBadge>}
+                    <Input inputMode="decimal" value={val} placeholder="kWh/dia" className="h-8 w-24 text-right" aria-label={`Meta de ${u.nome} em kWh por dia`}
                       onChange={(e) => setMetaEdits((s) => ({ ...s, [u.unidade_id]: e.target.value }))}
                       onKeyDown={(e) => e.key === 'Enter' && salvarMeta(u)} />
                     <ComDica dica="Salvar meta" desabilitado={salvandoMeta === u.unidade_id}>
-                      <Button aria-label="Salvar meta" size="sm" variant={dirty ? 'default' : 'outline'} className="h-7"
+                      <Button aria-label="Salvar meta" size="icon" variant={dirty ? 'default' : 'outline'} className="h-8 w-8 shrink-0"
                         disabled={salvandoMeta === u.unidade_id} onClick={() => salvarMeta(u)}>
                         <Save className="h-3.5 w-3.5" />
                       </Button>
@@ -369,41 +392,49 @@ export function GeracaoFvPage() {
               })}
             </div>
           </Expandir>
-        </CardContent>
-      </Card>
+        </Painel>
+      </div>
 
-      {/* Filtros */}
-      <div className="flex flex-wrap gap-2 items-end">
-        <div className="min-w-56">
-          <label className="text-xs text-muted-foreground">Usina</label>
-          <Select value={filtroUnidade} onValueChange={(v) => mudarFiltro({ ajusteUsina: v })}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="todas">Todas</SelectItem>
-              {unidades.map((u) => <SelectItem key={u.unidade_id} value={u.unidade_id}>{u.nome}</SelectItem>)}
-            </SelectContent>
-          </Select>
+      {/* Filtros + tabela de dias. Desktop: só a tabela rola, com a paginação sempre à vista (NEXON-158). */}
+      <section className="sm:flex sm:min-h-64 sm:flex-1 sm:flex-col">
+        <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-end">
+          <CampoForm rotulo="Usina" className="lg:w-72">
+            <Select value={filtroUnidade} onValueChange={(v) => mudarFiltro({ ajusteUsina: v })}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todas">Todas as usinas</SelectItem>
+                {unidades.map((u) => <SelectItem key={u.unidade_id} value={u.unidade_id}>{u.nome}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </CampoForm>
+          <div className="grid grid-cols-2 gap-3 lg:flex">
+            <CampoForm rotulo="De"><Input type="date" value={de} onChange={(e) => mudarFiltro({ ajusteDe: e.target.value })} /></CampoForm>
+            <CampoForm rotulo="Até"><Input type="date" value={ate} onChange={(e) => mudarFiltro({ ajusteAte: e.target.value })} /></CampoForm>
+          </div>
+          <div className="flex items-center gap-2">
+            <BotaoAtualizar onClick={carregar} carregando={loading} />
+            {filtroMexido && <Button variant="ghost" onClick={limparFiltros}>Limpar filtros</Button>}
+          </div>
         </div>
-        <div><label className="text-xs text-muted-foreground">De</label><Input type="date" value={de} onChange={(e) => mudarFiltro({ ajusteDe: e.target.value })} /></div>
-        <div><label className="text-xs text-muted-foreground">Até</label><Input type="date" value={ate} onChange={(e) => mudarFiltro({ ajusteAte: e.target.value })} /></div>
-        <Button variant="outline" size="sm" onClick={carregar} disabled={loading}><RefreshCw className={`h-4 w-4 mr-1 ${loading ? 'animate-spin' : ''}`} />Atualizar</Button>
-      </div>
-
-      {/* Desktop: só a tabela rola, com a paginação sempre à vista (NEXON-158). */}
-      <div className="sm:flex-1 sm:min-h-64">
-        <BaseTable
-          data={dias.slice((atual - 1) * limite, atual * limite)}
-          columns={colunas}
-          pagination={{ page: atual, limit: limite, total: dias.length, totalPages }}
-          loading={loading && linhas.length === 0}
-          onPageChange={(ajustePage) => setFiltros((f) => ({ ...f, ajustePage }))}
-          onLimitChange={(ajusteLimit) => setFiltros((f) => ({ ...f, ajusteLimit, ajustePage: 1 }))}
-          renderExpandedRow={renderDia}
-          expandedRowId={filtros.ajusteDia || null}
-          onRowToggle={toggleDia}
-          emptyMessage="Nenhum registro no período."
-        />
-      </div>
+        <div className="sm:min-h-0 sm:flex-1">
+          <BaseTable
+            data={dias.slice((atual - 1) * limite, atual * limite)}
+            columns={colunas}
+            pagination={{ page: atual, limit: limite, total: dias.length, totalPages }}
+            loading={loading && linhas.length === 0}
+            onPageChange={(ajustePage) => setFiltros((f) => ({ ...f, ajustePage }))}
+            onLimitChange={(ajusteLimit) => setFiltros((f) => ({ ...f, ajusteLimit, ajustePage: 1 }))}
+            renderExpandedRow={renderDia}
+            expandedRowId={filtros.ajusteDia || null}
+            onRowToggle={toggleDia}
+            error={erro}
+            onRetry={carregar}
+            emptyMessage="Nenhum dia com geração no período"
+            emptyDescription={filtroMexido ? 'Troque a usina ou o período.' : 'Lance um dia à mão acima ou importe um CSV.'}
+            emptyAction={filtroMexido ? <Button variant="outline" size="sm" onClick={limparFiltros}>Limpar filtros</Button> : undefined}
+          />
+        </div>
+      </section>
     </div>
   );
 }

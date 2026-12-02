@@ -2,12 +2,8 @@
 import React, { useState } from 'react';
 import { BaseModal } from '@/core/components/common/base-modal/BaseModal';
 import { Button } from '@/core/components/ui/button';
-import {
-  Factory,
-  AlertCircle,
-  CheckCircle,
-  Trash2
-} from 'lucide-react';
+import { Factory, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { ModalMode } from '../types';
 import { plantasFormFields } from '../config/form-config';
 import { useHttpClient } from '@/core/context/hooks';
@@ -69,18 +65,13 @@ export function PlantaModal({
   const isEditMode = mode === 'edit';
   const isCreateMode = mode === 'create';
 
-  // Estado local para feedback
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [submitSuccess, setSubmitSuccess] = useState<string | null>(null);
+  // Retorno de salvar/excluir vai por toast (NEXON-168).
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async (data: any) => {
 
-    // Limpar erros anteriores
-    setSubmitError(null);
-    setSubmitSuccess(null);
     setIsSubmitting(true);
 
     try {
@@ -92,18 +83,15 @@ export function PlantaModal({
       if (isCreateMode) {
         const response = await httpClient.post('/plantas', transformedData);
         resultado = response.data;
-        setSubmitSuccess(`Planta ${resultado.nome} criada com sucesso!`);
+        toast.success('Planta cadastrada', { description: resultado?.nome });
       } else if (isEditMode && planta) {
         const response = await httpClient.put(`/plantas/${planta.id}`, transformedData);
         resultado = response.data;
-        setSubmitSuccess(`Planta ${resultado.nome} atualizada com sucesso!`);
+        toast.success('Planta salva', { description: resultado?.nome });
       }
 
-      // Aguardar um momento para mostrar a mensagem
-      setTimeout(() => {
-        onSuccess();
-        onClose();
-      }, 2000);
+      onSuccess();
+      onClose();
 
     } catch (error: any) {
       console.error('❌ Erro no handleSubmit:', error);
@@ -112,8 +100,7 @@ export function PlantaModal({
                           error?.response?.data?.message ||
                           error?.message ||
                           'Erro desconhecido ao salvar planta';
-      setSubmitError(errorMessage);
-      // Não re-lançar o erro - já tratamos mostrando a mensagem
+      toast.error('Não foi possível salvar a planta', { description: errorMessage });
     } finally {
       setIsSubmitting(false);
     }
@@ -125,20 +112,15 @@ export function PlantaModal({
     if (!planta) return;
 
     setIsDeleting(true);
-    setSubmitError(null);
 
     try {
       await httpClient.delete(`/plantas/${planta.id.trim()}`, {
         params: confirmarCompartilhado ? { confirmarCompartilhado: true } : undefined,
       });
-      setSubmitSuccess(`Planta ${planta.nome} deletada com sucesso!`);
+      toast.success('Planta excluída', { description: planta.nome });
       setShowDeleteDialog(false);
-
-      // Aguardar um momento para mostrar a mensagem antes de fechar
-      setTimeout(() => {
-        onSuccess();
-        onClose();
-      }, 1500);
+      onSuccess();
+      onClose();
     } catch (error: any) {
       console.error('❌ Erro ao deletar planta:', error);
       // Pegar a mensagem de erro da resposta da API se disponível
@@ -146,7 +128,7 @@ export function PlantaModal({
                           error?.response?.data?.message ||
                           error?.message ||
                           'Erro ao deletar planta';
-      setSubmitError(errorMessage);
+      toast.error('Não foi possível excluir a planta', { description: errorMessage });
       setShowDeleteDialog(false);
     } finally {
       setIsDeleting(false);
@@ -155,26 +137,26 @@ export function PlantaModal({
 
   const getModalTitle = () => {
     const titles = {
-      create: 'Nova Planta',
-      edit: 'Editar Planta',
-      view: 'Visualizar Planta'
+      create: 'Nova planta',
+      edit: 'Editar planta',
+      view: 'Planta'
     };
     return titles[mode as keyof typeof titles];
   };
 
   const getModalIcon = () => {
-    return <Factory className="h-5 w-5 text-blue-600" />;
+    return <Factory className="h-5 w-5 text-primary" />;
   };
 
   const formGroups = [
     {
       key: 'informacoes_basicas',
-      title: 'Informações Básicas',
+      title: 'Informações básicas',
       fields: ['nome', 'numeroUc', 'cnpj', 'proprietarioId']
     },
     {
       key: 'operacional',
-      title: 'Informações Operacionais',
+      title: 'Operação',
       fields: ['horarioFuncionamento', 'localizacao']
     },
     {
@@ -213,42 +195,8 @@ export function PlantaModal({
       loadingText={isCreateMode ? "Cadastrando planta..." : "Salvando alterações..."}
       closeOnBackdropClick={!isSubmitting && !isDeleting}
       closeOnEscape={!isDeleting}
-      submitButtonText={isCreateMode ? "Cadastrar Planta" : "Salvar Alterações"}
+      submitButtonText={isCreateMode ? "Cadastrar planta" : "Salvar"}
     >
-      {/* FEEDBACK DE ERRO - Responsivo */}
-      {submitError && (
-        <div className="mb-3 md:mb-4 p-3 md:p-4 bg-red-50 border border-red-200 rounded-lg dark:bg-red-950 dark:border-red-800">
-          <div className="flex items-start gap-2 md:gap-3">
-            <AlertCircle className="h-4 w-4 md:h-5 md:w-5 text-red-600 mt-0.5 shrink-0" />
-            <div className="min-w-0 flex-1">
-              <h4 className="font-medium text-red-900 dark:text-red-100 text-sm md:text-base">
-                Erro ao salvar planta
-              </h4>
-              <p className="text-xs md:text-sm text-red-700 dark:text-red-300 mt-1 break-words">
-                {submitError}
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* FEEDBACK DE SUCESSO - Responsivo */}
-      {submitSuccess && (
-        <div className="mb-3 md:mb-4 p-3 md:p-4 bg-green-50 border border-green-200 rounded-lg dark:bg-green-950 dark:border-green-800">
-          <div className="flex items-start gap-2 md:gap-3">
-            <CheckCircle className="h-4 w-4 md:h-5 md:w-5 text-green-600 mt-0.5 shrink-0" />
-            <div className="min-w-0 flex-1">
-              <h4 className="font-medium text-green-900 dark:text-green-100 text-sm md:text-base">
-                Sucesso!
-              </h4>
-              <p className="text-xs md:text-sm text-green-700 dark:text-green-300 mt-1 break-words">
-                {submitSuccess}
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* BOTÃO DE DELETAR - Apenas no modo de edição */}
       {isEditMode && planta && (
         <div className="mt-6 pt-4 border-t border-border">
@@ -261,7 +209,7 @@ export function PlantaModal({
             className="w-full sm:w-auto"
           >
             <Trash2 className="h-4 w-4 mr-2" />
-            {isDeleting ? 'Excluindo...' : 'Excluir Planta'}
+            {isDeleting ? 'Excluindo...' : 'Excluir planta'}
           </Button>
         </div>
       )}

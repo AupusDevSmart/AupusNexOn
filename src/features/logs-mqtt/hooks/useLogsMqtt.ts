@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
+import { formatApiError } from '@/utils/api-error';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
 import { limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
 import { LogsMqttService } from '@/services/logs-mqtt.services';
@@ -24,6 +25,7 @@ export function useLogsMqtt() {
   const [logs, setLogs] = useState<LogMqtt[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [erro, setErro] = useState<string | null>(null);
   // Filtros na URL e lembrados; o pré-filtro da navegação vence os dois.
   const [filtrosBrutos, setFilters] = useFiltrosNaUrl('logs:mqtt', initialFilters, { sobrepor: filtrosIniciais });
   // Página e itens por página da URL saneados (NEXON-158).
@@ -35,6 +37,7 @@ export function useLogsMqtt() {
   const fetchLogs = useCallback(async (currentFilters = filters) => {
     try {
       setLoading(true);
+      setErro(null);
       const response = await LogsMqttService.getAll({
         page: currentFilters.page,
         limit: currentFilters.limit,
@@ -53,7 +56,7 @@ export function useLogsMqtt() {
       setLogs(normalized);
       setTotal(response.pagination?.total || 0);
     } catch (error) {
-      console.error('Erro ao carregar logs:', error);
+      setErro(formatApiError(error));
       setLogs([]);
       setTotal(0);
     } finally {
@@ -69,5 +72,5 @@ export function useLogsMqtt() {
     setFilters((prev) => ({ ...prev, ...newFilters, page: newFilters.page || 1 }));
   };
 
-  return { logs, total, loading, filters, setFilters: updateFilters, refresh: () => fetchLogs(filters) };
+  return { logs, total, loading, erro, filters, setFilters: updateFilters, refresh: () => fetchLogs(filters) };
 }

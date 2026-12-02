@@ -115,13 +115,6 @@ const SelecionarUnidadePage = lazy(() =>
   }))
 );
 
-// ✅ IoT - Sinóptico
-const IotPage = lazy(() =>
-  import("@/pages/supervisorio/iot").then((module) => ({
-    default: module.IotPage,
-  }))
-);
-
 // ✅ SOE — eventos de proteção de relé (timestamp da fonte)
 const ReleEventosPage = lazy(() =>
   import("@/features/rele-eventos/ReleEventosPage").then((module) => ({
@@ -342,16 +335,10 @@ export const appRoutes = createBrowserRouter(comErroDeRota([
           </FeatureWrapper>
         ),
       },
-      // ✅ IoT - Sinóptico
+      // Rota antiga sem tela: leva ao sinóptico (NEXON-168).
       {
         path: "supervisorio/iot",
-        element: (
-          <FeatureWrapper feature="supervisorio">
-            <Suspense fallback={<PaginaSkeleton variante="diagrama" />}>
-              <IotPage />
-            </Suspense>
-          </FeatureWrapper>
-        ),
+        element: <Navigate to="/supervisorio/sinoptico" replace />,
       },
       // {
       //   path: "supervisorio/demo-mqtt",

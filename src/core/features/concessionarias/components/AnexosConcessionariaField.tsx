@@ -1,7 +1,6 @@
 // src/features/concessionarias/components/AnexosConcessionariaField.tsx
 import { useState, useRef, useEffect } from 'react';
 import { Button } from '@/core/components/ui/button';
-import { Input } from '@/core/components/ui/input';
 import { Label } from '@/core/components/ui/label';
 import { Card } from '@/core/components/ui/card';
 import {
@@ -12,10 +11,21 @@ import {
   FileText,
   Image as ImageIcon,
   FileSpreadsheet,
-  AlertCircle,
   Loader2
 } from 'lucide-react';
 import { cn } from '@/core/lib/utils';
+import { ComDica } from '@/components/ui/com-dica';
+import { Aviso, StatusBadge } from '@/core/components/common/padrao';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { useHttpClient } from '@/core/context/hooks';
 import { toast } from '@/core/hooks/use-toast';
 import { AnexoConcessionaria, AnexoTemporario, AnexoItem } from '../types';
@@ -236,11 +246,11 @@ export function AnexosConcessionariaField({
   };
 
   // Excluir arquivo
-  const handleDelete = async (anexo: AnexoItem) => {
-    if (!confirm(`Deseja realmente excluir o arquivo "${anexo.nome_original}"?`)) {
-      return;
-    }
+  // Confirmação na tela (AlertDialog), nunca window.confirm (NEXON-168).
+  const [confirmarExclusao, setConfirmarExclusao] = useState<AnexoItem | null>(null);
+  const handleDelete = (anexo: AnexoItem) => setConfirmarExclusao(anexo);
 
+  const excluirAnexo = async (anexo: AnexoItem) => {
     try {
       setDeletingIds(prev => new Set(prev).add(anexo.id));
 
@@ -321,7 +331,7 @@ export function AnexosConcessionariaField({
               ) : (
                 <>
                   <Upload className="mr-2 h-4 w-4" />
-                  Adicionar Anexo
+                  Adicionar anexo
                 </>
               )}
             </button>
@@ -331,12 +341,7 @@ export function AnexosConcessionariaField({
 
       {/* Aviso no modo criação sobre anexos temporários */}
       {isCreateMode && anexos.length > 0 && anexos.some(a => isTemporary(a)) && (
-        <div className="flex items-start gap-2 p-3 bg-blue-50 border border-blue-200 rounded-lg dark:bg-blue-950 dark:border-blue-800">
-          <AlertCircle className="h-4 w-4 text-blue-600 mt-0.5 flex-shrink-0" />
-          <p className="text-xs text-blue-800 dark:text-blue-200">
-            Os arquivos serão enviados ao servidor quando você salvar a concessionária.
-          </p>
-        </div>
+        <Aviso tom="info">Os arquivos serão enviados quando você salvar a concessionária.</Aviso>
       )}
 
       {/* Lista de Anexos */}
@@ -363,9 +368,7 @@ export function AnexosConcessionariaField({
                         {anexo.nome_original}
                       </p>
                       {isTemporary(anexo) && (
-                        <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded dark:bg-blue-900 dark:text-blue-300 flex-shrink-0">
-                          Pendente
-                        </span>
+                        <StatusBadge tom="info" className="shrink-0">Pendente</StatusBadge>
                       )}
                     </div>
                     <p className="text-xs text-muted-foreground">
@@ -376,33 +379,37 @@ export function AnexosConcessionariaField({
                 </div>
 
                 <div className="flex items-center gap-2 flex-shrink-0">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => handleDownload(anexo)}
-                    disabled={isDeleting}
-                    title="Baixar arquivo"
-                  >
-                    <Download className="h-4 w-4" />
-                  </Button>
-
-                  {!isViewMode && (
+                  <ComDica dica="Baixar arquivo" desabilitado={isDeleting}>
                     <Button
                       type="button"
                       variant="ghost"
                       size="sm"
-                      onClick={() => handleDelete(anexo)}
+                      onClick={() => handleDownload(anexo)}
                       disabled={isDeleting}
-                      title="Excluir arquivo"
-                      className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                      aria-label="Baixar arquivo"
                     >
-                      {isDeleting ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <X className="h-4 w-4" />
-                      )}
+                      <Download className="h-4 w-4" />
                     </Button>
+                  </ComDica>
+
+                  {!isViewMode && (
+                    <ComDica dica="Excluir arquivo" desabilitado={isDeleting}>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleDelete(anexo)}
+                        disabled={isDeleting}
+                        aria-label="Excluir arquivo"
+                        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      >
+                        {isDeleting ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <X className="h-4 w-4" />
+                        )}
+                      </Button>
+                    </ComDica>
                   )}
                 </div>
               </Card>
@@ -410,18 +417,42 @@ export function AnexosConcessionariaField({
           })}
         </div>
       ) : (
-        <div className="text-center py-8 border-2 border-dashed rounded-lg dark:bg-black dark:border-gray-600">
-          <File className="h-8 w-8 text-muted-foreground mx-auto mb-2 dark:text-white" />
-          <p className="text-sm text-muted-foreground dark:text-white">
+        <div className="text-center py-8 border border-dashed rounded-md">
+          <File className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
+          <p className="text-sm text-muted-foreground">
             Nenhum anexo adicionado ainda.
           </p>
           {!isViewMode && (
-            <p className="text-xs text-muted-foreground dark:text-gray-300 mt-1">
+            <p className="text-xs text-muted-foreground mt-1">
               Formatos aceitos: PDF, PNG, JPG, DOC, XLS (máx. 10MB)
             </p>
           )}
         </div>
       )}
+
+      <AlertDialog open={!!confirmarExclusao} onOpenChange={(v) => !v && setConfirmarExclusao(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir anexo?</AlertDialogTitle>
+            <AlertDialogDescription>
+              O arquivo <strong>{confirmarExclusao?.nome_original}</strong> será excluído.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => {
+                const alvo = confirmarExclusao;
+                setConfirmarExclusao(null);
+                if (alvo) void excluirAnexo(alvo);
+              }}
+            >
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

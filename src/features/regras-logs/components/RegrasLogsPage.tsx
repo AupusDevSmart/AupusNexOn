@@ -3,7 +3,8 @@ import { Layout } from '@/components/common/Layout';
 import { TitleCard } from '@/components/common/title-card';
 import { BaseTable } from '@/components/common/base-table/BaseTable';
 import { BaseFilters } from '@/components/common/base-filters/BaseFilters';
-import { Plus, Trash2 } from 'lucide-react';
+import { ListFilter, Plus, SearchX, Trash2 } from 'lucide-react';
+import { BotaoAtualizar } from '@/core/components/common/padrao';
 import { useGenericModal } from '@/hooks/useGenericModal';
 import { toast } from '@/hooks/use-toast';
 import { RegraLogModal } from './regra-log-modal';
@@ -24,7 +25,7 @@ import {
 } from '@/components/ui/alert-dialog';
 
 export function RegrasLogsPage() {
-  const { regras, total, loading, filters, setFilters, refresh } = useRegrasLogs();
+  const { regras, total, loading, erro, filters, setFilters, refresh } = useRegrasLogs();
   const { modalState, openModal, closeModal } = useGenericModal<RegraLog>();
   // Exclusão de uma (ícone da linha) ou várias (seleção) — a mesma confirmação serve às duas.
   const [paraExcluir, setParaExcluir] = useState<string[]>([]);
@@ -48,7 +49,7 @@ export function RegrasLogsPage() {
       }
       setSelecionadas((sel) => sel.filter((id) => !paraExcluir.includes(id)));
       refresh();
-    } catch (error: any) {
+    } catch {
       toast({ title: 'Erro ao excluir', variant: 'destructive' });
     } finally {
       setExcluindo(false);
@@ -56,13 +57,18 @@ export function RegrasLogsPage() {
     }
   };
 
+  const filtrando = !!filters.search || filters.equipamentoId !== 'all' || filters.severidade !== 'all' || filters.ativo !== 'all';
+  const limparFiltros = () => setFilters({ search: '', equipamentoId: 'all', severidade: 'all', ativo: 'all', page: 1 });
+
   return (
     <Layout>
       <Layout.Main>
         <div className="flex flex-col w-full sm:h-full">
           <TitleCard
-            title="Regras de Logs MQTT"
-            description="Gerencie as regras de monitoramento MQTT"
+            title="Regras de logs"
+            icon={ListFilter}
+            count={!erro ? total : undefined}
+            description="Quando um valor lido do equipamento sai do limite, a regra gera um log e um alarme."
           />
 
           <div className="flex flex-col lg:flex-row gap-3 mb-6 lg:items-start">
@@ -76,18 +82,19 @@ export function RegrasLogsPage() {
             {selecionadas.length > 0 && (
               <button
                 onClick={() => setParaExcluir(selecionadas)}
-                className="btn-minimal-outline w-full lg:w-auto whitespace-nowrap text-destructive border-destructive/50 hover:bg-destructive/10"
+                className="btn-minimal-destructive w-full lg:w-auto whitespace-nowrap"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
                 <span>Excluir selecionadas ({selecionadas.length})</span>
               </button>
             )}
+            <BotaoAtualizar onClick={refresh} carregando={loading} />
             <button
               onClick={() => openModal('create')}
               className="btn-minimal-primary w-full lg:w-auto lg:mt-0 whitespace-nowrap"
             >
               <Plus className="mr-2 h-4 w-4" />
-              <span>Nova Regra</span>
+              <span>Nova regra</span>
             </button>
           </div>
 
@@ -109,7 +116,23 @@ export function RegrasLogsPage() {
               onDelete={(regra: any) => setParaExcluir([String(regra.id)])}
               selectedIds={selecionadas}
               onSelectionChange={setSelecionadas}
-              emptyMessage="Nenhuma regra cadastrada"
+              error={erro}
+              onRetry={refresh}
+              emptyIcon={filtrando ? <SearchX className="h-5 w-5" /> : undefined}
+              emptyMessage={filtrando ? 'Nenhuma regra com esses filtros' : 'Nenhuma regra cadastrada'}
+              emptyDescription={filtrando ? 'Tente outro equipamento, severidade ou busca.' : 'Crie uma regra para gerar alarme quando um valor sair do limite.'}
+              emptyAction={
+                filtrando ? (
+                  <button className="btn-minimal-outline" onClick={limparFiltros}>
+                    Limpar filtros
+                  </button>
+                ) : (
+                  <button className="btn-minimal-primary" onClick={() => openModal('create')}>
+                    <Plus className="mr-2 h-4 w-4" />
+                    Nova regra
+                  </button>
+                )
+              }
             />
           </div>
         </div>
@@ -125,7 +148,7 @@ export function RegrasLogsPage() {
         <AlertDialog open={paraExcluir.length > 0} onOpenChange={(o) => { if (!o && !excluindo) setParaExcluir([]); }}>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Confirmar exclusão</AlertDialogTitle>
+              <AlertDialogTitle>{paraExcluir.length > 1 ? 'Excluir regras?' : 'Excluir regra?'}</AlertDialogTitle>
               <AlertDialogDescription>
                 {paraExcluir.length > 1
                   ? `Excluir as ${paraExcluir.length} regras selecionadas? Os alarmes delas deixam de ser gerados.`

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Plus } from 'lucide-react';
+import { BellRing, Plus, SearchX } from 'lucide-react';
+import { BotaoAtualizar } from '@/core/components/common/padrao';
 import { Layout } from '@/components/common/Layout';
 import { TitleCard } from '@/components/common/title-card';
 import { BaseTable } from '@/components/common/base-table/BaseTable';
@@ -23,7 +24,7 @@ import { RegraNotificacaoModal } from './RegraNotificacaoModal';
 
 /** NEXON-25 — Configurações › Notificações. */
 export function RegrasNotificacaoPage() {
-  const { regras, total, loading, filters, setFilters, refresh } = useRegrasNotificacao();
+  const { regras, total, loading, erro, filters, setFilters, refresh } = useRegrasNotificacao();
   const { modalState, openModal, closeModal } = useGenericModal<RegraNotificacaoLinha>();
   const [paraExcluir, setParaExcluir] = useState<RegraNotificacao | null>(null);
   const [excluindo, setExcluindo] = useState(false);
@@ -43,19 +44,25 @@ export function RegrasNotificacaoPage() {
     }
   };
 
+  const filtrando = !!filters.search || filters.evento !== 'all' || filters.canal !== 'all' || filters.ativo !== 'all';
+  const limparFiltros = () => setFilters({ search: '', evento: 'all', canal: 'all', ativo: 'all', page: 1 });
+
   return (
     <Layout>
       <Layout.Main>
         <div className="flex flex-col w-full sm:h-full">
           <TitleCard
             title="Notificações"
-            description="Quem é avisado, de quê e por qual canal. Os avisos aparecem em Alarmes e Eventos."
+            icon={BellRing}
+            count={!erro ? total : undefined}
+            description="Quem é avisado, de quê e por qual canal. Os avisos aparecem em Alarmes e eventos."
           />
 
           <div className="flex flex-col lg:flex-row gap-3 mb-6 lg:items-start">
             <div className="flex-1">
               <BaseFilters filters={filters} onFilterChange={setFilters} config={regrasNotificacaoFilters} />
             </div>
+            <BotaoAtualizar onClick={refresh} carregando={loading} />
             <button
               onClick={() => openModal('create')}
               className="btn-minimal-primary flex-1 lg:flex-none whitespace-nowrap"
@@ -81,7 +88,23 @@ export function RegrasNotificacaoPage() {
               onView={(r) => openModal('view', r)}
               onEdit={(r) => openModal('edit', r)}
               onDelete={(r) => setParaExcluir(r)}
-              emptyMessage="Nenhuma regra de notificação. Crie a primeira em Nova regra."
+              error={erro}
+              onRetry={refresh}
+              emptyIcon={filtrando ? <SearchX className="h-5 w-5" /> : undefined}
+              emptyMessage={filtrando ? 'Nenhuma regra com esses filtros' : 'Nenhuma regra de notificação ainda'}
+              emptyDescription={filtrando ? 'Tente outro evento, canal ou busca.' : 'Diga quem deve ser avisado, de quê e por qual canal.'}
+              emptyAction={
+                filtrando ? (
+                  <button className="btn-minimal-outline" onClick={limparFiltros}>
+                    Limpar filtros
+                  </button>
+                ) : (
+                  <button className="btn-minimal-primary" onClick={() => openModal('create')}>
+                    <Plus className="mr-2 h-4 w-4" />
+                    Nova regra
+                  </button>
+                )
+              }
             />
           </div>
         </div>

@@ -3,7 +3,8 @@ import { Layout } from '@/components/common/Layout';
 import { TitleCard } from '@/components/common/title-card';
 import { BaseTable } from '@/components/common/base-table/BaseTable';
 import { BaseFilters } from '@/components/common/base-filters/BaseFilters';
-import { RefreshCw, X } from 'lucide-react';
+import { SearchX, SquareTerminal } from 'lucide-react';
+import { BotaoAtualizar, FiltroAtivo } from '@/core/components/common/padrao';
 import { useLocation } from 'react-router-dom';
 import { useGenericModal } from '@/hooks/useGenericModal';
 import { toast } from '@/hooks/use-toast';
@@ -26,7 +27,7 @@ import {
 } from '@/components/ui/alert-dialog';
 
 export function LogsMqttPage() {
-  const { logs, total, loading, filters, setFilters, refresh } = useLogsMqtt();
+  const { logs, total, loading, erro, filters, setFilters, refresh } = useLogsMqtt();
   const { modalState, openModal, closeModal } = useGenericModal<LogMqtt>();
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const capacidades = useCapacidades();
@@ -35,14 +36,19 @@ export function LogsMqttPage() {
   const unidadeNome = (location.state as { unidadeNome?: string } | null)?.unidadeNome;
   const unidadeFiltrada = !!filters.unidadeId && filters.unidadeId !== 'all';
 
+  const filtrando =
+    !!filters.search || filters.equipamentoId !== 'all' || unidadeFiltrada || filters.severidade !== 'all' || !!filters.dataInicial || !!filters.dataFinal;
+  const limparFiltros = () =>
+    setFilters({ search: '', equipamentoId: 'all', unidadeId: 'all', severidade: 'all', dataInicial: '', dataFinal: '', page: 1 });
+
   const handleDelete = async () => {
     if (!deleteId) return;
     try {
       await LogsMqttService.remove(deleteId);
-      toast({ title: 'Log removido com sucesso' });
+      toast({ title: 'Log excluído' });
       refresh();
-    } catch (error: any) {
-      toast({ title: 'Erro ao remover log', variant: 'destructive' });
+    } catch {
+      toast({ title: 'Não foi possível excluir o log', variant: 'destructive' });
     } finally {
       setDeleteId(null);
     }
@@ -54,7 +60,9 @@ export function LogsMqttPage() {
         <div className="flex flex-col w-full sm:h-full">
           <TitleCard
             title="Logs MQTT"
-            description="Logs gerados pelas regras de monitoramento MQTT"
+            icon={SquareTerminal}
+            count={!erro ? total : undefined}
+            description="O que as regras de logs registraram: quando, em qual equipamento e com que valor."
           />
 
           <div className="flex flex-col lg:flex-row gap-3 mb-6 lg:items-start">
@@ -65,30 +73,11 @@ export function LogsMqttPage() {
                 config={logsMqttFilterConfig}
               />
             </div>
-            <button
-              onClick={refresh}
-              disabled={loading}
-              className="btn-minimal-outline w-full lg:w-auto whitespace-nowrap"
-            >
-              <RefreshCw className={`mr-2 h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-              <span>Atualizar</span>
-            </button>
+            <BotaoAtualizar onClick={refresh} carregando={loading} />
           </div>
 
           {unidadeFiltrada && (
-            <div className="mb-4 flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-muted px-2 py-1 text-xs text-muted-foreground">
-                Unidade: {unidadeNome ?? 'filtrada'}
-                <button
-                  type="button"
-                  onClick={() => setFilters({ unidadeId: 'all' })}
-                  aria-label="Remover filtro de unidade"
-                  className="hover:text-foreground"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
-            </div>
+            <FiltroAtivo rotulo={`Unidade: ${unidadeNome ?? 'filtrada'}`} onLimpar={() => setFilters({ unidadeId: 'all' })} />
           )}
 
           <div className="sm:flex-1 sm:min-h-64">
@@ -113,7 +102,18 @@ export function LogsMqttPage() {
                 }
                 setDeleteId(log.id);
               } : undefined}
-              emptyMessage="Nenhum log registrado"
+              error={erro}
+              onRetry={refresh}
+              emptyIcon={filtrando ? <SearchX className="h-5 w-5" /> : undefined}
+              emptyMessage={filtrando ? 'Nenhum log com esses filtros' : 'Nenhum log registrado'}
+              emptyDescription={filtrando ? 'Tente outro período, equipamento ou severidade.' : 'Os logs aparecem aqui quando uma regra de logs dispara.'}
+              emptyAction={
+                filtrando ? (
+                  <button className="btn-minimal-outline" onClick={limparFiltros}>
+                    Limpar filtros
+                  </button>
+                ) : undefined
+              }
             />
           </div>
         </div>
@@ -127,9 +127,9 @@ export function LogsMqttPage() {
         <AlertDialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Confirmar exclusao</AlertDialogTitle>
+              <AlertDialogTitle>Excluir log?</AlertDialogTitle>
               <AlertDialogDescription>
-                Deseja realmente excluir este log?
+                O registro some da lista e não volta.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

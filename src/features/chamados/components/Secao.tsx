@@ -1,12 +1,2 @@
-import type { ReactNode } from 'react';
-import { cn } from '@/lib/utils';
-
-/** Bloco com título discreto dentro das folhas de chamado (form e detalhe). */
-export function Secao({ titulo, children, className }: { titulo: string; children: ReactNode; className?: string }) {
-  return (
-    <section className={cn('space-y-3', className)}>
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{titulo}</h3>
-      {children}
-    </section>
-  );
-}
+/** Mantido como reexport: o subtítulo de folha é o `Secao` do padrão NexON (core). */
+export { Secao } from '@/core/components/common/padrao';

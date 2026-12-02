@@ -307,9 +307,8 @@
 }
 
 .page-header-minimal {
-  @apply border-b border-border bg-card backdrop-blur-sm;
+  @apply border-b border-border bg-card;
   @apply sticky top-0 z-10;
-  background-color: hsl(var(--card) / 0.5);
 }
 
 .page-content-minimal {

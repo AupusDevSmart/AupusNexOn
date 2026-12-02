@@ -12,8 +12,8 @@ import { InstalacoesExpandedRow } from './InstalacoesExpandedRow';
 import { UnidadeModal } from '@/core/features/unidades/components/unidade-modal';
 import { useUnidades } from '@/core/context/hooks';
 import type { Unidade } from '@/core/features/unidades/types';
-import { Button } from '@/core/components/ui/button';
-import { Plus, Factory, RefreshCw, Filter } from 'lucide-react';
+import { Plus, Factory } from 'lucide-react';
+import { BotaoAtualizar, FiltroAtivo } from '@/core/components/common/padrao';
 import { useGenericModal } from '@/core/hooks/useGenericModal';
 import { toast } from '@/core/hooks/use-toast';
 import { PlantasFilters } from '../types';
@@ -57,6 +57,7 @@ export function PlantasPage({ mostrarTarifacao = false }: PlantasPageProps = {})
   const sincronizacao = useSincronizacao('plantas', plantas.map(p => p?.id).filter(Boolean));
   const [totalPlantas, setTotalPlantas] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [erroLista, setErroLista] = useState<string | null>(null);
   // Busca, página e proprietário na URL e lembrados para a próxima visita.
   const [filters, setFilters] = useFiltrosNaUrl('cadastros:plantas', initialFilters);
 
@@ -160,6 +161,7 @@ export function PlantasPage({ mostrarTarifacao = false }: PlantasPageProps = {})
     const minhaVez = ++requisicaoRef.current;
     try {
       setLoading(true);
+      setErroLista(null);
 
       const params: any = {
         page: paginaValida(currentFilters.page),
@@ -182,11 +184,7 @@ export function PlantasPage({ mostrarTarifacao = false }: PlantasPageProps = {})
       if (minhaVez !== requisicaoRef.current) return;
 
       console.error('[PLANTAS PAGE] Erro ao carregar plantas:', error);
-      toast({
-        title: "Erro ao carregar plantas",
-        description: error.message || "Não foi possível carregar a lista de plantas.",
-        variant: "destructive",
-      });
+      setErroLista(error?.message || 'Não foi possível carregar a lista de plantas.');
       setPlantas([]);
       setTotalPlantas(0);
     } finally {
@@ -326,12 +324,12 @@ export function PlantasPage({ mostrarTarifacao = false }: PlantasPageProps = {})
         <div className="flex flex-col w-full sm:h-full">
           <TitleCard
             title="Plantas"
-            description="Gerencie as plantas cadastradas no sistema"
+            icon={Factory}
+            count={loading && plantas.length === 0 ? undefined : totalPlantas}
+            description="Locais de geração e consumo de cada proprietário, com as instalações de cada um"
           />
-          
-          {/* ✅ Filtros e Ações */}
+
           <div className="flex flex-col lg:flex-row gap-3 mb-6 lg:items-start">
-            {/* Filtros */}
             <div className="flex-1">
               <BaseFilters
                 filters={filters}
@@ -340,47 +338,26 @@ export function PlantasPage({ mostrarTarifacao = false }: PlantasPageProps = {})
               />
             </div>
 
-            {/* Botões */}
             <div className="flex flex-row gap-2 w-full lg:w-auto">
-              <button
-                onClick={handleRefresh}
-                disabled={loading}
-                className="btn-minimal-outline flex-1 lg:flex-none whitespace-nowrap"
-              >
-                <RefreshCw className={`h-4 w-4 md:mr-2 ${loading ? 'animate-spin' : ''}`} />
-                <span className="hidden md:inline">Atualizar</span>
-              </button>
-
+              <BotaoAtualizar onClick={handleRefresh} carregando={loading} />
               {podeCadastrar && (
                 <button
                   onClick={() => openModal('create')}
                   className="btn-minimal-primary flex-1 lg:flex-none whitespace-nowrap"
                 >
-                  <Plus className="h-4 w-4 md:mr-2" />
-                  <span className="hidden md:inline">Nova Planta</span>
+                  <Plus className="h-4 w-4 mr-2" />
+                  Nova planta
                 </button>
               )}
             </div>
           </div>
 
-          {/* Filtro de proprietário vindo da URL (tela de usuários). Sem
-              combobox, este aviso é a única pista de que a lista está
-              recortada — por isso vem com o botão de limpar junto. */}
+          {/* Filtro de proprietário vindo da URL (tela de proprietários/usuários). */}
           {filters.proprietarioId !== 'all' && proprietarioInfo && (
-            <div className="flex items-center gap-2 mb-4 text-sm text-muted-foreground">
-              <Filter className="h-4 w-4" />
-              <span>
-                {verNomeProprietario
-                  ? `Mostrando apenas plantas de "${proprietarioInfo.nome}"`
-                  : 'Mostrando apenas as suas plantas'}
-              </span>
-              <button
-                onClick={handleClearProprietarioFilter}
-                className="text-foreground underline underline-offset-2 hover:no-underline"
-              >
-                Limpar
-              </button>
-            </div>
+            <FiltroAtivo
+              rotulo={verNomeProprietario ? `Proprietário: ${proprietarioInfo.nome}` : 'Só as suas plantas'}
+              onLimpar={handleClearProprietarioFilter}
+            />
           )}
 
           {/* ✅ Tabela */}
@@ -448,9 +425,27 @@ export function PlantasPage({ mostrarTarifacao = false }: PlantasPageProps = {})
                   ? `Nenhuma planta encontrada para ${proprietarioInfo.nome}.`
                   : filters.search
                   ? `Nenhuma planta encontrada para "${filters.search}".`
-                  : "Nenhuma planta encontrada."
+                  : "Nenhuma planta cadastrada."
               }
               emptyIcon={<Factory className="h-8 w-8 text-muted-foreground/50" />}
+              emptyAction={
+                filters.search || filteredByProprietario ? (
+                  <button
+                    type="button"
+                    className="btn-minimal-outline"
+                    onClick={() => handleFilterChange({ search: '', proprietarioId: 'all' })}
+                  >
+                    Limpar filtros
+                  </button>
+                ) : podeCadastrar ? (
+                  <button type="button" className="btn-minimal-primary" onClick={() => openModal('create')}>
+                    <Plus className="h-4 w-4 mr-2" />
+                    Nova planta
+                  </button>
+                ) : undefined
+              }
+              error={erroLista ?? undefined}
+              onRetry={handleRefresh}
             />
           </div>
         </div>

@@ -1,4 +1,5 @@
 import { Plus, Trash2, ChevronDown } from 'lucide-react';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -63,70 +64,70 @@ export function PontosEditor({ value, onChange }: Props) {
             {rows.length === 0 ? (
               <p className="text-xs text-muted-foreground py-2">Nenhum ponto.</p>
             ) : (
-              <table className="w-full table-fixed text-xs">
-                <thead>
-                  <tr className="text-left text-muted-foreground">
-                    <th className="font-medium pb-1 pr-2 w-[15%]">id *</th>
-                    <th className="font-medium pb-1 pr-2 w-[22%]">label</th>
-                    <th className="font-medium pb-1 pr-2 w-[9%]">unit</th>
-                    <th className="font-medium pb-1 pr-2 w-[14%]">group</th>
-                    <th className="font-medium pb-1 pr-2 w-[20%]">json</th>
-                    <th className="font-medium pb-1 pr-2 w-[11%]">format</th>
-                    <th className="w-9" />
-                  </tr>
-                </thead>
-                <tbody>
+              <Table className="table-fixed text-xs">
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="h-8 px-1 w-[15%]">id *</TableHead>
+                    <TableHead className="h-8 px-1 w-[22%]">label</TableHead>
+                    <TableHead className="h-8 px-1 w-[9%]">unit</TableHead>
+                    <TableHead className="h-8 px-1 w-[14%]">group</TableHead>
+                    <TableHead className="h-8 px-1 w-[20%]">json</TableHead>
+                    <TableHead className="h-8 px-1 w-[11%]">format</TableHead>
+                    <TableHead className="h-8 w-9 px-1" />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {rows.map((row) => (
-                    <tr key={row._key}>
-                      <td className="py-0.5 pr-2 align-top">
+                    <TableRow key={row._key} className="border-0 hover:bg-transparent">
+                      <TableCell className="px-1 py-0.5 align-top">
                         <Input
                           className={`${cellInput} font-mono`}
                           value={row.id}
                           onChange={(e) => updateRow(kind, row._key, { id: e.target.value })}
                           placeholder="va"
                         />
-                      </td>
-                      <td className="py-0.5 pr-2 align-top">
+                      </TableCell>
+                      <TableCell className="px-1 py-0.5 align-top">
                         <Input
                           className={cellInput}
                           value={row.label}
                           onChange={(e) => updateRow(kind, row._key, { label: e.target.value })}
                           placeholder="Tensao Fase A"
                         />
-                      </td>
-                      <td className="py-0.5 pr-2 align-top">
+                      </TableCell>
+                      <TableCell className="px-1 py-0.5 align-top">
                         <Input
                           className={cellInput}
                           value={row.unit}
                           onChange={(e) => updateRow(kind, row._key, { unit: e.target.value })}
                           placeholder="V"
                         />
-                      </td>
-                      <td className="py-0.5 pr-2 align-top">
+                      </TableCell>
+                      <TableCell className="px-1 py-0.5 align-top">
                         <Input
                           className={cellInput}
                           value={row.group}
                           onChange={(e) => updateRow(kind, row._key, { group: e.target.value })}
                           placeholder="tensao"
                         />
-                      </td>
-                      <td className="py-0.5 pr-2 align-top">
+                      </TableCell>
+                      <TableCell className="px-1 py-0.5 align-top">
                         <Input
                           className={`${cellInput} font-mono`}
                           value={row.json}
                           onChange={(e) => updateRow(kind, row._key, { json: e.target.value })}
                           placeholder="info.va"
                         />
-                      </td>
-                      <td className="py-0.5 pr-2 align-top">
+                      </TableCell>
+                      <TableCell className="px-1 py-0.5 align-top">
                         <Input
                           className={cellInput}
                           value={row.format}
                           onChange={(e) => updateRow(kind, row._key, { format: e.target.value })}
                           placeholder="hex"
                         />
-                      </td>
-                      <td className="py-0.5 align-top">
+                      </TableCell>
+                      <TableCell className="px-1 py-0.5 align-top">
                         <ComDica dica="Remover ponto">
                           <Button
                             aria-label="Remover ponto"
@@ -138,11 +139,11 @@ export function PontosEditor({ value, onChange }: Props) {
                             <Trash2 className="h-3.5 w-3.5 text-destructive" />
                           </Button>
                         </ComDica>
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             )}
           </div>
         );

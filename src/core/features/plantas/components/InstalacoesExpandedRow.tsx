@@ -94,7 +94,7 @@ export function InstalacoesExpandedRow({
           precisa cair exatamente sobre o dado que nomeia, inclusive quando uma
           coluna some no celular. A coluna de ações não tem título — os ícones
           já dizem o que fazem. */}
-      <div className="flex items-center gap-3 pb-1.5 text-[11px] uppercase tracking-wide text-muted-foreground/70">
+      <div className="flex items-center gap-3 pb-1.5 text-xs uppercase tracking-wide text-muted-foreground">
         <div className="min-w-0 flex-1">Instalação</div>
         <div className="hidden md:block w-28 flex-shrink-0">Perfil</div>
         <div className="hidden md:block w-24 flex-shrink-0">Tensão</div>

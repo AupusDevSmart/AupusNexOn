@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, Pencil, Plus, RefreshCw } from 'lucide-react';
+import { Factory, KeyRound, Pencil, Plus, ShieldCheck, UserCog, Users, Home } from 'lucide-react';
+import { BotaoAtualizar, EstadoErro, Kpi, KpiFaixa } from '@/core/components/common/padrao';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TitleCard } from '@/core/components/common/title-card';
 import { AcessoOperadorSheet, type OperadorBasico } from '@/core/features/usuarios/components/acesso-operador/AcessoOperadorSheet';
@@ -79,41 +80,39 @@ export function ContaDetalheView({ contaId, onVoltar }: Props) {
         ? `Você é Administrador desta conta, em ${detalhe.plantas.length} ${detalhe.plantas.length === 1 ? 'planta' : 'plantas'}`
         : `Super usuário: ${titular?.nome ?? 'não encontrado'} · ${detalhe.plantas.length} ${detalhe.plantas.length === 1 ? 'planta' : 'plantas'}`;
 
-  const voltar = onVoltar && (
-    <button type="button" onClick={onVoltar} className="mb-2 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-      <ArrowLeft className="h-4 w-4" />
-      Contas
-    </button>
+  // Esqueleto em <span>: o título fica dentro de <h1>/<span>, onde <div> não pode entrar.
+  const esqueleto = (largura: string, altura: string) => (
+    <span aria-hidden className={`inline-block max-w-full animate-pulse rounded-md bg-primary/10 align-middle ${altura} ${largura}`} />
   );
+  const titulo = detalhe?.conta.nome || (carregando ? esqueleto('w-56', 'h-7') : 'Conta');
+  const icone = onVoltar ? undefined : Users;
 
   if (erro && !detalhe) {
     return (
       <div className="flex flex-col w-full">
-        {voltar}
-        <div className="flex flex-col items-center gap-3 rounded-md border border-border p-8 text-center">
-          <AlertTriangle className="h-8 w-8 text-muted-foreground" />
-          <p className="text-sm text-muted-foreground">{erro}</p>
-          <button type="button" className="btn-minimal-outline" onClick={() => void recarregar()}>
-            <RefreshCw className="h-4 w-4 mr-2" />
-            Tentar de novo
-          </button>
+        <TitleCard title="Conta" icon={icone} onBack={onVoltar} backLabel="Voltar para contas" />
+        <div className="rounded-md border bg-card">
+          <EstadoErro mensagem="Não foi possível carregar a conta." detalhe={erro} onTentarDeNovo={() => void recarregar()} />
         </div>
       </div>
     );
   }
 
+  const semEquipamento = porPapel('operador').filter((m) => m.equipamentos === 0).length;
+  const temAba = (a: Aba) => abas.some((x) => x.aba === a);
+
   // Desktop: a tela ocupa a altura e só a tabela da aba rola (NEXON-156).
   return (
     <div className="flex flex-col w-full sm:h-full">
-      {voltar}
       <TitleCard
-        title={detalhe?.conta.nome || (carregando ? 'Carregando conta...' : 'Conta')}
-        description={descricao}
+        title={titulo}
+        icon={icone}
+        onBack={onVoltar}
+        backLabel="Voltar para contas"
+        description={carregando && !detalhe ? esqueleto('w-72', 'h-4') : descricao}
         actions={
           <>
-            <button type="button" className="btn-minimal-outline" onClick={() => void recarregar()} disabled={carregando} title="Atualizar">
-              <RefreshCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} />
-            </button>
+            <BotaoAtualizar onClick={() => void recarregar()} carregando={carregando} />
             {comoTitular && (
               <button type="button" className="btn-minimal-outline" onClick={() => setEditando(true)}>
                 <Pencil className="h-4 w-4 mr-2" />
@@ -129,6 +128,46 @@ export function ContaDetalheView({ contaId, onVoltar }: Props) {
           </>
         }
       />
+
+      <KpiFaixa colunas={temAba('morador') ? 5 : 4}>
+        <Kpi rotulo="Plantas" icone={Factory} valor={detalhe?.plantas.length} carregando={!detalhe && carregando} />
+        {temAba('admin') ? (
+          <Kpi
+            rotulo="Administradores"
+            icone={ShieldCheck}
+            valor={porPapel('admin').length}
+            carregando={!detalhe && carregando}
+            onClick={() => irPara('admin')}
+            ativo={aba === 'admin'}
+          />
+        ) : null}
+        <Kpi
+          rotulo="Operadores"
+          icone={UserCog}
+          valor={porPapel('operador').length}
+          carregando={!detalhe && carregando}
+          onClick={() => irPara('operador')}
+          ativo={aba === 'operador'}
+        />
+        {temAba('morador') ? (
+          <Kpi
+            rotulo="Moradores"
+            icone={Home}
+            valor={porPapel('morador').length}
+            carregando={!detalhe && carregando}
+            onClick={() => irPara('morador')}
+            ativo={aba === 'morador'}
+          />
+        ) : null}
+        <Kpi
+          rotulo="Operadores sem equipamento"
+          icone={KeyRound}
+          valor={semEquipamento}
+          tom={semEquipamento > 0 ? 'aviso' : undefined}
+          detalhe={semEquipamento > 0 ? 'Libere o acesso na aba Operadores' : 'Todos com acesso liberado'}
+          carregando={!detalhe && carregando}
+        />
+      </KpiFaixa>
 
       <Tabs value={aba} onValueChange={(v) => irPara(v as Aba)} className="w-full sm:flex sm:min-h-0 sm:flex-1 sm:flex-col">
         <TabsList className="mb-4">

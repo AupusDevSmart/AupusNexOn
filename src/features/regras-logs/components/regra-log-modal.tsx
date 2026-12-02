@@ -1,4 +1,4 @@
-import { BaseModal } from '@/components/common/base-modal/BaseModal';
+import { BaseModal } from '@/core/components/common/base-modal/BaseModal';
 import { ScrollText } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
 import { RegrasLogsService } from '@/services/regras-logs.services';
@@ -16,9 +16,9 @@ interface RegraLogModalProps {
 export function RegraLogModal({ isOpen, mode, regra, onClose, onSuccess }: RegraLogModalProps) {
   const getModalTitle = () => {
     const titles = {
-      create: 'Nova Regra',
-      edit: 'Editar Regra',
-      view: 'Detalhes da Regra',
+      create: 'Nova regra',
+      edit: 'Editar regra',
+      view: 'Detalhes da regra',
     };
     return titles[mode];
   };
@@ -42,10 +42,10 @@ export function RegraLogModal({ isOpen, mode, regra, onClose, onSuccess }: Regra
 
       if (mode === 'create') {
         await RegrasLogsService.create(payload);
-        toast({ title: 'Regra criada com sucesso' });
+        toast({ title: 'Regra criada' });
       } else if (mode === 'edit' && regra) {
         await RegrasLogsService.update(regra.id, payload);
-        toast({ title: 'Regra atualizada com sucesso' });
+        toast({ title: 'Regra salva' });
       }
       onSuccess();
       onClose();

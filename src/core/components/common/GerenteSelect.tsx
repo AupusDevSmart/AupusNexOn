@@ -51,7 +51,7 @@ export function GerenteSelect({
 
   if (error) {
     return (
-      <div className="text-red-500 text-sm">
+      <div className="text-destructive text-sm">
         Erro ao carregar gerentes: {error}
       </div>
     );
@@ -64,27 +64,27 @@ export function GerenteSelect({
     return (
       <div className="flex items-center gap-3 p-2">
         <Avatar className="h-8 w-8">
-          <AvatarFallback className="bg-blue-100 text-blue-700 text-xs">
+          <AvatarFallback className="nx-tom-info nx-tom-fundo text-xs">
             {gerente.nome.substring(0, 2).toUpperCase()}
           </AvatarFallback>
         </Avatar>
         
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
+            <p className="text-sm font-medium text-foreground truncate">
               {gerente.nome}
             </p>
-            {isAdmin && <Crown className="h-3 w-3 text-yellow-500" />}
+            {isAdmin && <Crown className="h-3 w-3 nx-tom-aviso nx-tom-texto" />}
           </div>
           <div className="flex items-center gap-2 mt-1">
-            <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
+            <p className="text-xs text-muted-foreground truncate">
               {gerente.email}
             </p>
             <Badge 
               variant="secondary" 
               className={`text-xs ${isAdmin 
-                ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-950 dark:text-yellow-300' 
-                : 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
+                ? 'nx-tom-aviso nx-tom-fundo' 
+                : 'nx-tom-info nx-tom-fundo'
               }`}
             >
               {roleDisplay}
@@ -93,7 +93,7 @@ export function GerenteSelect({
         </div>
         
         {gerente.organizacao_atual && (
-          <div className="flex items-center gap-1 text-xs text-gray-500">
+          <div className="flex items-center gap-1 text-xs text-muted-foreground">
             <Building2 className="h-3 w-3" />
             <span className="max-w-[80px] truncate">
               {gerente.organizacao_atual.nome}
@@ -114,7 +114,7 @@ export function GerenteSelect({
     return (
       <div className="flex items-center gap-2">
         <Avatar className="h-6 w-6">
-          <AvatarFallback className="bg-blue-100 text-blue-700 text-xs">
+          <AvatarFallback className="nx-tom-info nx-tom-fundo text-xs">
             {selectedGerente.nome.substring(0, 2).toUpperCase()}
           </AvatarFallback>
         </Avatar>
@@ -122,7 +122,7 @@ export function GerenteSelect({
           <span className="text-sm font-medium">
             {selectedGerente.nome}
           </span>
-          {isAdmin && <Crown className="h-3 w-3 text-yellow-500" />}
+          {isAdmin && <Crown className="h-3 w-3 nx-tom-aviso nx-tom-texto" />}
         </div>
       </div>
     );

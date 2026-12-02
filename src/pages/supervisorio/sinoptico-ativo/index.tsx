@@ -7,6 +7,7 @@ import {
   Circle,
   Gauge,
   HardDrive,
+  Loader2,
   Router,
   Square,
   Triangle,
@@ -14,6 +15,9 @@ import {
 } from "lucide-react";
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { EstadoVazio } from "@/core/components/common/padrao";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 
 // Componentes implementados
@@ -1762,12 +1766,14 @@ function LandisGyrModalInline({
       <DialogContent className="max-w-md overflow-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Gauge className="h-5 w-5 text-purple-500" />
+            <Gauge className="h-5 w-5 text-muted-foreground" />
             {nomeComponente} - Medidor Landis+Gyr E750
           </DialogTitle>
         </DialogHeader>
         <div className="flex justify-center items-center py-6">
-          <div className="bg-gray-900 p-8 rounded-lg shadow-lg">
+          {/* Fundo escuro fixo de propósito: é o desenho do painel do medidor, que tem
+              letreiro claro e precisa do mesmo contraste nos dois temas. */}
+          <div className="flex flex-col items-center rounded-md border bg-neutral-900 p-8">
             <Component
               id="landisgyr-modal"
               name={nomeComponente}
@@ -1777,8 +1783,8 @@ function LandisGyrModalInline({
               onConfig={() => console.log("Config")}
             />
             <div className="mt-6 text-center">
-              <Badge variant="outline" className="text-xs">
-                Medidor Inteligente em Tempo Real
+              <Badge variant="outline" className="border-neutral-600 text-xs text-neutral-300">
+                Medidor ao vivo
               </Badge>
             </div>
           </div>
@@ -3251,7 +3257,7 @@ export function SinopticoAtivoPage() {
       } catch (err: any) {
         console.error('❌ Erro ao criar componente virtual:', err);
         console.error('Stack:', err.stack);
-        alert(`Erro ao criar ${tipo}: ${err.message}`);
+        toast.error(`Não foi possível criar ${tipo}.`, { description: err?.message });
       }
     } else {
       // Componente genérico (JUNCTION, etc)
@@ -3333,7 +3339,9 @@ export function SinopticoAtivoPage() {
         // Log removido;
       } catch (saveError) {
         console.error('❌ [CRIAÇÃO RÁPIDA] Erro ao salvar diagrama:', saveError);
-        alert('Equipamento criado mas houve erro ao salvar no diagrama. Tente salvar manualmente.');
+        toast.warning('Equipamento criado, mas o diagrama não foi salvo.', {
+          description: 'Salve o diagrama de novo para não perder a posição dele.',
+        });
       }
     } catch (error) {
       console.error('❌ [CRIAÇÃO RÁPIDA] Erro ao processar equipamento:', error);
@@ -3442,7 +3450,7 @@ export function SinopticoAtivoPage() {
 
   const salvarDiagrama = useCallback(async () => {
     if (!unidadeId) {
-      alert('❌ Nenhuma unidade selecionada. Use o botão "Selecionar Unidade" primeiro.');
+      toast.error('Escolha uma unidade antes de salvar o diagrama.');
       return;
     }
 
@@ -3740,10 +3748,12 @@ if (import.meta.env.PROD) {
       };
       localStorage.setItem(`diagrama_${unidadeId}`, JSON.stringify(diagramaData));
 
-      alert(`✅ Diagrama salvo com sucesso!\n\nDiagrama ID: ${diagramaId}\nComponentes: ${componentes.length}\nConexões: ${connections.length}`);
+      toast.success('Diagrama salvo', {
+        description: `${componentes.length} componentes e ${connections.length} conexões.`,
+      });
     } catch (error: any) {
       console.error('❌ Erro ao salvar diagrama:', error);
-      alert(`❌ Erro ao salvar diagrama: ${error.message || 'Erro desconhecido'}`);
+      toast.error('Não foi possível salvar o diagrama.', { description: error?.message });
     } finally {
       // Finalizar loading
       setIsSavingDiagrama(false);
@@ -3945,24 +3955,14 @@ if (import.meta.env.PROD) {
     return (
       <Layout>
         <Layout.Main>
-          <div className="flex flex-col items-center justify-center h-full w-full gap-6">
-            {/* Mensagem para selecionar unidade */}
-            <div className="text-center max-w-md">
-              <Building className="h-16 w-16 text-blue-500 mx-auto mb-4" />
-              <h2 className="text-2xl font-semibold text-gray-900 mb-2">
-                Selecione uma Unidade
-              </h2>
-              <p className="text-gray-600 mb-6">
-                Para visualizar o diagrama sinóptico, primeiro escolha uma planta e depois uma unidade.
-              </p>
-              <button
-                onClick={() => setModalSelecionarUnidade(true)}
-                className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium shadow-lg hover:shadow-xl"
-              >
-                Selecionar Planta e Unidade
-              </button>
-            </div>
-          </div>
+          <EstadoVazio
+            variante="pagina"
+            icone={Building}
+            titulo="Escolha uma unidade"
+            descricao="O diagrama aparece depois que você escolhe a planta e a unidade."
+            acao={<Button onClick={() => setModalSelecionarUnidade(true)}>Escolher unidade</Button>}
+            className="h-full w-full"
+          />
         </Layout.Main>
 
         {/* Modal de seleção */}
@@ -3980,27 +3980,18 @@ if (import.meta.env.PROD) {
   return (
     <Layout>
       <Layout.Main className="!p-0 !gap-0 !overflow-hidden">
-        {/* Loading Overlay para salvamento */}
+        {/* Salvando: aviso discreto no canto, sem cobrir nem borrar o diagrama. */}
         {isSavingDiagrama && (
-          <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-sm flex items-center justify-center">
-            <div className="bg-white dark:bg-slate-800 rounded-lg p-8 shadow-2xl flex flex-col items-center gap-4 max-w-sm">
-              <div className="relative">
-                <div className="animate-spin rounded-full h-16 w-16 border-4 border-blue-200 dark:border-blue-800"></div>
-                <div className="absolute inset-0 animate-spin rounded-full h-16 w-16 border-4 border-transparent border-t-blue-600 dark:border-t-blue-400"></div>
-              </div>
-              <div className="text-center">
-                <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
-                  Salvando Diagrama
-                </h3>
-                <p className="text-sm text-gray-600 dark:text-gray-400">
-                  Por favor, aguarde enquanto o diagrama está sendo salvo...
-                </p>
-                <div className="mt-3 space-y-1 text-xs text-gray-500 dark:text-gray-500">
-                  <p>📊 {componentes.length} componentes</p>
-                  <p>🔗 {connections.length} conexões</p>
-                </div>
-              </div>
-            </div>
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-4 right-4 z-50 flex items-center gap-2 rounded-md border bg-card px-3 py-2 text-sm text-foreground shadow-sm"
+          >
+            <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+            Salvando diagrama
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {componentes.length} componentes · {connections.length} conexões
+            </span>
           </div>
         )}
 

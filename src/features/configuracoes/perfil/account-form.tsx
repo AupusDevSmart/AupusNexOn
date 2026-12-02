@@ -13,14 +13,10 @@ import {
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { ImagePlus, User, Eye, EyeOff, Loader2 } from 'lucide-react'
-import { useState, useEffect } from 'react'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { useState, useEffect, useRef } from 'react'
+
+import { Painel } from '@/core/components/common/padrao'
+import { ComDica } from '@/components/ui/com-dica'
 import { useUserStore } from '@/store/useUserStore'
 import { useUpdateProfile } from './hooks/useUpdateProfile'
 import { getAvatarUrl } from '@/lib/getAvatarUrl'
@@ -150,8 +146,6 @@ export function AccountForm() {
       // Carregar avatar existente do usuário usando a função utilitária
       if (user.avatar_url && !previewUrl) {
         const url = getAvatarUrl(user.avatar_url);
-        console.log('🎨 [ACCOUNT-FORM] Avatar URL original:', user.avatar_url);
-        console.log('🎨 [ACCOUNT-FORM] Avatar URL completa:', url);
         if (url) {
           setPreviewUrl(url);
         }
@@ -188,22 +182,27 @@ export function AccountForm() {
       telefone: normalizarTelefone(data.phone),
     }
 
-    const profileResult = await updateProfile(profileData)
-    if (!profileResult.success) return
+    await updateProfile(profileData)
+  }
 
-    // 3. Alterar senha se fornecida (validar que ambos campos têm valor)
-    if (data.password && data.password.trim() && data.newPassword && data.newPassword.trim()) {
-      const passwordResult = await changePassword({
-        senhaAtual: data.password,
-        novaSenha: data.newPassword,
-      })
-
-      if (passwordResult.success) {
-        // Limpar campos de senha após sucesso
-        form.setValue('password', '')
-        form.setValue('newPassword', '')
-        form.setValue('confirmPassword', '')
-      }
+  // Senha tem botão próprio: é outra chamada (changePassword), independente dos dados do perfil.
+  async function trocarSenha() {
+    const valido = await form.trigger(['password', 'newPassword', 'confirmPassword'])
+    if (!valido) return
+    const { password, newPassword } = form.getValues()
+    if (!password?.trim()) {
+      form.setError('password', { message: 'Informe a senha atual.' })
+      return
+    }
+    if (!newPassword?.trim()) {
+      form.setError('newPassword', { message: 'Informe a nova senha.' })
+      return
+    }
+    const passwordResult = await changePassword({ senhaAtual: password, novaSenha: newPassword })
+    if (passwordResult.success) {
+      form.setValue('password', '')
+      form.setValue('newPassword', '')
+      form.setValue('confirmPassword', '')
     }
   }
 
@@ -213,10 +212,13 @@ export function AccountForm() {
       const url = URL.createObjectURL(file)
       setPreviewUrl(url)
       setUploadedFile(file)
-      //@ts-ignore
-      form.setValue('image', e.target.files as FileList)
+      // O schema guarda a FileList e transforma em File só na validação.
+      form.setValue('image', e.target.files as unknown as ProfileFormValues['image'])
     }
   }
+
+  const inputImagem = useRef<HTMLInputElement>(null)
+  const salvando = isUpdating || isUploadingImage
 
   const togglePasswordVisibility = (field: 'password' | 'newPassword' | 'confirmPassword') => {
     if (field === 'password') {
@@ -228,282 +230,177 @@ export function AccountForm() {
     }
   }
 
+  const campoSenha = (
+    name: 'password' | 'newPassword' | 'confirmPassword',
+    rotulo: string,
+    visivel: boolean,
+    descricao: string,
+  ) => (
+    <FormField
+      control={form.control}
+      name={name}
+      render={({ field }) => (
+        <FormItem>
+          <FormLabel>{rotulo}</FormLabel>
+          <FormControl>
+            <div className="relative">
+              <Input
+                type={visivel ? 'text' : 'password'}
+                autoComplete="new-password"
+                placeholder="••••••••"
+                className="pr-10"
+                {...field}
+              />
+              <ComDica dica={visivel ? 'Esconder senha' : 'Mostrar senha'}>
+                <button
+                  type="button"
+                  aria-label={visivel ? 'Esconder senha' : 'Mostrar senha'}
+                  className="absolute right-1 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                  onClick={() => togglePasswordVisibility(name)}
+                >
+                  {visivel ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </ComDica>
+            </div>
+          </FormControl>
+          <FormDescription>{descricao}</FormDescription>
+          <FormMessage />
+        </FormItem>
+      )}
+    />
+  )
+
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="w-full">
         <div className="flex flex-col gap-6">
-          <div className="w-full">
-            <Card>
-              <CardHeader>
-                <CardTitle>Perfil</CardTitle>
-                <CardDescription>
-                  Gerencie suas informações de perfil.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-6">
-                <FormField
-                  control={form.control}
-                  name='image'
-                  render={() => (
-                    <FormItem>
-                      <FormLabel>Imagem de Perfil</FormLabel>
-                      <FormControl>
-                        <div className='flex flex-col items-center gap-4'>
-                          <div className='relative w-32 h-32 rounded-full overflow-hidden bg-muted'>
-                            {previewUrl ? (
-                              <img
-                                src={previewUrl}
-                                alt="Preview"
-                                className='w-full h-full object-cover'
-                              />
-                            ) : (
-                              <div className='w-full h-full flex items-center justify-center'>
-                                <User className='h-16 w-16 text-muted-foreground' />
-                              </div>
-                            )}
-                          </div>
-                          <div className='flex items-center'>
-                            <label htmlFor='image-upload' className='cursor-pointer'>
-                              <div className='flex items-center gap-2 px-4 py-2 rounded-sm bg-primary text-primary-foreground hover:bg-primary/90'>
-                                <ImagePlus className='h-4 w-4' />
-                                <span className='text-sm'>Alterar imagem</span>
-                              </div>
-                              <input
-                                id='image-upload'
-                                type='file'
-                                accept='image/*'
-                                className='hidden'
-                                onChange={handleImageChange}
-                              />
-                            </label>
-                          </div>
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Painel titulo="Identidade" descricao="Foto, nome e documento." corpoClassName="space-y-4">
+              <FormField
+                control={form.control}
+                name="image"
+                render={() => (
+                  <FormItem>
+                    <FormLabel>Foto</FormLabel>
+                    <FormControl>
+                      <div className="flex items-center gap-4">
+                        <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-full bg-muted">
+                          {previewUrl ? (
+                            <img src={previewUrl} alt="Sua foto" className="h-full w-full object-cover" />
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center">
+                              <User className="h-10 w-10 text-muted-foreground" />
+                            </div>
+                          )}
                         </div>
-                      </FormControl>
-                      <FormDescription>
-                        A imagem deve ser no formato JPG, PNG ou GIF com tamanho máximo de 2MB.
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </CardContent>
-            </Card>
+                        <div className="min-w-0 space-y-1">
+                          <Button type="button" variant="outline" size="sm" onClick={() => inputImagem.current?.click()}>
+                            <ImagePlus className="mr-2 h-4 w-4" />
+                            Trocar foto
+                          </Button>
+                          <input
+                            ref={inputImagem}
+                            id="image-upload"
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={handleImageChange}
+                          />
+                          <FormDescription>JPG, PNG ou GIF, até 2 MB.</FormDescription>
+                        </div>
+                      </div>
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="name"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Nome</FormLabel>
+                    <FormControl>
+                      <Input placeholder="Seu nome" {...field} />
+                    </FormControl>
+                    <FormDescription>Aparece no menu e nos registros que você fizer.</FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="cpf"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>CPF / CNPJ</FormLabel>
+                    <FormControl>
+                      <CpfCnpjInput mostrarErro={false} {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </Painel>
+
+            <Painel titulo="Contato" descricao="Por onde o NexON fala com você." corpoClassName="space-y-4">
+              <FormField
+                control={form.control}
+                name="email"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>E-mail</FormLabel>
+                    <FormControl>
+                      <Input type="email" placeholder="seu.email@exemplo.com" {...field} />
+                    </FormControl>
+                    <FormDescription>Usado para entrar e para avisos importantes.</FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="phone"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Telefone</FormLabel>
+                    <FormControl>
+                      <TelefoneInput mostrarErro={false} {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </Painel>
           </div>
 
-          <div className="flex flex-col lg:flex-row gap-6">
-            <div className="w-full lg:w-1/2">
-              <Card className="h-full">
-                <CardHeader>
-                  <CardTitle>Informações Pessoais</CardTitle>
-                  <CardDescription>
-                    Atualize suas informações pessoais.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <FormField
-                    control={form.control}
-                    name='name'
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Nome</FormLabel>
-                        <FormControl>
-                          <Input placeholder='Seu nome' {...field} />
-                        </FormControl>
-                        <FormDescription>
-                          Este é o nome que será exibido no seu perfil.
-                        </FormDescription>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name='cpf'
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>CPF / CNPJ</FormLabel>
-                        <FormControl>
-                          <CpfCnpjInput mostrarErro={false} {...field} />
-                        </FormControl>
-                        <FormDescription>
-                          Seu CPF ou CNPJ será usado apenas para fins de identificação.
-                        </FormDescription>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </CardContent>
-              </Card>
-            </div>
-
-            <div className="w-full lg:w-1/2">
-              <Card className="h-full">
-                <CardHeader>
-                  <CardTitle>Contato</CardTitle>
-                  <CardDescription>
-                    Atualize suas informações de contato.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <FormField
-                    control={form.control}
-                    name='email'
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Email</FormLabel>
-                        <FormControl>
-                          <Input type="email" placeholder='seu.email@exemplo.com' {...field} />
-                        </FormControl>
-                        <FormDescription>
-                          Este email será usado para comunicações importantes.
-                        </FormDescription>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name='phone'
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Telefone</FormLabel>
-                        <FormControl>
-                          <TelefoneInput mostrarErro={false} {...field} />
-                        </FormControl>
-                        <FormDescription>
-                          Seu telefone para contato.
-                        </FormDescription>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </CardContent>
-              </Card>
-            </div>
+          <div className="flex justify-end">
+            <Button type="submit" className="w-full sm:w-auto" disabled={salvando}>
+              {salvando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {salvando ? 'Salvando...' : 'Salvar'}
+            </Button>
           </div>
 
-          <div className="w-full">
-            <Card className="h-full">
-              <CardHeader>
-                <CardTitle>Segurança</CardTitle>
-                <CardDescription>
-                  Altere sua senha para manter sua conta segura. Deixe em branco se não quiser alterar.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <FormField
-                  control={form.control}
-                  name='password'
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Senha Atual</FormLabel>
-                      <FormControl>
-                        <div className="relative">
-                          <Input
-                            type={showPassword ? "text" : "password"}
-                            autoComplete="new-password"
-                            placeholder='••••••••'
-                            {...field}
-                          />
-                          <button
-                            type="button"
-                            className="absolute right-3 top-1/2 transform -translate-y-1/2"
-                            onClick={() => togglePasswordVisibility('password')}
-                          >
-                            {showPassword ? <EyeOff className="h-4 w-4 text-muted-foreground" /> : <Eye className="h-4 w-4 text-muted-foreground" />}
-                          </button>
-                        </div>
-                      </FormControl>
-                      <FormDescription>
-                        Digite sua senha atual apenas se quiser alterá-la. Não é necessária para atualizar outras informações.
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name='newPassword'
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Nova Senha</FormLabel>
-                      <FormControl>
-                        <div className="relative">
-                          <Input
-                            type={showNewPassword ? "text" : "password"}
-                            autoComplete="new-password"
-                            placeholder='••••••••'
-                            {...field}
-                          />
-                          <button
-                            type="button"
-                            className="absolute right-3 top-1/2 transform -translate-y-1/2"
-                            onClick={() => togglePasswordVisibility('newPassword')}
-                          >
-                            {showNewPassword ? <EyeOff className="h-4 w-4 text-muted-foreground" /> : <Eye className="h-4 w-4 text-muted-foreground" />}
-                          </button>
-                        </div>
-                      </FormControl>
-                      <FormDescription>
-                        Digite uma nova senha com pelo menos 8 caracteres. Deixe em branco para manter a senha atual.
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name='confirmPassword'
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Confirmar Nova Senha</FormLabel>
-                      <FormControl>
-                        <div className="relative">
-                          <Input
-                            type={showConfirmPassword ? "text" : "password"}
-                            autoComplete="new-password"
-                            placeholder='••••••••'
-                            {...field}
-                          />
-                          <button
-                            type="button"
-                            className="absolute right-3 top-1/2 transform -translate-y-1/2"
-                            onClick={() => togglePasswordVisibility('confirmPassword')}
-                          >
-                            {showConfirmPassword ? <EyeOff className="h-4 w-4 text-muted-foreground" /> : <Eye className="h-4 w-4 text-muted-foreground" />}
-                          </button>
-                        </div>
-                      </FormControl>
-                      <FormDescription>
-                        Confirme sua nova senha.
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </CardContent>
-            </Card>
-          </div>
-
-
-          <Button
-            type='submit'
-            className="w-auto rounded-sm bg-card-foreground text-card"
-            disabled={isUpdating || isChangingPassword || isUploadingImage}
+          <Painel
+            titulo="Senha"
+            descricao="Para trocar, informe a senha atual e a nova duas vezes."
+            corpoClassName="space-y-4"
           >
-            {(isUpdating || isChangingPassword || isUploadingImage) ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Salvando...
-              </>
-            ) : (
-              'Atualizar perfil'
-            )}
-          </Button>
+            <div className="grid gap-4 lg:grid-cols-3">
+              {campoSenha('password', 'Senha atual', showPassword, 'A que você usa hoje para entrar.')}
+              {campoSenha('newPassword', 'Nova senha', showNewPassword, 'Pelo menos 8 caracteres.')}
+              {campoSenha('confirmPassword', 'Confirmar nova senha', showConfirmPassword, 'Repita a nova senha.')}
+            </div>
+            <div className="flex justify-end">
+              <Button type="button" variant="outline" className="w-full sm:w-auto" disabled={isChangingPassword} onClick={trocarSenha}>
+                {isChangingPassword && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {isChangingPassword ? 'Trocando...' : 'Trocar senha'}
+              </Button>
+            </div>
+          </Painel>
         </div>
       </form>
     </Form>

@@ -442,7 +442,7 @@ export function BaseModal<T extends BaseEntity>({
   return (
     <>
       <div 
-        className="fixed inset-0 bg-black/50 z-40 backdrop-blur-sm"
+        className="fixed inset-0 bg-black/60 z-40"
         onClick={handleBackdropClick}
       />
       
@@ -461,7 +461,7 @@ export function BaseModal<T extends BaseEntity>({
             "md:w-[85vw] lg:w-[65vw] xl:w-[50vw] md:h-full md:border-l md:border-border"
           )}
         >
-          <div className="sticky top-0 z-10 bg-background/95 backdrop-blur-sm border-b px-6 py-4 shrink-0">
+          <div className="sticky top-0 z-10 bg-background border-b px-6 py-4 shrink-0">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="hidden md:block shrink-0">{icon}</div>
@@ -510,7 +510,7 @@ export function BaseModal<T extends BaseEntity>({
           </div>
 
           {showFooter && (
-            <div className="sticky bottom-0 bg-background/95 backdrop-blur-sm border-t px-4 py-3 md:px-6 md:py-4 shrink-0">
+            <div className="sticky bottom-0 bg-background border-t px-4 py-3 md:px-6 md:py-4 shrink-0">
               <div className="flex flex-col gap-2">
                 {!isViewMode && (
                   <Button 

@@ -1,21 +1,25 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Plus, Trash2, Send, Eye, AlertCircle, CheckCircle2, Power, AlertTriangle } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { api } from '@/config/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { TelefoneInput } from '@/components/ui/input-documento';
 import { erroTelefone, exibirTelefone, normalizarTelefone } from '@/lib/documentos';
-import { Card, CardContent } from '@/components/ui/card';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Aviso, EstadoErro, Painel } from '@/core/components/common/padrao';
 import { BaseTable, limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
 import type { TableColumn } from '@/core/types/base';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
 import { ComDica } from '@/components/ui/com-dica';
 
-// A API responde { data: <payload> }. NAO descer um nivel a mais: o payload do
-// disparo tem um campo `data` (a data do boletim, string), e a busca gulosa de 3
-// niveis devolvia essa string em vez do resultado — zerando os alvos em silencio.
-const unwrap = (r: any) => r?.data?.data ?? r?.data;
+import {
+  AcoesDisparo, CampoForm, ChaveEnvio, DestinosEnvio, ListaAlvos, SeletorGrupo,
+  msgErro, unwrap, useConfirmar, useGruposWhatsapp, type Alvo,
+} from './envio-compartilhado';
+
+// `unwrap` (envio-compartilhado) não desce um nível a mais: o payload do disparo tem um campo
+// `data` (a data do boletim, string), e a busca gulosa de 3 níveis zerava os alvos em silêncio.
 
 interface EnvioConfig {
   ativo: boolean;
@@ -25,13 +29,11 @@ interface EnvioConfig {
   enviar_individual: boolean;
   ultimo_envio_data: string | null;
 }
-interface Grupo { jid: string; nome: string; participantes: number }
 interface Unidade { id: string; nome: string; provedor?: string; sync_ativo?: boolean }
 interface Destinatario {
   id: string; unidade_id: string | null; unidade_nome: string | null;
   nome: string; telefone: string; ativo: boolean;
 }
-interface Alvo { destino: string; tipo: string; nome?: string; status: string; texto?: string; erro?: string }
 
 /** Página e itens por página na URL com prefixo da aba (`?envioPage=&envioLimit=`), NEXON-158. */
 const FILTROS_INICIAIS = { envioPage: 1, envioLimit: POR_PAGINA_PADRAO };
@@ -41,10 +43,11 @@ const hojeSP = () =>
 
 export function EnvioFvPage() {
   const [cfg, setCfg] = useState<EnvioConfig | null>(null);
-  const [grupos, setGrupos] = useState<Grupo[]>([]);
+  const grupos = useGruposWhatsapp();
   const [unidades, setUnidades] = useState<Unidade[]>([]);
   const [dests, setDests] = useState<Destinatario[]>([]);
-  const [status, setStatus] = useState<{ tipo: 'ok' | 'erro'; msg: string } | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [confirmar, dialogo] = useConfirmar();
   const [loading, setLoading] = useState(true);
   const [filtros, setFiltros] = useFiltrosNaUrl('monitoramento-fv:envio', FILTROS_INICIAIS);
   const limite = limiteValido(filtros.envioLimit, FILTROS_INICIAIS.envioLimit);
@@ -60,9 +63,11 @@ export function EnvioFvPage() {
   const [data, setData] = useState(hojeSP());
   const [alvos, setAlvos] = useState<Alvo[] | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [previando, setPreviando] = useState(false);
 
   const carregar = useCallback(async () => {
     setLoading(true);
+    setErro(null);
     try {
       const [c, u, d] = await Promise.all([
         api.get('/monitoramento-fv/notificacao/envio/config'),
@@ -72,11 +77,8 @@ export function EnvioFvPage() {
       setCfg(unwrap(c));
       setUnidades(unwrap(u) ?? []);
       setDests(unwrap(d) ?? []);
-      // grupos podem falhar (API wpp fora) — não bloqueia a tela
-      api.get('/monitoramento-fv/notificacao/envio/grupos')
-        .then((g) => setGrupos(unwrap(g) ?? [])).catch(() => setGrupos([]));
     } catch (e: any) {
-      setStatus({ tipo: 'erro', msg: e?.response?.data?.message || 'Falha ao carregar' });
+      setErro(msgErro(e, 'Não foi possível carregar a configuração do envio.'));
     } finally { setLoading(false); }
   }, []);
   useEffect(() => { carregar(); }, [carregar]);
@@ -85,18 +87,20 @@ export function EnvioFvPage() {
     try {
       const r = await api.put('/monitoramento-fv/notificacao/envio/config', patch);
       setCfg(unwrap(r));
-      setStatus({ tipo: 'ok', msg: 'Configuração salva.' });
+      toast.success('Configuração salva');
     } catch (e: any) {
-      setStatus({ tipo: 'erro', msg: e?.response?.data?.message || 'Falha ao salvar' });
+      toast.error(msgErro(e, 'Não foi possível salvar'));
     }
   };
 
   const toggleAtivo = async () => {
     if (!cfg) return;
     if (!cfg.ativo) {
-      const ok = confirm(
-        'ATENÇÃO: ativar liga o ENVIO REAL de WhatsApp no horário configurado, para o grupo e destinatários. Confirmar?',
-      );
+      const ok = await confirmar({
+        titulo: 'Ligar o envio automático?',
+        descricao: 'O boletim diário passa a ser enviado de verdade por WhatsApp todo dia no horário configurado, para o grupo e os destinatários.',
+        confirmar: 'Ligar envio',
+      });
       if (!ok) return;
     }
     await salvarConfig({ ativo: !cfg.ativo });
@@ -104,37 +108,51 @@ export function EnvioFvPage() {
 
   const addDestinatario = async (unidadeId: string) => {
     const inp = inputUsina(unidadeId);
-    if (!inp.nome.trim() || !inp.telefone.trim()) { setStatus({ tipo: 'erro', msg: 'Nome e número obrigatórios' }); return; }
+    if (!inp.nome.trim() || !inp.telefone.trim()) { toast.error('Preencha o nome e o número'); return; }
     const erroTel = erroTelefone(inp.telefone);
-    if (erroTel) { setStatus({ tipo: 'erro', msg: erroTel }); return; }
+    if (erroTel) { toast.error(erroTel); return; }
     try {
       await api.post('/monitoramento-fv/notificacao/envio/destinatarios', {
         unidade_id: unidadeId, nome: inp.nome.trim(), telefone: normalizarTelefone(inp.telefone), ativo: true,
       });
       setNovoPorUsina((p) => ({ ...p, [unidadeId]: { nome: '', telefone: '' } }));
-      setStatus({ tipo: 'ok', msg: 'Número adicionado.' });
+      toast.success('Número adicionado');
       await carregar();
-    } catch (e: any) { setStatus({ tipo: 'erro', msg: e?.response?.data?.message || 'Falha ao adicionar' }); }
+    } catch (e: any) { toast.error(msgErro(e, 'Não foi possível adicionar')); }
   };
 
   const removerDest = async (d: Destinatario) => {
-    if (!confirm(`Remover ${d.nome} (${exibirTelefone(d.telefone)})?`)) return;
-    await api.delete(`/monitoramento-fv/notificacao/envio/destinatarios/${d.id}`);
-    await carregar();
+    const ok = await confirmar({
+      titulo: `Remover ${d.nome}?`,
+      descricao: `${exibirTelefone(d.telefone)} deixa de receber o boletim desta usina.`,
+      confirmar: 'Remover número',
+      perigo: true,
+    });
+    if (!ok) return;
+    try {
+      await api.delete(`/monitoramento-fv/notificacao/envio/destinatarios/${d.id}`);
+      toast.success('Número removido');
+      await carregar();
+    } catch (e: any) { toast.error(msgErro(e, 'Não foi possível remover')); }
   };
 
   const preview = async () => {
     setAlvos(null);
+    setPreviando(true);
     try {
       const r = await api.post(`/monitoramento-fv/notificacao/envio/disparar?dryRun=true&data=${data}`);
       setAlvos(unwrap(r)?.alvos ?? []);
-    } catch (e: any) { setStatus({ tipo: 'erro', msg: e?.response?.data?.message || 'Falha no preview' }); }
+    } catch (e: any) { toast.error(msgErro(e, 'Não foi possível montar a prévia')); }
+    finally { setPreviando(false); }
   };
 
   const enviarReal = async () => {
-    const ok = confirm(
-      `ENVIO REAL: vai disparar o boletim de ${data} AGORA para o grupo e todos os destinatários ativos. Esta ação NÃO tem desfazer. Confirmar?`,
-    );
+    const ok = await confirmar({
+      titulo: 'Enviar agora?',
+      descricao: `O boletim de ${data} vai agora para o grupo e todos os destinatários ativos. Não dá para desfazer.`,
+      confirmar: 'Enviar agora',
+      perigo: true,
+    });
     if (!ok) return;
     setEnviando(true);
     try {
@@ -142,12 +160,22 @@ export function EnvioFvPage() {
       const res = unwrap(r);
       setAlvos(res?.alvos ?? []);
       const okN = (res?.alvos ?? []).filter((a: Alvo) => a.status === 'ok').length;
-      setStatus({ tipo: 'ok', msg: `Envio concluído: ${okN} enviado(s).` });
-    } catch (e: any) { setStatus({ tipo: 'erro', msg: e?.response?.data?.message || 'Falha no envio' }); }
+      toast.success(`Envio concluído: ${okN} enviado(s)`);
+    } catch (e: any) { toast.error(msgErro(e, 'Não foi possível enviar')); }
     finally { setEnviando(false); }
   };
 
-  if (loading && !cfg) return <p className="text-sm text-muted-foreground">Carregando…</p>;
+  if (loading && !cfg) {
+    return (
+      <div className="space-y-6" aria-busy="true" aria-label="Carregando envio">
+        <Painel titulo="Envio automático" carregando />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    );
+  }
+  if (erro && !cfg) {
+    return <EstadoErro variante="pagina" mensagem="Não foi possível carregar o envio." detalhe={erro} onTentarDeNovo={carregar} />;
+  }
 
   const totalPages = Math.max(1, Math.ceil(unidades.length / limite));
   const atual = Math.min(pagina, totalPages);
@@ -162,7 +190,7 @@ export function EnvioFvPage() {
       render: (u) => (
         <div>
           <div className="font-medium">{u.nome}</div>
-          {u.provedor && <div className="text-[11px] text-muted-foreground">{u.provedor}</div>}
+          {u.provedor && <div className="text-xs text-muted-foreground">{u.provedor}</div>}
         </div>
       ),
     },
@@ -174,9 +202,9 @@ export function EnvioFvPage() {
         const inp = inputUsina(u.id);
         return (
           <div className="flex flex-col gap-1.5 text-left">
-            {nums.length === 0 && <span className="text-xs text-muted-foreground">— não recebe —</span>}
+            {nums.length === 0 && <span className="text-xs text-muted-foreground">Ninguém recebe ainda</span>}
             {nums.map((d) => (
-              <div key={d.id} className="flex items-center gap-2 text-sm">
+              <div key={d.id} className="flex flex-wrap items-center gap-x-2 text-sm">
                 <span className="font-medium">{d.nome}</span>
                 <span className="text-muted-foreground">{exibirTelefone(d.telefone)}</span>
                 <ComDica dica="Remover número">
@@ -188,14 +216,14 @@ export function EnvioFvPage() {
             ))}
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <Input value={inp.nome} onChange={(e) => setInputUsina(u.id, { nome: e.target.value })}
-                placeholder="Nome" className="h-8 w-[140px]" />
-              <div className="w-[170px]">
+                placeholder="Nome" aria-label={`Nome para ${u.nome}`} className="h-8 w-full sm:w-36" />
+              <div className="w-full sm:w-44">
                 <TelefoneInput value={inp.telefone} onChange={(v) => setInputUsina(u.id, { telefone: v })}
                   onKeyDown={(e) => e.key === 'Enter' && addDestinatario(u.id)}
                   mostrarErro={false} className="h-8" />
               </div>
-              <Button size="sm" className="h-8" onClick={() => addDestinatario(u.id)}>
-                <Plus className="h-3.5 w-3.5 mr-1" />Adicionar
+              <Button size="sm" variant="outline" className="h-8" onClick={() => addDestinatario(u.id)}>
+                <Plus className="mr-1 h-3.5 w-3.5" />Adicionar
               </Button>
             </div>
           </div>
@@ -206,125 +234,78 @@ export function EnvioFvPage() {
 
   return (
     // Desktop: a aba ocupa a altura e só a tabela de destinatários rola (NEXON-158).
-    <div className="space-y-4 sm:flex sm:h-full sm:flex-col sm:space-y-0 sm:gap-4">
-      <p className="text-sm text-muted-foreground">
-        Envio do boletim diário de geração por WhatsApp (grupo + individual por dono). Os dados são os já
-        consolidados no NexON. Enquanto <b>Ativo</b> estiver desligado, nada é enviado automaticamente.
-      </p>
+    <div className="space-y-6 sm:flex sm:h-full sm:flex-col sm:space-y-0 sm:gap-6">
+      {dialogo}
 
-      {status && (
-        <div className={`flex items-start gap-2 rounded-md border p-3 text-sm ${status.tipo === 'ok' ? 'border-emerald-500/40 text-emerald-600 dark:text-emerald-400' : 'border-red-500/40 text-red-600 dark:text-red-400'}`}>
-          {status.tipo === 'ok' ? <CheckCircle2 className="h-4 w-4 mt-0.5" /> : <AlertCircle className="h-4 w-4 mt-0.5" />}<span>{status.msg}</span>
-        </div>
-      )}
-
-      {/* Config */}
-      <Card>
-        <CardContent className="p-4 space-y-4">
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium">Envio automático</span>
-              <Button size="sm" variant={cfg?.ativo ? 'default' : 'outline'} onClick={toggleAtivo}
-                className={cfg?.ativo ? 'bg-emerald-600 hover:bg-emerald-700' : ''}>
-                <Power className="h-3.5 w-3.5 mr-1" />{cfg?.ativo ? 'Ativo' : 'Desativado'}
-              </Button>
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <Painel
+          titulo="Envio automático"
+          descricao="Boletim diário de geração por WhatsApp, para o grupo e para cada dono. Usa os dados já consolidados no NexON."
+          acoes={cfg && <ChaveEnvio ativo={cfg.ativo} onToggle={toggleAtivo} />}
+        >
+          <div className="space-y-4">
+            {!cfg?.ativo && (
+              <Aviso tom="aviso">Desligado: nada é enviado sozinho. Use Pré-visualizar para revisar antes de ligar.</Aviso>
+            )}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <CampoForm rotulo="Horário (Brasília)">
+                <Input value={cfg?.horario ?? ''} inputMode="numeric" placeholder="21:05"
+                  onChange={(e) => setCfg((p) => p && { ...p, horario: e.target.value })}
+                  onBlur={() => cfg && salvarConfig({ horario: cfg.horario })} />
+              </CampoForm>
+              <CampoForm rotulo={`Grupo (${grupos.length} disponíveis)`} className="sm:col-span-2">
+                <SeletorGrupo grupos={grupos} valor={cfg?.grupo_jid} onChange={(v) => salvarConfig({ grupo_jid: v })} />
+              </CampoForm>
             </div>
-            {cfg?.ultimo_envio_data && <span className="text-xs text-muted-foreground">Último envio: {cfg.ultimo_envio_data}</span>}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <DestinosEnvio grupo={cfg?.enviar_grupo ?? false} individual={cfg?.enviar_individual ?? false} onChange={salvarConfig} />
+              {cfg?.ultimo_envio_data && <span className="text-xs text-muted-foreground">Último envio: {cfg.ultimo_envio_data}</span>}
+            </div>
           </div>
+        </Painel>
 
-          {!cfg?.ativo && (
-            <div className="flex items-start gap-2 rounded-md border border-amber-500/40 text-amber-600 dark:text-amber-500 p-2 text-xs">
-              <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
-              <span>Desligado: use o <b>Pré-visualizar</b> abaixo para revisar. Ao ativar, o envio real passa a ocorrer todo dia no horário.</span>
+        <Painel titulo="Pré-visualizar e enviar" descricao="Monte a mensagem de um dia para conferir, ou mande agora.">
+          <AcoesDisparo
+            onPrevia={preview}
+            onEnviar={enviarReal}
+            previando={previando}
+            enviando={enviando}
+            extra={
+              <CampoForm rotulo="Dia do boletim" className="sm:w-44">
+                <Input type="date" value={data} onChange={(e) => setData(e.target.value)} />
+              </CampoForm>
+            }
+          />
+          {alvos && (
+            <div className="mt-4 sm:max-h-80 sm:overflow-y-auto">
+              <ListaAlvos alvos={alvos} vazio="Sem grupo escolhido, sem destinatários ou sem geração nesse dia." />
             </div>
           )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-muted-foreground">Horário (HH:MM, SP)</label>
-              <Input value={cfg?.horario ?? ''} onChange={(e) => setCfg((p) => p && { ...p, horario: e.target.value })}
-                onBlur={() => cfg && salvarConfig({ horario: cfg.horario })} placeholder="21:05" />
-            </div>
-            <div className="space-y-1 sm:col-span-2">
-              <label className="text-xs font-medium text-muted-foreground">Grupo destino ({grupos.length} disponíveis)</label>
-              <Select value={cfg?.grupo_jid ?? ''} onValueChange={(v) => salvarConfig({ grupo_jid: v })}>
-                <SelectTrigger><SelectValue placeholder="Selecionar grupo" /></SelectTrigger>
-                <SelectContent>
-                  {grupos.map((g) => <SelectItem key={g.jid} value={g.jid}>{g.nome} ({g.participantes})</SelectItem>)}
-                  {cfg?.grupo_jid && !grupos.find((g) => g.jid === cfg.grupo_jid) && (
-                    <SelectItem value={cfg.grupo_jid}>{cfg.grupo_jid} (atual)</SelectItem>
-                  )}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-4 text-sm">
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" className="rounded" checked={cfg?.enviar_grupo ?? false}
-                onChange={(e) => salvarConfig({ enviar_grupo: e.target.checked })} /> Enviar para o grupo
-            </label>
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" className="rounded" checked={cfg?.enviar_individual ?? false}
-                onChange={(e) => salvarConfig({ enviar_individual: e.target.checked })} /> Enviar individual (por dono)
-            </label>
-          </div>
-        </CardContent>
-      </Card>
+        </Painel>
+      </div>
 
       {/* Destinatários por usina */}
-      <Card className="sm:flex sm:flex-1 sm:flex-col">
-        <CardContent className="p-4 space-y-3 sm:flex sm:flex-1 sm:flex-col sm:space-y-0 sm:gap-3">
-          <h3 className="text-sm font-medium">Destinatários por usina (envio individual)</h3>
-          <p className="text-xs text-muted-foreground">
-            Cada usina envia só para os números listados. <b>Usina sem número não recebe.</b> Pode adicionar
-            mais de um por usina. Só aparecem as usinas cadastradas no sync — o que não está em nenhuma API não tem geração pra enviar.
+      <section className="sm:flex sm:min-h-64 sm:flex-1 sm:flex-col">
+        <div className="mb-3">
+          <h2 className="text-sm font-semibold">Quem recebe cada usina</h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Cada usina vai só para os números dela; usina sem número não recebe. Aparecem só as usinas do controle de sync.
           </p>
-          <div className="sm:flex-1 sm:min-h-64">
-            <BaseTable
-              data={unidades.slice((atual - 1) * limite, atual * limite)}
-              columns={colunas}
-              pagination={{ page: atual, limit: limite, total: unidades.length, totalPages }}
-              onPageChange={(envioPage) => setFiltros((f) => ({ ...f, envioPage }))}
-              onLimitChange={(envioLimit) => setFiltros((f) => ({ ...f, envioLimit, envioPage: 1 }))}
-              emptyMessage="Nenhuma usina cadastrada no sync."
-            />
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Preview / envio manual */}
-      <Card>
-        <CardContent className="p-4 space-y-3">
-          <div className="flex items-end gap-2 flex-wrap">
-            <div className="space-y-1">
-              <label className="text-xs text-muted-foreground">Data do boletim</label>
-              <Input type="date" value={data} onChange={(e) => setData(e.target.value)} className="w-[160px]" />
-            </div>
-            <Button size="sm" variant="outline" onClick={preview}><Eye className="h-3.5 w-3.5 mr-1" />Pré-visualizar (dry-run)</Button>
-            <Button size="sm" variant="destructive" onClick={enviarReal} disabled={enviando}>
-              <Send className="h-3.5 w-3.5 mr-1" />{enviando ? 'Enviando…' : 'Enviar agora (real)'}
-            </Button>
-          </div>
-
-          {alvos && (
-            <div className="space-y-2 sm:max-h-80 sm:overflow-y-auto">
-              {alvos.length === 0 && <p className="text-sm text-muted-foreground">Nenhum alvo (sem grupo/destinatários ou sem dados no dia).</p>}
-              {alvos.map((a, i) => (
-                <div key={i} className="rounded-md border p-2">
-                  <div className="flex items-center gap-2 text-xs mb-1">
-                    <span className={`px-1.5 py-0.5 rounded ${a.status === 'ok' ? 'bg-emerald-500/15 text-emerald-600' : a.status === 'erro' ? 'bg-red-500/15 text-red-600' : a.status === 'sem_dados' ? 'bg-amber-500/15 text-amber-600' : 'bg-muted text-muted-foreground'}`}>{a.status}</span>
-                    <span className="font-medium">{a.tipo === 'grupo' ? '📣 Grupo' : `👤 ${a.nome ?? ''}`}</span>
-                    <span className="text-muted-foreground">{a.destino}</span>
-                  </div>
-                  {a.erro && <p className="text-xs text-red-600">{a.erro}</p>}
-                  {a.texto && <pre className="text-xs whitespace-pre-wrap font-sans bg-muted/50 rounded p-2">{a.texto}</pre>}
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+        </div>
+        <div className="sm:min-h-0 sm:flex-1">
+          <BaseTable
+            data={unidades.slice((atual - 1) * limite, atual * limite)}
+            columns={colunas}
+            pagination={{ page: atual, limit: limite, total: unidades.length, totalPages }}
+            onPageChange={(envioPage) => setFiltros((f) => ({ ...f, envioPage }))}
+            onLimitChange={(envioLimit) => setFiltros((f) => ({ ...f, envioLimit, envioPage: 1 }))}
+            error={erro}
+            onRetry={carregar}
+            emptyMessage="Nenhuma usina no sync"
+            emptyDescription="Cadastre as usinas na aba Controle de sync para escolher quem recebe."
+          />
+        </div>
+      </section>
     </div>
   );
 }

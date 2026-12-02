@@ -1,6 +1,8 @@
 import { TableColumn } from '@/types/base';
-import { RegraLog, SEVERIDADE_COLORS } from '../types';
-import { Activity, ToggleLeft, ToggleRight } from 'lucide-react';
+import { RegraLog } from '../types';
+import { Activity } from 'lucide-react';
+import { StatusBadge } from '@/core/components/common/padrao';
+import { SeloSeveridade } from '../components/SeloSeveridade';
 
 export const regrasLogsTableColumns: TableColumn<RegraLog>[] = [
   {
@@ -25,9 +27,9 @@ export const regrasLogsTableColumns: TableColumn<RegraLog>[] = [
   },
   {
     key: 'condicao',
-    label: 'Condicao',
+    label: 'Condição',
     render: (regra) => (
-      <code className="text-xs bg-muted px-2 py-1 rounded">
+      <code className="rounded-md bg-muted px-2 py-1 text-xs">
         {regra.campo_json} {regra.operador} {regra.valor}
       </code>
     ),
@@ -46,16 +48,12 @@ export const regrasLogsTableColumns: TableColumn<RegraLog>[] = [
     key: 'severidade',
     label: 'Severidade',
     render: (regra) => (
-      <span
-        className={`text-xs font-medium px-2 py-1 rounded-full ${SEVERIDADE_COLORS[regra.severidade] || ''}`}
-      >
-        {regra.severidade}
-      </span>
+      <SeloSeveridade severidade={regra.severidade} />
     ),
   },
   {
     key: 'cooldown',
-    label: 'Cooldown',
+    label: 'Intervalo',
     hideOnTablet: true,
     render: (regra) => (
       <span className="text-sm text-muted-foreground">
@@ -68,15 +66,11 @@ export const regrasLogsTableColumns: TableColumn<RegraLog>[] = [
     label: 'Status',
     render: (regra) =>
       regra.ativo ? (
-        <div className="flex items-center gap-1 text-green-600 dark:text-green-400">
-          <ToggleRight className="h-4 w-4" />
-          <span className="text-xs">Ativo</span>
-        </div>
+        <StatusBadge tom="sucesso" ponto>
+          Ativa
+        </StatusBadge>
       ) : (
-        <div className="flex items-center gap-1 text-muted-foreground">
-          <ToggleLeft className="h-4 w-4" />
-          <span className="text-xs">Inativo</span>
-        </div>
+        <StatusBadge tom="neutro">Pausada</StatusBadge>
       ),
   },
 ];

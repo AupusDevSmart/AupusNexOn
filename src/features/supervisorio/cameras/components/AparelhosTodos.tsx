@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowUpCircle, Cpu, Loader2, RefreshCw, Search } from 'lucide-react';
+import { ArrowUpCircle, Cpu, Loader2, Search, SearchX, Wifi, WifiOff } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -23,7 +23,7 @@ import type { AgenteGlobal } from '../types';
 import { agenteEmContato, versaoMaior } from '../utils/agentes';
 import { mensagemErro } from '../utils/erros';
 import { AcoesAparelho } from './config/AcoesAparelho';
-import { VERDE_TEXTO } from './estilo-filtro';
+import { BotaoAtualizar, EstadoErro, EstadoVazio, Kpi, KpiFaixa, StatusBadge } from '@/core/components/common/padrao';
 
 type Filtro = 'todos' | 'online' | 'offline' | 'desatualizados';
 
@@ -101,12 +101,16 @@ export function AparelhosTodos() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Numero rotulo="Aparelhos" valor={total} />
-        <Numero rotulo="Online" valor={online} destaque={online > 0} />
-        <Numero rotulo="Offline" valor={total - online} aviso={total - online > 0} />
-        <Numero rotulo={nova ? `Fora da ${nova}` : 'Desatualizados'} valor={atrasados.length} aviso={atrasados.length > 0} />
-      </div>
+      <KpiFaixa colunas={4} className="mb-0">
+        <Kpi icone={Cpu} rotulo="Aparelhos" valor={total} carregando={lista.isPending}
+          onClick={() => setFiltro('todos')} ativo={filtro === 'todos'} />
+        <Kpi icone={Wifi} rotulo="Online" valor={online} carregando={lista.isPending} tom={online > 0 ? 'sucesso' : undefined}
+          onClick={() => setFiltro('online')} ativo={filtro === 'online'} />
+        <Kpi icone={WifiOff} rotulo="Offline" valor={total - online} carregando={lista.isPending} tom={total - online > 0 ? 'aviso' : undefined}
+          onClick={() => setFiltro('offline')} ativo={filtro === 'offline'} />
+        <Kpi icone={ArrowUpCircle} rotulo={nova ? `Fora da ${nova}` : 'Desatualizados'} valor={atrasados.length} carregando={lista.isPending}
+          tom={atrasados.length > 0 ? 'aviso' : undefined} onClick={() => setFiltro('desatualizados')} ativo={filtro === 'desatualizados'} />
+      </KpiFaixa>
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
         <div className="relative flex-1">
@@ -119,7 +123,7 @@ export function AparelhosTodos() {
             aria-label="Buscar aparelho"
           />
         </div>
-        <div role="radiogroup" aria-label="Filtrar aparelhos" className="flex flex-wrap gap-1 rounded-xl bg-muted p-1">
+        <div role="radiogroup" aria-label="Filtrar aparelhos" className="flex flex-wrap gap-1 rounded-md bg-muted p-1">
           {FILTROS.map((f) => (
             <button
               key={f.valor}
@@ -128,7 +132,7 @@ export function AparelhosTodos() {
               aria-checked={filtro === f.valor}
               onClick={() => setFiltro(f.valor)}
               className={cn(
-                'min-h-10 rounded-lg px-3 text-sm font-medium transition-colors',
+                'min-h-10 rounded-sm px-3 text-sm font-medium transition-colors',
                 filtro === f.valor ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground mouse:hover:text-foreground',
               )}
             >
@@ -137,10 +141,7 @@ export function AparelhosTodos() {
           ))}
         </div>
         <div className="flex gap-2">
-          <Button type="button" variant="outline" className="h-11 gap-1.5" onClick={() => void lista.refetch()} disabled={lista.isFetching}>
-            <RefreshCw className={cn('h-4 w-4', lista.isFetching && 'animate-spin')} aria-hidden />
-            Atualizar lista
-          </Button>
+          <BotaoAtualizar onClick={() => void lista.refetch()} carregando={lista.isFetching} dica="Atualizar lista" className="h-11 w-11" />
           {nova && (
             <Button type="button" className="h-11 gap-1.5" disabled={!atualizaveis.length || atualizando} onClick={() => setConfirmar(true)}>
               {atualizando ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <ArrowUpCircle className="h-4 w-4" aria-hidden />}
@@ -153,23 +154,31 @@ export function AparelhosTodos() {
       {lista.isPending ? (
         <div className="flex flex-col gap-2">
           {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-20 w-full rounded-xl" />
+            <Skeleton key={i} className="h-20 w-full rounded-md" />
           ))}
         </div>
       ) : lista.isError ? (
-        <div role="alert" className="rounded-xl border border-border p-6 text-sm">
-          {mensagemErro(lista.error, 'Não foi possível carregar os aparelhos.')}
+        <div className="rounded-md border bg-card">
+          <EstadoErro mensagem={mensagemErro(lista.error, 'Não foi possível carregar os aparelhos.')} onTentarDeNovo={() => void lista.refetch()} />
         </div>
       ) : !total ? (
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border p-10 text-center">
-          <Cpu className="h-8 w-8 text-muted-foreground" aria-hidden />
-          <p className="text-sm font-medium">Nenhum aparelho instalado ainda</p>
-          <p className="max-w-sm text-xs text-muted-foreground">Instale pela aba Câmeras da usina: Instalar Raspberry.</p>
+        <div className="rounded-md border border-dashed bg-card">
+          <EstadoVazio icone={Cpu} titulo="Nenhum aparelho instalado ainda" descricao="Instale pela aba Câmeras da usina, em Instalar Raspberry." />
         </div>
       ) : !visiveis.length ? (
-        <p className="rounded-xl border border-border p-6 text-center text-sm text-muted-foreground">Nenhum aparelho com esse filtro.</p>
+        <div className="rounded-md border bg-card">
+          <EstadoVazio
+            icone={SearchX}
+            titulo="Nenhum aparelho com esse filtro"
+            acao={
+              <Button type="button" variant="outline" size="sm" onClick={() => { setBusca(''); setFiltro('todos'); }}>
+                Limpar busca e filtro
+              </Button>
+            }
+          />
+        </div>
       ) : (
-        <ul className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card" aria-label="Aparelhos">
+        <ul className="flex flex-col divide-y divide-border rounded-md border bg-card" aria-label="Aparelhos">
           {visiveis.map(({ a, online: on, atrasado }) => (
             <LinhaAparelho key={a.id} a={a} online={on} atrasado={atrasado} />
           ))}
@@ -204,24 +213,11 @@ export function AparelhosTodos() {
   );
 }
 
-function Numero({ rotulo, valor, destaque = false, aviso = false }: { rotulo: string; valor: number; destaque?: boolean; aviso?: boolean }) {
-  return (
-    <div className="flex flex-col gap-1 rounded-xl border border-border bg-card p-4">
-      <span className="text-xs text-muted-foreground">{rotulo}</span>
-      <span className={cn('text-2xl font-semibold tabular-nums', destaque && VERDE_TEXTO, aviso && 'text-amber-600 dark:text-amber-400')}>{valor}</span>
-    </div>
-  );
-}
-
 function LinhaAparelho({ a, online, atrasado }: { a: AgenteGlobal; online: boolean; atrasado: boolean }) {
   return (
     <li className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:gap-6">
       <div className="flex min-w-0 flex-1 items-start gap-3">
-        <span
-          aria-hidden
-          className={cn('mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full', online ? 'bg-nexon-verde' : 'bg-muted-foreground opacity-60')}
-        />
-        <div className="flex min-w-0 flex-col gap-0.5">
+        <div className="flex min-w-0 flex-col gap-1">
           <p className="truncate text-sm font-semibold">
             {a.unidade_nome ?? 'Usina não encontrada'}
             {a.unidade_excluida && <span className="font-normal text-muted-foreground"> (usina excluída)</span>}
@@ -230,13 +226,14 @@ function LinhaAparelho({ a, online, atrasado }: { a: AgenteGlobal; online: boole
           <p className="truncate text-xs text-muted-foreground">
             {[a.planta_nome, a.host, `${a.cameras} ${a.cameras === 1 ? 'câmera' : 'câmeras'}`].filter(Boolean).join(' · ')}
           </p>
-          <p className="text-xs">
-            <span className={online ? VERDE_TEXTO : 'text-muted-foreground'}>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <StatusBadge tom={online ? 'sucesso' : 'neutro'} ponto>
               {online ? 'Online' : a.ultimo_contato_em ? `Offline · último contato ${tempoRelativo(a.ultimo_contato_em) ?? ''}` : 'Nunca se conectou'}
-            </span>
-            <span className="text-muted-foreground"> · versão </span>
-            <span className={cn('font-medium tabular-nums', atrasado && 'text-amber-600 dark:text-amber-400')}>{a.versao ?? '?'}</span>
-          </p>
+            </StatusBadge>
+            <StatusBadge tom={atrasado ? 'aviso' : 'neutro'} className="tabular-nums">
+              versão {a.versao ?? '?'}
+            </StatusBadge>
+          </div>
         </div>
       </div>
       <div className="lg:shrink-0">

@@ -6,7 +6,8 @@ import { TitleCard } from '@/core/components/common/title-card';
 import { BaseTable, limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
 import { BaseFilters } from '@/core/components/common/base-filters/BaseFilters';
 import { BaseModal } from '@/core/components/common/base-modal/BaseModal';
-import { Plus, Zap, RefreshCw, Filter } from 'lucide-react';
+import { Plus, Zap } from 'lucide-react';
+import { BotaoAtualizar } from '@/core/components/common/padrao';
 import { useGenericModal } from '@/core/hooks/useGenericModal';
 import { toast } from '@/core/hooks/use-toast';
 import { ConcessionariasFilters } from '../types';
@@ -81,6 +82,8 @@ export function ConcessionariasPage() {
   // Filtros na URL e lembrados para a próxima visita.
   const [filters, setFilters] = useFiltrosNaUrl('cadastros:concessionarias', initialFilters);
 
+  const [erroLista, setErroLista] = useState<string | null>(null);
+
   // Configuração de filtros dinâmicos com estados do IBGE
   const { filterConfig } = useConcessionariasFilters();
 
@@ -95,6 +98,7 @@ export function ConcessionariasPage() {
   const fetchConcessionarias = async (currentFilters: ConcessionariasFilters) => {
     try {
       setLoading(true);
+      setErroLista(null);
 
       const params = {
         page: paginaValida(currentFilters.page),
@@ -117,11 +121,7 @@ export function ConcessionariasPage() {
 
     } catch (error: any) {
       console.error('❌ [CONCESSIONARIAS PAGE] Erro ao carregar concessionárias:', error);
-      toast({
-        title: "Erro ao carregar concessionárias",
-        description: error.message || "Não foi possível carregar a lista de concessionárias.",
-        variant: "destructive",
-      });
+      setErroLista(error?.message || 'Não foi possível carregar a lista de concessionárias.');
       setConcessionarias([]);
       setTotalConcessionarias(0);
     } finally {
@@ -234,8 +234,8 @@ export function ConcessionariasPage() {
         // For temporary anexos during create, we rely on the field component logic
 
         toast({
-          title: "Concessionária cadastrada!",
-          description: `A concessionária "${novaConcessionaria.nome}" foi cadastrada com sucesso.`,
+          title: "Concessionária cadastrada",
+          description: novaConcessionaria.nome,
           variant: "default",
         });
 
@@ -255,8 +255,8 @@ export function ConcessionariasPage() {
 
 
         toast({
-          title: "Concessionária atualizada!",
-          description: `A concessionária "${concessionariaAtualizada.nome}" foi atualizada com sucesso.`,
+          title: "Concessionária salva",
+          description: concessionariaAtualizada.nome,
           variant: "default",
         });
       }
@@ -269,8 +269,8 @@ export function ConcessionariasPage() {
       console.error('❌ [CONCESSIONARIAS PAGE] Error details:', error.response?.data || error);
 
       toast({
-        title: modalState.mode === 'create' ? "Erro ao cadastrar concessionária" : "Erro ao atualizar concessionária",
-        description: error.message || "Ocorreu um erro interno. Tente novamente.",
+        title: modalState.mode === 'create' ? "Não foi possível cadastrar a concessionária" : "Não foi possível salvar a concessionária",
+        description: error.message || "Tente de novo em instantes.",
         variant: "destructive",
       });
     } finally {
@@ -281,15 +281,15 @@ export function ConcessionariasPage() {
   // ✅ HANDLERS: Modal
   const getModalTitle = () => {
     const titles = {
-      create: 'Nova Concessionária',
-      edit: 'Editar Concessionária',
-      view: 'Visualizar Concessionária'
+      create: 'Nova concessionária',
+      edit: 'Editar concessionária',
+      view: 'Concessionária'
     };
     return titles[modalState.mode as keyof typeof titles] || 'Concessionária';
   };
 
   const getModalIcon = () => {
-    return <Zap className="h-5 w-5 text-yellow-600" />;
+    return <Zap className="h-5 w-5 text-primary" />;
   };
 
   const getModalEntity = () => {
@@ -316,10 +316,11 @@ export function ConcessionariasPage() {
         <div className="flex flex-col w-full sm:h-full">
           <TitleCard
             title="Concessionárias"
-            description="Gerencie as concessionárias de energia e suas tarifas"
+            icon={Zap}
+            count={loading && concessionarias.length === 0 ? undefined : totalConcessionarias}
+            description="Distribuidoras de energia e as tarifas de cada uma"
           />
 
-          {/* Filtros e Ações */}
           <div className="flex flex-col lg:flex-row gap-3 mb-6 lg:items-start">
             <div className="flex-1">
               <BaseFilters
@@ -330,40 +331,19 @@ export function ConcessionariasPage() {
             </div>
 
             <div className="flex flex-row gap-2 w-full lg:w-auto">
-              <button
-                onClick={handleRefresh}
-                disabled={loading}
-                className="btn-minimal-outline flex-1 lg:flex-none whitespace-nowrap"
-              >
-                <RefreshCw className={`h-4 w-4 md:mr-2 ${loading ? 'animate-spin' : ''}`} />
-                <span className="hidden md:inline">Atualizar</span>
-              </button>
-
+              <BotaoAtualizar onClick={handleRefresh} carregando={loading} />
               {podeEditar && (
                 <button
                   onClick={() => openModal('create')}
                   disabled={isSubmitting}
                   className="btn-minimal-primary flex-1 lg:flex-none whitespace-nowrap"
                 >
-                  <Plus className="h-4 w-4 md:mr-2" />
-                  <span className="hidden md:inline">Nova Concessionária</span>
+                  <Plus className="h-4 w-4 mr-2" />
+                  Nova concessionária
                 </button>
               )}
             </div>
           </div>
-
-          {/* ✅ Indicador de filtros ativos */}
-          {(filters.search || filters.estado !== 'all') && (
-            <div className="flex items-center gap-2 mb-4 text-sm text-muted-foreground">
-              <Filter className="h-4 w-4" />
-              <span>
-                Filtros ativos:
-                {filters.search && ` busca por "${filters.search}"`}
-                {filters.search && filters.estado !== 'all' && ', '}
-                {filters.estado !== 'all' && ` estado "${filters.estado}"`}
-              </span>
-            </div>
-          )}
 
           {/* ✅ Tabela */}
           <div className="sm:flex-1 sm:min-h-64">
@@ -376,12 +356,28 @@ export function ConcessionariasPage() {
               onLimitChange={handleLimitChange}
               onView={handleView}
               onEdit={podeEditar ? handleEdit : undefined}
+              error={erroLista ?? undefined}
+              onRetry={handleRefresh}
               emptyMessage={
                 filters.search
                   ? `Nenhuma concessionária encontrada para "${filters.search}".`
-                  : "Nenhuma concessionária encontrada."
+                  : filters.estado !== 'all'
+                    ? 'Nenhuma concessionária neste estado.'
+                    : 'Nenhuma concessionária cadastrada.'
               }
               emptyIcon={<Zap className="h-8 w-8 text-muted-foreground/50" />}
+              emptyAction={
+                filters.search || filters.estado !== 'all' ? (
+                  <button type="button" className="btn-minimal-outline" onClick={() => handleFilterChange({ search: '', estado: 'all' })}>
+                    Limpar filtros
+                  </button>
+                ) : podeEditar ? (
+                  <button type="button" className="btn-minimal-primary" onClick={() => openModal('create')}>
+                    <Plus className="h-4 w-4 mr-2" />
+                    Nova concessionária
+                  </button>
+                ) : undefined
+              }
             />
           </div>
         </div>
@@ -402,7 +398,7 @@ export function ConcessionariasPage() {
 
           closeOnBackdropClick={!isSubmitting}
           closeOnEscape={true}
-          submitButtonText={modalState.mode === 'create' ? "Cadastrar Concessionária" : "Salvar Alterações"}
+          submitButtonText={modalState.mode === 'create' ? "Cadastrar concessionária" : "Salvar"}
         />
       </Layout.Main>
     </Layout>

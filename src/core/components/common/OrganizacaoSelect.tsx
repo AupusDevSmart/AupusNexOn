@@ -48,7 +48,7 @@ export function OrganizacaoSelect({
 
   if (error) {
     return (
-      <div className="text-red-500 text-sm">
+      <div className="text-destructive text-sm">
         Erro ao carregar organizações: {error}
       </div>
     );
@@ -60,39 +60,39 @@ export function OrganizacaoSelect({
     return (
       <div className={`flex items-center gap-3 p-2 ${isInativa ? 'opacity-60' : ''}`}>
         <Avatar className="h-10 w-10">
-          <AvatarFallback className="bg-purple-100 text-purple-700 text-sm">
+          <AvatarFallback className="nx-tom-info nx-tom-fundo text-sm">
             <Building2 className="h-5 w-5" />
           </AvatarFallback>
         </Avatar>
         
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
+            <p className="text-sm font-medium text-foreground truncate">
               {organizacao.nome}
             </p>
             {isInativa && (
-              <Badge variant="secondary" className="text-xs bg-gray-100 text-gray-600">
+              <Badge variant="secondary" className="text-xs">
                 Inativa
               </Badge>
             )}
           </div>
           <div className="flex items-center gap-3 mt-1">
             <div className="flex items-center gap-1">
-              <Mail className="h-3 w-3 text-gray-400" />
-              <span className="text-xs text-gray-500 dark:text-gray-400 truncate max-w-[120px]">
+              <Mail className="h-3 w-3 text-muted-foreground" />
+              <span className="text-xs text-muted-foreground truncate max-w-[120px]">
                 {organizacao.email}
               </span>
             </div>
             <div className="flex items-center gap-1">
-              <FileText className="h-3 w-3 text-gray-400" />
-              <span className="text-xs text-gray-500 dark:text-gray-400 font-mono">
+              <FileText className="h-3 w-3 text-muted-foreground" />
+              <span className="text-xs text-muted-foreground font-mono">
                 {organizacao.documento}
               </span>
             </div>
           </div>
         </div>
         
-        <div className="flex items-center gap-1 text-xs text-gray-500">
+        <div className="flex items-center gap-1 text-xs text-muted-foreground">
           <Users className="h-3 w-3" />
           <span>{organizacao.usuarios_count}</span>
         </div>
@@ -110,7 +110,7 @@ export function OrganizacaoSelect({
     return (
       <div className="flex items-center gap-2">
         <Avatar className="h-6 w-6">
-          <AvatarFallback className="bg-purple-100 text-purple-700 text-xs">
+          <AvatarFallback className="nx-tom-info nx-tom-fundo text-xs">
             <Building2 className="h-3 w-3" />
           </AvatarFallback>
         </Avatar>
@@ -119,7 +119,7 @@ export function OrganizacaoSelect({
             {selectedOrganizacao.nome}
           </span>
           {isInativa && (
-            <Badge variant="secondary" className="text-xs bg-gray-100 text-gray-600">
+            <Badge variant="secondary" className="text-xs">
               Inativa
             </Badge>
           )}

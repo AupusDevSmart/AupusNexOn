@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { RegrasLogsService } from '@/services/regras-logs.services';
 import { RegraLog, RegrasLogsFilters } from '../types';
+import { formatApiError } from '@/utils/api-error';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
 import { limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
 
@@ -17,6 +18,7 @@ export function useRegrasLogs() {
   const [regras, setRegras] = useState<RegraLog[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [erro, setErro] = useState<string | null>(null);
   const [filtrosBrutos, setFilters] = useFiltrosNaUrl('logs:regras', initialFilters);
   // Página e itens por página da URL saneados (NEXON-158).
   const filters = useMemo(
@@ -27,6 +29,7 @@ export function useRegrasLogs() {
   const fetchRegras = useCallback(async (currentFilters = filters) => {
     try {
       setLoading(true);
+      setErro(null);
       const response = await RegrasLogsService.getAll({
         page: currentFilters.page,
         limit: currentFilters.limit,
@@ -43,7 +46,7 @@ export function useRegrasLogs() {
       setRegras(normalized);
       setTotal(response.pagination?.total || 0);
     } catch (error) {
-      console.error('Erro ao carregar regras:', error);
+      setErro(formatApiError(error));
       setRegras([]);
       setTotal(0);
     } finally {
@@ -59,5 +62,5 @@ export function useRegrasLogs() {
     setFilters((prev) => ({ ...prev, ...newFilters, page: newFilters.page || 1 }));
   };
 
-  return { regras, total, loading, filters, setFilters: updateFilters, refresh: () => fetchRegras(filters) };
+  return { regras, total, loading, erro, filters, setFilters: updateFilters, refresh: () => fetchRegras(filters) };
 }

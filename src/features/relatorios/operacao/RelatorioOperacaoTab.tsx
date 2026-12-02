@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, FileBarChart2, FileSpreadsheet, FileText, Loader2 } from 'lucide-react';
+import { FileBarChart2, FileSpreadsheet, FileText, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useEstadoLembrado } from '@/hooks/useEstadoLembrado';
+import { toast } from 'sonner';
+import { EstadoErro, EstadoVazio, Painel } from '@/core/components/common/padrao';
+import { BarraRelatorio, Parametro } from '../molde';
 import type { EscopoRelatorio, RelatorioOperacao, TipoRelatorioOperacao } from './tipos';
 import { buscarEscopos, buscarRelatorio, mensagemErro } from './api';
 import { RelatorioOperacaoDoc } from './RelatorioOperacaoDoc';
@@ -27,6 +30,7 @@ export function RelatorioOperacaoTab() {
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState('');
   const [baixandoPlanilha, setBaixandoPlanilha] = useState(false);
+  const [tentativa, setTentativa] = useState(0);
 
   useEffect(() => {
     let vivo = true;
@@ -64,7 +68,7 @@ export function RelatorioOperacaoTab() {
     return () => {
       vivo = false;
     };
-  }, [tipo, unidadeId, mes, unidadeValida]);
+  }, [tipo, unidadeId, mes, unidadeValida, tentativa]);
 
   const escolherUnidade = (id: string) => setUnidadePorTipo((m) => ({ ...m, [tipo]: id }));
 
@@ -77,116 +81,122 @@ export function RelatorioOperacaoTab() {
   const baixar = async () => {
     if (!unidadeValida) return;
     setBaixandoPlanilha(true);
-    setErro('');
     try {
       // Busca de novo com formato=xlsx para ficar na trilha de exportações.
       const d = await buscarRelatorio(tipo, unidadeId, mes, 'xlsx');
       await baixarPlanilha(tipo, d);
     } catch (e) {
-      setErro(mensagemErro(e, 'Não foi possível gerar a planilha.'));
+      toast.error(mensagemErro(e, 'Não foi possível gerar a planilha.'));
     } finally {
       setBaixandoPlanilha(false);
     }
   };
 
+  const tituloTipo = TIPOS_RELATORIO.find((t) => t.valor === tipo)?.rotulo ?? 'Operação';
+  const escopo = escopos?.find((e) => e.unidadeId === unidadeId);
+
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-end">
-        <label className="flex flex-col gap-1 text-sm font-medium">
-          Relatório
-          <Select value={tipo} onValueChange={(v) => setTipo(v)}>
-            <SelectTrigger className="w-full lg:w-[160px]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {TIPOS_RELATORIO.map((t) => (
-                <SelectItem key={t.valor} value={t.valor}>{t.rotulo}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm font-medium">
-          Planta · Unidade
-          <Select value={unidadeValida ? unidadeId : ''} onValueChange={escolherUnidade} disabled={!escopos || escopos.length === 0}>
-            <SelectTrigger className="w-full lg:w-[340px]">
-              <SelectValue
-                placeholder={
-                  escopos == null ? 'Carregando unidades…' : escopos.length ? 'Selecione a unidade…' : 'Nenhuma unidade com este tipo de equipamento'
-                }
-              />
-            </SelectTrigger>
-            <SelectContent>
-              {(escopos ?? []).map((e) => (
-                <SelectItem key={e.unidadeId} value={e.unidadeId}>
-                  {e.plantaNome} · {e.unidadeNome}
-                  <span className="ml-1 text-xs text-muted-foreground">({e.equipamentos})</span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm font-medium">
-          Mês
-          <Select value={mes} onValueChange={setMes}>
-            <SelectTrigger className="w-full lg:w-[200px]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {meses.map((m, i) => (
-                <SelectItem key={m} value={m}>
-                  {mesExtenso(m)}
-                  {i === 0 ? ' (parcial)' : ''}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </label>
-        <div className="flex gap-2 sm:col-span-2 lg:col-span-1">
-          <Button variant="outline" className="flex-1 lg:flex-none" onClick={abrirPdf} disabled={!dados || carregando}>
-            <FileText className="mr-1 h-4 w-4" />
-            Baixar PDF
-          </Button>
-          <Button variant="outline" className="flex-1 lg:flex-none" onClick={baixar} disabled={!dados || carregando || baixandoPlanilha}>
-            {baixandoPlanilha ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <FileSpreadsheet className="mr-1 h-4 w-4" />}
-            Baixar planilha
-          </Button>
-        </div>
-      </div>
+    <div>
+      <BarraRelatorio
+        parametros={
+          <>
+            <Parametro rotulo="Relatório" largura="lg:w-44">
+              <Select value={tipo} onValueChange={(v) => setTipo(v)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TIPOS_RELATORIO.map((t) => (
+                    <SelectItem key={t.valor} value={t.valor}>{t.rotulo}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Parametro>
+            <Parametro rotulo="Planta · unidade" largura="lg:w-80">
+              <Select value={unidadeValida ? unidadeId : ''} onValueChange={escolherUnidade} disabled={!escopos || escopos.length === 0}>
+                <SelectTrigger>
+                  <SelectValue
+                    placeholder={
+                      escopos == null ? 'Carregando unidades…' : escopos.length ? 'Selecionar unidade' : 'Nenhuma unidade com este tipo de equipamento'
+                    }
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  {(escopos ?? []).map((e) => (
+                    <SelectItem key={e.unidadeId} value={e.unidadeId}>
+                      {e.plantaNome} · {e.unidadeNome}
+                      <span className="ml-1 text-xs text-muted-foreground">({e.equipamentos})</span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Parametro>
+            <Parametro rotulo="Mês" largura="lg:w-52">
+              <Select value={mes} onValueChange={setMes}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {meses.map((m, i) => (
+                    <SelectItem key={m} value={m}>
+                      {mesExtenso(m)}
+                      {i === 0 ? ' (parcial)' : ''}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Parametro>
+          </>
+        }
+        acoes={
+          <>
+            <Button variant="outline" onClick={abrirPdf} disabled={!dados || carregando}>
+              <FileText className="mr-2 h-4 w-4" />
+              Baixar PDF
+            </Button>
+            <Button variant="outline" onClick={baixar} disabled={!dados || carregando || baixandoPlanilha}>
+              {baixandoPlanilha ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileSpreadsheet className="mr-2 h-4 w-4" />}
+              Baixar planilha
+            </Button>
+          </>
+        }
+      />
 
-      {(erro || erroEscopos) && (
-        <div role="alert" className="flex items-center gap-2 rounded border border-amber-200 bg-amber-50 p-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-          <AlertCircle className="h-4 w-4 shrink-0" /> {erro || erroEscopos}
-        </div>
-      )}
-
-      {!unidadeValida && escopos != null && (
-        <div className="flex flex-col items-center justify-center gap-2 rounded-md border border-dashed py-12 text-center text-muted-foreground">
-          <FileBarChart2 className="h-8 w-8 opacity-50" />
-          <p className="px-4 text-sm">
-            {escopos.length
-              ? 'Selecione a planta e a unidade para ver o relatório do mês.'
-              : 'Nenhuma unidade com equipamento deste tipo no seu acesso.'}
-          </p>
-        </div>
-      )}
-
-      {carregando && (
-        <div className="mx-auto w-full max-w-[794px] space-y-3 rounded-md border bg-card p-4" aria-busy="true" aria-label="Gerando relatório">
-          <Skeleton className="h-8 w-2/3" />
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-16" />)}
+      <Painel
+        titulo={`Relatório de ${tituloTipo.toLowerCase()}`}
+        descricao={escopo ? `${escopo.plantaNome} · ${escopo.unidadeNome} · ${mesExtenso(mes)}` : 'Mensal, por unidade, em A4. Cada PDF ou planilha baixada fica registrada.'}
+      >
+        {erroEscopos ? (
+          <EstadoErro mensagem="Não foi possível carregar as unidades." detalhe={erroEscopos} />
+        ) : escopos == null ? (
+          <div className="space-y-2" aria-busy="true">
+            <Skeleton className="h-4 w-2/3" />
+            <Skeleton className="h-4 w-1/2" />
           </div>
-          <Skeleton className="h-48 w-full" />
-          <Skeleton className="h-32 w-full" />
-        </div>
-      )}
-
-      {/* Troca de tipo: os dados antigos ainda estão no estado até o efeito limpar. */}
-      {dados && !carregando && dados.cabecalho.tipo === tipo && (
-        <EscalaA4>
-          <RelatorioOperacaoDoc tipo={tipo} dados={dados} />
-        </EscalaA4>
-      )}
+        ) : !unidadeValida ? (
+          <EstadoVazio
+            icone={FileBarChart2}
+            titulo={escopos.length ? 'Escolha a planta e a unidade' : 'Nenhuma unidade com este tipo de equipamento'}
+            descricao={escopos.length ? 'O relatório do mês aparece aqui.' : 'Troque o tipo de relatório ou peça acesso à planta.'}
+          />
+        ) : carregando ? (
+          <div className="mx-auto w-full max-w-[794px] space-y-3" aria-busy="true" aria-label="Gerando relatório">
+            <Skeleton className="h-8 w-2/3" />
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-16" />)}
+            </div>
+            <Skeleton className="h-48 w-full" />
+            <Skeleton className="h-32 w-full" />
+          </div>
+        ) : erro && !dados ? (
+          <EstadoErro mensagem="Não foi possível gerar o relatório." detalhe={erro} onTentarDeNovo={() => setTentativa((n) => n + 1)} />
+        ) : dados && dados.cabecalho.tipo === tipo ? (
+          // Troca de tipo: os dados antigos ainda estão no estado até o efeito limpar.
+          <EscalaA4>
+            <RelatorioOperacaoDoc tipo={tipo} dados={dados} />
+          </EscalaA4>
+        ) : null}
+      </Painel>
     </div>
   );
 }

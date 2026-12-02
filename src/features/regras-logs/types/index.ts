@@ -1,3 +1,5 @@
+import type { Tom } from '@/core/components/common/padrao';
+
 export interface RegraLog {
   id: string;
   equipamento_id: string;
@@ -37,9 +39,17 @@ export const OPERADORES = [
   { value: '!=', label: 'Diferente (!=)' },
 ] as const;
 
-export const SEVERIDADE_COLORS: Record<string, string> = {
-  BAIXA: 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300',
-  MEDIA: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300',
-  ALTA: 'bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-300',
-  CRITICA: 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300',
+/** Tom do selo de severidade (padrão NexON): a cor vem do token, não da paleta solta. */
+export const SEVERIDADE_TOM: Record<string, Tom> = {
+  BAIXA: 'info',
+  MEDIA: 'aviso',
+  ALTA: 'aviso',
+  CRITICA: 'perigo',
+};
+
+export const SEVERIDADE_ROTULO: Record<string, string> = {
+  BAIXA: 'Baixa',
+  MEDIA: 'Média',
+  ALTA: 'Alta',
+  CRITICA: 'Crítica',
 };

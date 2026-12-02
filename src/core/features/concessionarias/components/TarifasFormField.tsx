@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { ChevronDown, Check, Info } from 'lucide-react';
 import { SUBGRUPOS, SubgrupoTipo } from '../types';
 import { TarifasSubgrupoTable } from './TarifasSubgrupoTable';
+import { StatusBadge } from '@/core/components/common/padrao';
 import { cn } from '@/core/lib/utils';
 
 interface TarifasFormFieldProps {
@@ -95,9 +96,8 @@ export function TarifasFormField({ value = {}, onChange, disabled = false }: Tar
             <div
               key={subgrupo.id}
               className={cn(
-                'border rounded overflow-hidden transition-colors',
-                'dark:bg-black',
-                temValores ? 'border-green-300 bg-green-50/50 dark:border-green-800' : 'border-gray-300 dark:border-gray-600'
+                'rounded-md border bg-card overflow-hidden transition-colors',
+                temValores && 'border-primary/40'
               )}
             >
               {/* Header do Accordion */}
@@ -106,8 +106,8 @@ export function TarifasFormField({ value = {}, onChange, disabled = false }: Tar
                 onClick={() => toggleSubgrupo(subgrupo.id)}
                 disabled={disabled}
                 className={cn(
-                  'w-full px-4 py-3 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors',
-                  estaAberto && 'bg-gray-50 dark:bg-gray-800'
+                  'w-full px-4 py-3 flex items-center justify-between hover:bg-muted/50 transition-colors',
+                  estaAberto && 'bg-muted/50'
                 )}
               >
                 <div className="flex items-center gap-3">
@@ -118,10 +118,10 @@ export function TarifasFormField({ value = {}, onChange, disabled = false }: Tar
                     </span>
                   </div>
                   {temValores && (
-                    <div className="flex items-center gap-1 px-2 py-1 bg-green-100 text-green-700 rounded-md text-xs font-medium dark:bg-green-900 dark:text-green-200">
-                      <Check className="h-3 w-3" />
+                    <StatusBadge tom="sucesso">
+                      <Check className="mr-1 inline h-3 w-3 align-[-2px]" />
                       Preenchido
-                    </div>
+                    </StatusBadge>
                   )}
                 </div>
                 <ChevronDown

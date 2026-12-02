@@ -73,7 +73,7 @@ export const navigationLinks: Array<NavigationLink> = [
     featureFlag: "enableCOA",
     path: "/dashboard",
     icon: Gauge,
-    label: "Centro de Operação",
+    label: "Centro de operação",
     badge: "COA",
     hint: "Centro de Operação de Ativos (COA)",
   },
@@ -100,7 +100,7 @@ export const navigationLinks: Array<NavigationLink> = [
         path: "/supervisorio/sinoptico",
         ativoEm: ["/supervisorio/sinoptico-ativo"],
         icon: Workflow,
-        label: "Sinóptico do Ativo",
+        label: "Sinóptico do ativo",
         hint: "Visualização detalhada dos ativos",
       },
       {
@@ -108,7 +108,7 @@ export const navigationLinks: Array<NavigationLink> = [
         featureKey: "supervisorio.iot_view",
         path: "/supervisorio/eventos-protecao",
         icon: Bell,
-        label: "Alarmes e Eventos",
+        label: "Alarmes e eventos",
         hint: "SOE — trips e atuações com a hora do próprio relé",
       },
       {
@@ -116,7 +116,7 @@ export const navigationLinks: Array<NavigationLink> = [
         featureKey: "Monitoramento",
         path: "/supervisorio/bdo-ufvs",
         icon: CalendarCheck,
-        label: "Boletim Diário (BDO)",
+        label: "Boletim diário (BDO)",
         hint: "Painel BDO + sync de nuvem + curadoria de geração FV",
       },
     ],
@@ -199,7 +199,7 @@ export const navigationLinks: Array<NavigationLink> = [
         requerCadastrarUsuario: true,
         path: "/cadastros/usuarios",
         icon: Users,
-        label: "Usuários e Permissões",
+        label: "Usuários e permissões",
         hint: "Gerenciar Usuários",
       },
       {
@@ -217,7 +217,7 @@ export const navigationLinks: Array<NavigationLink> = [
         featureKey: "equipamentos.iot_catalog",
         path: "/cadastros/iot-catalog",
         icon: Cpu,
-        label: "Drivers de Equipamento",
+        label: "Drivers de equipamento",
         hint: "Tipos e modelos de dispositivos de campo (mapa Modbus)",
       },
       {
@@ -226,7 +226,7 @@ export const navigationLinks: Array<NavigationLink> = [
         featureKey: "supervisorio.iot_view",
         path: "/cadastros/regras-logs",
         icon: ListFilter,
-        label: "Regras de Logs",
+        label: "Regras de logs",
         hint: "Cadastrar regras de logs MQTT",
       },
       {
