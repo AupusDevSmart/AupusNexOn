@@ -72,7 +72,13 @@ interface FlashLog {
 // address: 0x10000 (padrao) = so o app; 0x0 = imagem completa (bootloader + particoes +
 // boot_app0 + app, gerada por esptool merge_bin) — necessaria em placa virgem/apagada,
 // que sem bootloader em 0x0 fica em loop "invalid header: 0xffffffff".
-async function flashESP32(firmwareBase64: string, logFn: FlashLog, address = 0x10000): Promise<boolean> {
+async function flashESP32(
+  firmwareBase64: string,
+  logFn: FlashLog,
+  address = 0x10000,
+  /** Recebe a porta usada na gravação (fechada) — a tela reabre para ler o MAC no boot. */
+  aoGravar?: (port: any) => void,
+): Promise<boolean> {
   if (!('serial' in navigator)) {
     logFn('Web Serial nao suportado. Use Chrome ou Edge (v89+).');
     return false;
@@ -167,6 +173,7 @@ async function flashESP32(firmwareBase64: string, logFn: FlashLog, address = 0x1
     try { await transport.disconnect(); } catch {}
 
     logFn('ESP32 reiniciado com sucesso!');
+    aoGravar?.(port);
     return true;
 
   } catch (e: unknown) {
@@ -175,6 +182,85 @@ async function flashESP32(firmwareBase64: string, logFn: FlashLog, address = 0x1
     try { await transport.disconnect(); } catch {}
     return false;
   }
+}
+
+/** MAC na saída serial do firmware: `[BOOT] MAC: AA:BB:..` (WiFi.macAddress, o mesmo do
+ *  anúncio MQTT) ou o client_id `TON-AABBCCDDEEFF`. Não usar o MAC do esptool (memória). */
+function extrairMacDaLinha(line: string): string | null {
+  let m = /\[BOOT\]\s*MAC:\s*([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5})/.exec(line);
+  let mac = m ? m[1].toUpperCase() : null;
+  if (!mac) {
+    m = /\bTON-([0-9A-Fa-f]{12})\b/.exec(line);
+    if (m) mac = m[1].toUpperCase().match(/../g)!.join(':');
+  }
+  if (!mac || mac === '00:00:00:00:00:00' || mac === 'FF:FF:FF:FF:FF:FF') return null;
+  return mac;
+}
+
+/**
+ * Depois de gravar: reabre a serial (a mesma porta; se a USB re-enumerou, as portas já
+ * autorizadas) e escuta o boot até achar o MAC. O firmware espera 2 s antes do banner,
+ * dá tempo de reabrir. Sem reset por DTR/RTS (instável no USB nativo do S3): se o boot
+ * passou batido, pede o RST manual e segue escutando. Fecha a porta no fim (o Serial
+ * Monitor abre depois).
+ */
+async function escutarMacAposGravar(port: any, logFn: FlashLog, timeoutMs = 45000): Promise<string | null> {
+  const serial = (navigator as any).serial;
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const inicio = Date.now();
+  let aberta: any = null;
+  while (!aberta && Date.now() - inicio < 15000) {
+    // a porta da gravação primeiro; outras autorizadas só depois de 3 s (re-enumeração)
+    const candidatas = [port];
+    if (Date.now() - inicio > 3000) {
+      try { for (const p of await serial.getPorts()) if (p !== port) candidatas.push(p); } catch { /* ignora */ }
+    }
+    for (const c of candidatas) {
+      try { await c.open({ baudRate: 115200 }); aberta = c; break; } catch { /* ainda reiniciando */ }
+    }
+    if (!aberta) await sleep(400);
+  }
+  if (!aberta) { logFn('MAC: não consegui reabrir a porta serial — leia pelo Serial Monitor.'); return null; }
+
+  logFn('Escutando o boot da TON para descobrir o MAC...');
+  const reader = aberta.readable.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  let mac: string | null = null;
+  let avisouRst = false;
+  const fim = inicio + timeoutMs;
+  let pendente: Promise<any> | null = null;   // leitura em curso: reaproveitada após um timeout (não perde dados)
+  try {
+    while (!mac && Date.now() < fim) {
+      if (!pendente) pendente = reader.read();
+      const r: any = await Promise.race([pendente, sleep(1000).then(() => ({ timeout: true }))]);
+      if (!r.timeout) pendente = null;
+      if (r.timeout) {
+        if (!avisouRst && Date.now() >= inicio + 15000) {
+          avisouRst = true;
+          logFn('Ainda não vi o boot — aperte o botão RST da TON (sigo escutando).');
+        }
+        continue;
+      }
+      if (r.done) break;
+      buf += dec.decode(r.value, { stream: true });
+      let i: number;
+      while (!mac && (i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).replace(/\r$/, '');
+        buf = buf.slice(i + 1);
+        mac = extrairMacDaLinha(line);
+      }
+      if (buf.length > 4096) buf = buf.slice(-1024);
+    }
+  } catch (e: unknown) {
+    logFn(`MAC: leitura interrompida (${e instanceof Error ? e.message : String(e)})`);
+  } finally {
+    try { await reader.cancel(); } catch { /* ignora */ }
+    try { reader.releaseLock(); } catch { /* ignora */ }
+    try { await aberta.close(); } catch { /* ignora */ }
+  }
+  if (!mac) logFn('MAC: a TON não imprimiu o MAC em 45 s — leia pelo Serial Monitor (linha "[BOOT] MAC:").');
+  return mac;
 }
 
 declare global {
@@ -1397,6 +1483,8 @@ export function IoTDiagram({ unidadeId, unidadeNome }: IoTDiagramProps) {
     simulate?: boolean;
     /** Equipamento da TON do último OTA disparado — o modal acompanha até a confirmação. */
     otaEquipamentoId?: string;
+    /** MAC lido pela USB logo após gravar (e se ficou anotado na TON). */
+    macUsb?: { mac: string; salvo: boolean; msg: string };
   } | null>(null);
 
   // Monta o mapa BO/BI da(s) bomba(s) a partir do mapeamento PADRÃO da TON
@@ -1620,7 +1708,8 @@ export function IoTDiagram({ unidadeId, unidadeNome }: IoTDiagramProps) {
       } : null);
     };
 
-    const success = await flashESP32(firmwareModal.binData.firmware, logFn);
+    let portaGravada: any = null;
+    const success = await flashESP32(firmwareModal.binData.firmware, logFn, 0x10000, (p) => { portaGravada = p; });
 
     // Confirmação igual à do OTA: registra a versão gravada e o NexON confirma quando a TON
     // anunciar essa versão (status ao vivo; satélite LoRa via gateway). Firmware 🧪 publica
@@ -1640,9 +1729,38 @@ export function IoTDiagram({ unidadeId, unidadeNome }: IoTDiagramProps) {
       }
     }
 
+    // Descobre o MAC no boot e anota na TON (é a placa que acabou de receber o firmware
+    // dela). Firmware 🧪 roda em placa de bancada: só mostra, não mexe no cadastro.
+    let macUsb: { mac: string; salvo: boolean; msg: string } | undefined;
+    if (success && portaGravada) {
+      const mac = await escutarMacAposGravar(portaGravada, logFn);
+      if (mac) {
+        if (firmwareModal.simulate) {
+          macUsb = { mac, salvo: false, msg: 'Firmware de teste — MAC não anotado no cadastro.' };
+        } else if (!eqId) {
+          macUsb = { mac, salvo: false, msg: 'Esta TON ainda não tem equipamento no NexON (salve o diagrama) — MAC não anotado.' };
+        } else {
+          try {
+            const r: any = await api.post(`/equipamentos/${encodeURIComponent(eqId)}/ota/mac-usb`, { mac_address: mac });
+            const d = r?.data?.data ?? r?.data ?? {};
+            macUsb = {
+              mac, salvo: true,
+              msg: d.alterado === false ? 'Já estava anotado nesta TON.'
+                : d.anterior ? `Anotado na TON (substituiu ${d.anterior} — placa trocada).` : 'Anotado na TON.',
+            };
+          } catch (e: any) {
+            const det = e?.response?.data?.message ?? e?.response?.data?.data?.message ?? e?.message ?? String(e);
+            macUsb = { mac, salvo: false, msg: `Não anotado: ${Array.isArray(det) ? det.join('; ') : det}` };
+          }
+        }
+        logFn(`MAC da TON: ${mac} — ${macUsb.msg}`);
+      }
+    }
+
     setFirmwareModal(prev => prev ? {
       ...prev,
       status: success ? 'done' : 'compiled',
+      macUsb: macUsb ?? prev.macUsb,
       otaEquipamentoId: confirmarEm ?? prev.otaEquipamentoId,
       log: [...prev.log, success
         ? `Gravacao concluida!${confirmarEm ? ` Aguardando a TON anunciar ${versao}...` : ''} Abrindo Serial Monitor...`
@@ -3073,7 +3191,7 @@ export function IoTDiagram({ unidadeId, unidadeNome }: IoTDiagramProps) {
                   <select
                     className="h-8 px-3 py-1 text-sm border rounded-md bg-background"
                     value={firmwareModal.selected}
-                    onChange={e => setFirmwareModal(prev => prev ? { ...prev, selected: parseInt(e.target.value), status: 'idle', log: [], binData: null } : null)}
+                    onChange={e => setFirmwareModal(prev => prev ? { ...prev, selected: parseInt(e.target.value), status: 'idle', log: [], binData: null, macUsb: undefined } : null)}
                   >
                     {firmwareModal.projects.map((p: any, i: number) => {
                       // Rótulo limpo: nome do equipamento NexOn vinculado (resolvido
@@ -3115,6 +3233,20 @@ export function IoTDiagram({ unidadeId, unidadeNome }: IoTDiagramProps) {
                   <p><strong>Dispositivos RS485:</strong> {firmwareModal.projects[firmwareModal.selected].spec.rs485_devices.map((d: any) => d.name).join(', ')}</p>
                 )}
               </div>
+
+              {firmwareModal.macUsb && (
+                <div className={`rounded-md border p-3 text-sm ${firmwareModal.macUsb.salvo
+                  ? 'border-green-300 bg-green-50 text-green-900 dark:border-green-800 dark:bg-green-900/20 dark:text-green-200'
+                  : 'border-yellow-300 bg-yellow-50 text-yellow-900 dark:border-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-200'}`}>
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium">MAC da TON:</span>
+                    <code className="font-mono">{firmwareModal.macUsb.mac}</code>
+                    <Button size="sm" variant="ghost" className="h-6 px-2 text-xs"
+                      onClick={() => navigator.clipboard?.writeText(firmwareModal.macUsb!.mac)}>Copiar</Button>
+                  </div>
+                  <p className="text-xs mt-1">{firmwareModal.macUsb.salvo ? '✓ ' : '⚠ '}{firmwareModal.macUsb.msg}</p>
+                </div>
+              )}
 
               {(firmwareModal.status === 'deployed' || firmwareModal.status === 'done') && firmwareModal.otaEquipamentoId && (
                 <AcompanhamentoOta equipamentoId={firmwareModal.otaEquipamentoId} />
