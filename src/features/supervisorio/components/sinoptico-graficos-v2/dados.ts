@@ -142,6 +142,9 @@ export function montarPontosDemanda(
  * `interpolar`: entre dois pontos da série o valor é a reta entre eles (séries com passos
  * diferentes, ex.: geração de 15 min × carga de 5 min, sem degrau).
  */
+/** Intervalo sem leitura do medidor da rede acima do qual a linha quebra (2 blocos de 15 min). */
+export const LACUNA_REDE_MS = 30 * 60 * 1000;
+
 export function mesclarFluxo(
   ger: PontoDemanda[],
   con: PontoDemanda[],
@@ -179,7 +182,15 @@ export function mesclarFluxo(
     while (ir < rede.length && rede[ir].date.getTime() <= t) r = rede[ir++].potencia;
     // Rede vem em blocos de 15 min (A966/SSU): sempre liga os pontos por reta — repetir o
     // valor nos instantes de 5 min das outras séries desenhava a curva em degraus.
-    if (ir > 0 && ir < rede.length) r = entre(rede[ir - 1], rede[ir], t);
+    // Buraco (medidor sem enviar > LACUNA_REDE_MS): sem valor → a linha quebra em vez de
+    // desenhar uma reta inventada entre o último ponto antes e o primeiro depois.
+    let redeLacuna = false;
+    if (ir > 0 && ir < rede.length) {
+      const antes = rede[ir - 1].date.getTime();
+      const depois = rede[ir].date.getTime();
+      if (depois - antes > LACUNA_REDE_MS && t > antes) redeLacuna = true;
+      else r = entre(rede[ir - 1], rede[ir], t);
+    }
     const exportado = Math.max(0, g);
     const importado = Math.max(0, -g);
     const consumo = c + importado;
@@ -187,8 +198,8 @@ export function mesclarFluxo(
     const sg = opcoes.paraCima ? 1 : -1; // sinal do lado da geração/exportação
     if (ger.length) ponto.geracao = sg * exportado;
     // espelhado: importação (+) para cima, exportação (−) para baixo; para cima: o contrário
-    if (rede.length) ponto.rede = sg * r;
-    if (opcoes.paraCima) ponto.potencia = exportado + Math.max(0, r); // zoom/brush
+    if (rede.length && !redeLacuna) ponto.rede = sg * r;
+    if (opcoes.paraCima) ponto.potencia = exportado + (redeLacuna ? 0 : Math.max(0, r)); // zoom/brush
     if (refGer?.valorContratado != null) {
       ponto.valorContratado = sg * refGer.valorContratado;
       ponto.valorAdicional = refGer.valorAdicional != null ? sg * refGer.valorAdicional : undefined;

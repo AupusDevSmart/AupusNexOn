@@ -122,7 +122,7 @@ export function GraficoDemanda({
           showLine={false} showHighlight={false} curve={curveMonotoneX} animate={false} />
       )}
       {temRede && (
-        <Line dataKey="rede" stroke={COR.tensao} strokeWidth={2} curve={curveMonotoneX} fadeEdges={false} animate={false} />
+        <Line dataKey="rede" stroke={COR.tensao} strokeWidth={2} curve={curveMonotoneX} fadeEdges={false} animate={false} quebrarSemValor />
       )}
       {temGeracao && (
         <Line dataKey="geracao" stroke={COR.geracao} strokeWidth={2} curve={curveMonotoneX} fadeEdges={false} animate={false} />

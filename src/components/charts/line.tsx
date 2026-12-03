@@ -55,6 +55,11 @@ export interface LineProps {
   /** Whether to animate the line. Default: true */
   animate?: boolean;
   /**
+   * Quebra a linha onde o ponto não tem número em `dataKey` (buraco de dados) em vez de
+   * desenhar em zero. Opt-in: os demais gráficos seguem a convenção "sem null". Default: false
+   */
+  quebrarSemValor?: boolean;
+  /**
    * Fade the line stroke toward transparent at the chart edges.
    * - `true` fades both edges, `false` disables the fade entirely.
    * - `"left"` / `"right"` fades only that side.
@@ -98,6 +103,7 @@ export interface LineProps {
 function LineSeriesStroke({
   animatedPathD,
   curve,
+  defined,
   getY,
   pathRef,
   renderData,
@@ -109,6 +115,7 @@ function LineSeriesStroke({
 }: {
   animatedPathD: string;
   curve: CurveFactory;
+  defined?: (datum: Record<string, unknown>) => boolean;
   getY: (datum: Record<string, unknown>) => number;
   pathRef: RefObject<SVGPathElement | null>;
   renderData: Record<string, unknown>[];
@@ -135,6 +142,7 @@ function LineSeriesStroke({
     <LinePath
       curve={curve}
       data={renderData}
+      defined={defined}
       innerRef={pathRef}
       stroke={visibleStroke}
       strokeLinecap="round"
@@ -210,6 +218,7 @@ export function Line({
   strokeWidth = 2.5,
   curve = curveNatural,
   animate = true,
+  quebrarSemValor = false,
   fadeEdges = true,
   showHighlight = true,
   showMarkers = false,
@@ -305,6 +314,14 @@ export function Line({
     [dataKey, yScale]
   );
 
+  const temValor = useCallback(
+    (d: Record<string, unknown>) => {
+      const value = d[dataKey];
+      return typeof value === "number" && Number.isFinite(value);
+    },
+    [dataKey]
+  );
+
   const hasDashTail = resolveDashTailBounds(dashFromIndex, data.length);
   const fadeSides = resolveFadeSides(fadeEdges);
   const lineStroke = fadeSides.any ? `url(#${gradientId})` : stroke;
@@ -345,6 +362,7 @@ export function Line({
         <LineSeriesStroke
           animatedPathD={animatedPathD}
           curve={curve}
+          defined={quebrarSemValor ? temValor : undefined}
           getY={getY}
           pathRef={pathRef}
           renderData={renderData}

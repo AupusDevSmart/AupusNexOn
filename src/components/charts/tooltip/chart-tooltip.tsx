@@ -307,7 +307,9 @@ const ChartTooltipInner = memo(function ChartTooltipInner({
           width="100%"
         >
           <g transform={`translate(${margin.left},${margin.top})`}>
-            {lines.map((line, index) => (
+            {lines.map((line, index) =>
+              // Sem valor nesse instante (buraco de dados): sem bolinha — antes ia para o topo (y=0).
+              tooltipData && tooltipData.yPositions[line.dataKey] === undefined ? null : (
               <TooltipDot
                 color={resolveDotColor(line, index)}
                 cornerRadiusFraction={
@@ -325,7 +327,8 @@ const ChartTooltipInner = memo(function ChartTooltipInner({
                 x={tooltipData?.xPositions?.[line.dataKey] ?? x}
                 y={tooltipData?.yPositions[line.dataKey] ?? 0}
               />
-            ))}
+              )
+            )}
           </g>
         </svg>
       )}
