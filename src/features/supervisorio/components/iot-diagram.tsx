@@ -1648,9 +1648,22 @@ export function IoTDiagram({ unidadeId, unidadeNome }: IoTDiagramProps) {
     } catch (err) {
       console.warn('[iot-diagram] Falha ao resolver nomes de TON pro seletor:', err);
     }
-    const enriched = projects.map((p: any) => {
+    // Rótulo: o nome do NÓ no diagrama manda (é o que o usuário renomeia; o nome do
+    // equipamento no cadastro não acompanha o rename) — o do cadastro só entra quando o
+    // nó ficou com o nome genérico do tipo. Se ainda assim dois rótulos colidirem
+    // (ex.: duas "TON1"), acrescenta o Tópico Base para dar para diferenciar.
+    const rotulos = projects.map((p: any) => {
       const eqId = (p?.spec?.equipamentoId || '').trim();
-      return { ...p, _displayName: (eqId && idToNome.get(eqId)) || '' };
+      const tipo = String(p?.spec?.tonType || '').toUpperCase();
+      const noDiagrama = String(p?.name || '').trim();
+      const custom = noDiagrama && noDiagrama.toUpperCase() !== tipo ? noDiagrama : '';
+      return custom || (eqId && idToNome.get(eqId)) || noDiagrama || '';
+    });
+    const enriched = projects.map((p: any, i: number) => {
+      const r = rotulos[i];
+      const topo = String(p?.spec?.topicBase || p?.spec?.mqtt?.topic_base || '').trim();
+      const repetido = r && rotulos.filter((x: string) => x === r).length > 1;
+      return { ...p, _displayName: repetido ? `${r} — ${topo || `#${i + 1}`}` : r };
     });
     setFirmwareModal({ projects: enriched, selected: 0, status: 'idle', log: [], binData: null, simulate });
   };
