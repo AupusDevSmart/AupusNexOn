@@ -6211,6 +6211,13 @@ static void _publish_dev_${idx}(modbus_publish_fn publish) {
                 return `(_u32_to_float(${hi}, ${lo})${scaleExpr})`;
             case 'COSFI':
                 return `(float)((${buf}[${idx0}] & 0x8000) ? -1 : 1) * (float)(${buf}[${idx0}] & 0x7FFF)${scaleExpr}`;
+            case 'BIT': {
+                // 1 bit de um registro (ex.: URP6000 reg 0779 D0..D4 = entradas XB1..XB5).
+                // meta.bit = posição; meta.invert = publica o complemento (ex.: dj_aberto a partir do 52a).
+                const b = Math.max(0, Math.min(15, Number(meta && meta.bit) | 0));
+                const inv = meta && meta.invert ? '1.0f - ' : '';
+                return `(${inv}(float)((${buf}[${idx0}] >> ${b}) & 1))`;
+            }
             case 'U32_SUM3': {
                 const count = Number(meta.count) || 3;
                 const regsPer = Number(meta.regs_per) || 2;

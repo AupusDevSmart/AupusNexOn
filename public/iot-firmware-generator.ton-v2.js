@@ -5951,6 +5951,17 @@ bool modbus_exec_command(const char* device_name, const char* cmd_id, int addr, 
             if (cmds.length === 0) return;
             cpp += `    if (strcmp(device_name, "${this._escStr(dev.name)}") == 0 && (addr == 0 || addr == ${Number(dev.modbus_address) || 0})) {\n`;
             cpp += `        _select(${dev.modbus_address});\n`;
+            // Handshake PRE-COMANDO (port do V1, 03/12/2026 — GYN COMERCIO, URP6000 na TON4v2).
+            // Relés DNP3 com auto-reconhecimento Modbus (URP6000) só respondem em Modbus logo
+            // após a leitura do registro de identificação; sem isso o write cai fora da janela.
+            {
+                const hsCmd = dev.catalog_device && dev.catalog_device.handshake;
+                if (hsCmd) {
+                    const hfn = hsCmd.func === 0x04 ? 'readInputRegisters' : 'readHoldingRegisters';
+                    cpp += `        _mb.${hfn}(${hsCmd.register}, ${hsCmd.count}); delay(30);  // handshake auto-Modbus\n`;
+                    cpp += `        while (_rs485.available()) _rs485.read();  // drena eco do handshake\n`;
+                }
+            }
             // Helper: emite UMA chamada Modbus pra um "step" do bo_map
             // Step pode ser:
             //   { func: 0x05, coil: NNN }          -> writeSingleCoil
@@ -6041,7 +6052,33 @@ bool modbus_exec_command(const char* device_name, const char* cmd_id, int addr, 
                         return;
                     }
                     cpp += `        if (strcmp(cmd_id, "${this._escStr(cid)}") == 0) {\n`;
-                    cpp += `            return _mb.writeSingleCoil(${m.coil}, true) == _mb.ku8MBSuccess;\n`;
+                    cpp += `            uint8_t rc = _mb.writeSingleCoil(${m.coil}, true);\n`;
+                    cpp += `            if (rc != _mb.ku8MBSuccess) { delay(40); while (_rs485.available()) _rs485.read(); rc = _mb.writeSingleCoil(${m.coil}, true); }\n`;
+                    // Coil de COMANDO por pulso (ex: URP6000 abre/fecha/reset): o relé arma na
+                    // BORDA 0->1. Se a coil ficar em 1, o próximo comando não gera borda nova e
+                    // nada acontece (e um 1 pendente dispara sozinho ao sair de LOCAL->REMOTO).
+                    // Escrever 0 depois REARMA a coil. `hold:true` no cadastro desliga isso
+                    // (coil de ESTADO, ex: acionar RL direto, que deve permanecer).
+                    // rearm_ms: tempo coil=1 antes do 0 (default 3000; override por entrada).
+                    // Em relés DNP3+auto-Modbus a saída segue o nível da coil até o teto
+                    // T S TIME — o rearm_ms define na prática a duração do pulso físico.
+                    // O write(0) é CRÍTICO (0 perdido = coil travada = bug de volta): re-faz o
+                    // handshake (janela auto-Modbus pode expirar durante o delay) e tem retry.
+                    if (m.hold !== true) {
+                        const rearmMs = Number(m.rearm_ms) > 0 ? Number(m.rearm_ms) : 3000;
+                        cpp += `            delay(${rearmMs});\n`;
+                        const hsR = dev.catalog_device && dev.catalog_device.handshake;
+                        if (hsR) {
+                            const hfnR = hsR.func === 0x04 ? 'readInputRegisters' : 'readHoldingRegisters';
+                            cpp += `            _mb.${hfnR}(${hsR.register}, ${hsR.count}); delay(30);\n`;
+                            cpp += `            while (_rs485.available()) _rs485.read();\n`;
+                        }
+                        cpp += `            if (_mb.writeSingleCoil(${m.coil}, false) != _mb.ku8MBSuccess) {  // rearma coil de pulso\n`;
+                        cpp += `                delay(40); while (_rs485.available()) _rs485.read();\n`;
+                        cpp += `                _mb.writeSingleCoil(${m.coil}, false);\n`;
+                        cpp += `            }\n`;
+                    }
+                    cpp += `            return rc == _mb.ku8MBSuccess;\n`;
                     cpp += `        }\n`;
                 } else if (func === 0x06) {
                     // Write Single Register — Schneider via VI ou registro de comando direto
@@ -6966,6 +7003,13 @@ static void _publish_dev_${idx}(modbus_publish_fn publish) {
                 return `(_u32_to_float(${hi}, ${lo})${scaleExpr})`;
             case 'COSFI':
                 return `(float)((${buf}[${idx0}] & 0x8000) ? -1 : 1) * (float)(${buf}[${idx0}] & 0x7FFF)${scaleExpr}`;
+            case 'BIT': {
+                // 1 bit de um registro (ex.: URP6000 reg 0779 D0..D4 = entradas XB1..XB5).
+                // meta.bit = posição; meta.invert = publica o complemento (ex.: dj_aberto a partir do 52a).
+                const b = Math.max(0, Math.min(15, Number(meta && meta.bit) | 0));
+                const inv = meta && meta.invert ? '1.0f - ' : '';
+                return `(${inv}(float)((${buf}[${idx0}] >> ${b}) & 1))`;
+            }
             case 'U32_SUM3': {
                 const count = Number(meta.count) || 3;
                 const regsPer = Number(meta.regs_per) || 2;
