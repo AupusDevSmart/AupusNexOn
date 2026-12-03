@@ -13,3 +13,13 @@ describe('rede com buraco', () => {
     expect(at('17:50').rede).toBeGreaterThan(10.4);
   });
 });
+
+describe('rede com buraco curto', () => {
+  it('até 1 h liga os pontos pela reta (média entre eles)', () => {
+    const rede = [p('09:00', 100), p('09:45', 200)];
+    const out = mesclarFluxo([p('09:20', 50)], [], undefined, { rede, paraCima: true });
+    const m = out.find((x) => x.date.getTime() === new Date('2026-12-02T09:20:00').getTime())!;
+    expect(m.rede).toBeGreaterThan(100);
+    expect(m.rede).toBeLessThan(200);
+  });
+});

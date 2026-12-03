@@ -142,8 +142,8 @@ export function montarPontosDemanda(
  * `interpolar`: entre dois pontos da série o valor é a reta entre eles (séries com passos
  * diferentes, ex.: geração de 15 min × carga de 5 min, sem degrau).
  */
-/** Intervalo sem leitura do medidor da rede acima do qual a linha quebra (2 blocos de 15 min). */
-export const LACUNA_REDE_MS = 30 * 60 * 1000;
+/** Intervalo sem leitura do medidor da rede acima do qual a linha quebra (1 h). Até isso, a reta entre os dois pontos vizinhos cobre o buraco. */
+export const LACUNA_REDE_MS = 60 * 60 * 1000;
 
 export function mesclarFluxo(
   ger: PontoDemanda[],
