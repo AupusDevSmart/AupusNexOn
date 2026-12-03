@@ -15,6 +15,10 @@
 //        f = trechos sem canhao (graus do encoder 0..359, ate' 4 pares): dentro de [de, ate] o canhao fica OFF
 //   pivo cfg <BOs 6 dig> <BIs 6 dig> <inv 6 dig> <9 tempos> <resolucao> [<bo_ligado>]   (tudo de uma vez; o ack do status traz k<CRC16>)
 //   pivo ligado <bo>   BO de "pivo ligado" (alto o tempo todo da partida ate' parar; 0 = sem). Padrao 0 (sem). NVS "bl"
+//   pivo bomba <MAC> <bo_liga> <bo_desliga> <pulso_ms> | pivo bomba 0
+//        BOMBA REMOTA (03/12/2026, Pivo 11): a bomba fica em OUTRA TON (bombeamento). A sequencia segue aqui;
+//        ligar/desligar a bomba vira "rN pulse <ms>" por LoRa (TON -> TON, repetido ate' o ack). Sem ack:
+//        alerta 8 (bomba sem resposta) e segue tentando — NAO desliga o pivo (decisao 03/12). NVS "rb*".
 //   pivo desligar | pivo perc <permil> | pivo canhao <0|1> [f <de> <ate> ...] (sem f = mantem os trechos) | pivo status | pivo mostrar
 // Segurança (BI5): normal = 1 (spec); 0 ou sem sinal = atuou.
 // Compatibilidade (sequencia ainda no servidor, ate' a Fase 3): com a sequencia local PARADA,
@@ -30,6 +34,7 @@
 #include <esp_attr.h>
 #include <math.h>
 #include <string.h>
+#include <ctype.h>
 #include <stdlib.h>
 
 using namespace pivo;
@@ -41,7 +46,26 @@ extern uint32_t diag_i2c_resets;   // relays.cpp: recuperacoes do barramento I2C
 extern bool pivo_encoder_amostrar() __attribute__((weak));
 extern void bb_marcar_reinicio(const char* por) __attribute__((weak));   // blackbox (firmware)
 
+// Bomba remota: o firmware da TON (gerador) envia o comando a outra TON pelo LoRa e devolve o ack
+// em pivo_lora_ack(). Fraca: TON sem LoRa nao define -> bomba remota fica so' em alerta.
+extern bool pivo_lora_cmd(const char* to_mac, const char* cmd_id, const char* cmd) __attribute__((weak));
+
 enum { BO_BOMBA = 0, BO_VALVULA, BO_DIR, BO_ESQ, BO_PERC, BO_CANHAO };
+#define A_BOMBA_REMOTA 8   // alerta (bit 8 de "al"/"a"): bomba remota sem confirmacao da outra TON
+
+// ---- bomba remota (NVS "pivo": rbm/rbl/rbd/rbp/rbo) ----
+static char     _rb_mac[18] = "";        // "" = bomba local (BO01 do mapa) ou sem bomba
+static uint8_t  _rb_liga = 0, _rb_desl = 0;
+static uint16_t _rb_pulso = 1000;
+static int8_t   _rb_conf = -1;           // ultimo estado CONFIRMADO pela TON da bomba (-1 = desconhecido)
+static int8_t   _rb_quer = -1;           // estado em envio (-1 = nada pendente)
+static char     _rb_id[12] = "";         // base do cmd_id do envio pendente; cada tentativa = "<base>-<n>" (id novo:
+                                         // as TONs repetidoras nao repassam um id ja' visto). Pulso repetido e' inofensivo.
+static unsigned long _rb_env_ms = 0;     // ultimo envio
+static unsigned long _rb_ini_ms = 0;     // inicio do envio pendente
+static uint8_t  _rb_tent = 0;
+static bool     _rb_alerta = false;
+static bool _rbAtiva() { return _rb_mac[0] && _rb_liga && _rb_desl; }
 enum { BI_PRESSAO = 0, BI_TENSAO, BI_GIR_DIR, BI_GIR_ESQ, BI_SEGURANCA, BI_CANHAO };
 #define PIVO_IO_MAX 8
 
@@ -234,6 +258,11 @@ void pivo_init() {
         if (pr.getBytesLength("bi") == sizeof(_bi)) pr.getBytes("bi", _bi, sizeof(_bi));
         _inv = pr.getUChar("inv", 0);
         _bo_lig = pr.getUChar("bl", 0);
+        pr.getString("rbm", _rb_mac, sizeof(_rb_mac));
+        _rb_liga = pr.getUChar("rbl", 0);
+        _rb_desl = pr.getUChar("rbd", 0);
+        _rb_pulso = pr.getUShort("rbp", 1000);
+        _rb_conf = pr.getChar("rbo", -1);   // ligada por esta TON antes do reinicio? (1 = sim)
         if (pr.getBytesLength("tp2") == sizeof(_tp)) pr.getBytes("tp2", _tp, sizeof(_tp));
         _enc_res = pr.getUInt("er", 0);
         _enc_inv = pr.getBool("ei", false);
@@ -282,6 +311,8 @@ void pivo_init() {
         _salvarAtivo(false);
     }
     Serial.printf("[PIVO] init: BO ligado=%u\n", _bo_lig);
+    if (_rbAtiva()) Serial.printf("[PIVO] init: bomba REMOTA em %s (liga r%u, desliga r%u, pulso %u ms)%s\n",
+        _rb_mac, _rb_liga, _rb_desl, _rb_pulso, _rb_conf == 1 ? " - estava ligada: desliga se o pivo nao retomar" : "");
     Serial.printf("[PIVO] init: cfg=%d BO %u/%u/%u/%u/%u/%u BI %u/%u/%u/%u/%u/%u inv=0x%02X enc=%lu%s\n",
         _cfg_ok, _bo[0], _bo[1], _bo[2], _bo[3], _bo[4], _bo[5], _bi[0], _bi[1], _bi[2], _bi[3], _bi[4], _bi[5],
         _inv, (unsigned long)_enc_res, estava ? " (estava irrigando: reinicio)" : "");
@@ -367,7 +398,7 @@ static void _publicarStatus(pivo_publish_fn pub) {
     char payload[96];
     snprintf(payload, sizeof(payload), "{\"s\":\"%d,%d,%u,%u,%s,%ld,%lu,%d,%u,%u,%c,%d,%s\"}",
         (int)_m->estado(), (int)_m->passo(), bi, bo, an, (long)lroundf(_m->percorrido()),
-        (unsigned long)_m->alvo(), (int)o.perc_pm, (unsigned)_m->motivo(), (unsigned)_m->alertas(),
+        (unsigned long)_m->alvo(), (int)o.perc_pm, (unsigned)_m->motivo(), (unsigned)(_m->alertas() | (_rb_alerta ? A_BOMBA_REMOTA : 0)),
         p.dir, p.com_agua ? 1 : 0, _m->estado() == PARADO ? "" : p.id);
     if (pub) pub("pivo", payload);
 }
@@ -382,6 +413,63 @@ void pivo_publicar(pivo_publish_fn publish) {
 
 // Controle do pivo: entradas -> maquina -> saidas. Sem radio/MQTT: e' chamado logo apos o
 // inputs_scan() (a BO bate no mesmo ciclo em que a BI mudou) e de novo no pivo_loop().
+static void _rbGravarConf(int8_t v) {
+    if (_rb_conf == v) return;
+    _rb_conf = v;
+    Preferences pr;
+    if (pr.begin("pivo", false)) { pr.putChar("rbo", v); pr.end(); }
+}
+
+// Confirmacao da outra TON (chamada pelo firmware ao receber um "ack" LoRa enderecado a mim).
+// ok/duplicate = o pulso foi dado (repeticao com o mesmo cmd_id devolve o resultado do original).
+void pivo_lora_ack(const char* cmd_id, const char* status) {
+    size_t nb = strlen(_rb_id);
+    if (_rb_quer < 0 || !cmd_id || strncmp(cmd_id, _rb_id, nb) || cmd_id[nb] != '-') return;
+    bool ok = status && (!strcmp(status, "ok") || !strcmp(status, "duplicate"));
+    Serial.printf("[PIVO] bomba remota: %s confirmado pela %s (%s)\n", _rb_quer ? "LIGAR" : "DESLIGAR", _rb_mac, status ? status : "?");
+    if (!ok) return;   // erro na outra TON: segue repetindo (e em alerta)
+    _rbGravarConf(_rb_quer);
+    _rb_quer = -1;
+    _rb_alerta = false;
+    pivo_publicar_agora();
+}
+
+// Estado que a sequencia quer na bomba -> comando para a TON da bomba, so' na MUDANCA. Repete a
+// cada 4 s ate' o ack, depois a cada 15 s; sem ack em 20 s -> alerta (nao desliga o pivo). Pulso de
+// selo repetido (ligar com a bomba ligada / desligar desligada) nao muda nada no painel.
+static void _rbTick(bool quer, unsigned long now) {
+    if (!_rbAtiva()) { _rb_quer = -1; _rb_alerta = false; return; }
+    int8_t q = quer ? 1 : 0;
+    // Ja' esta' assim. Estado desconhecido (-1) e parado: NAO manda desligar — a bomba e' do
+    // bombeamento e pode estar com o outro pivo (Pivo 3); so' desliga o que esta TON ligou.
+    if (_rb_quer < 0 && (_rb_conf == q || (_rb_conf < 0 && !q))) return;
+    if (_rb_quer != q) {                                   // pedido novo (ou mudou no meio do envio)
+        _rb_quer = q;
+        snprintf(_rb_id, sizeof(_rb_id), "pb%06lx", (unsigned long)(esp_random() & 0xFFFFFF));
+        _rb_ini_ms = now ? now : 1;
+        _rb_env_ms = 0;
+        _rb_tent = 0;
+    }
+    unsigned long passo = _rb_tent < 5 ? 4000UL : 15000UL;
+    if (_rb_env_ms && now - _rb_env_ms < passo) {
+        if (!_rb_alerta && now - _rb_ini_ms >= 20000UL) {
+            _rb_alerta = true;
+            Serial.printf("[PIVO] ALERTA: bomba remota (%s) sem confirmacao ha' 20 s - seguindo tentando\n", _rb_mac);
+            pivo_publicar_agora();
+        }
+        return;
+    }
+    char c[24];
+    snprintf(c, sizeof(c), "r%u pulse %u", (unsigned)(q ? _rb_liga : _rb_desl), (unsigned)_rb_pulso);
+    if (_rb_tent < 255) _rb_tent++;
+    char idt[16];
+    snprintf(idt, sizeof(idt), "%s-%u", _rb_id, (unsigned)_rb_tent);
+    bool foi = pivo_lora_cmd && pivo_lora_cmd(_rb_mac, idt, c);
+    _rb_env_ms = now ? now : 1;
+    Serial.printf("[PIVO] bomba remota: %s -> %s \"%s\" id=%s%s\n", q ? "LIGAR" : "DESLIGAR", _rb_mac, c, idt,
+                  foi ? "" : " (sem LoRa nesta TON)");
+}
+
 void pivo_tick() {
     if (!_m) return;
     unsigned long now = millis();
@@ -468,6 +556,9 @@ void pivo_tick() {
     if (o.valvula) _setBo(BO_VALVULA, true);
     if (o.canhao) _setBo(BO_CANHAO, true);
     if (_m->estado() != PARADO) _setLig(true);   // pivo ligado: alto da partida ate' parar
+    // Bomba remota: a mesma decisao da sequencia (o.bomba). Esperando a retomada por watchdog,
+    // nao desliga (a partida vai pedir a bomba de novo em 5 s; desligar e religar = golpe).
+    if (!_retomar) _rbTick(o.bomba, now);
     bool ladoOk = (o.dir && (!_bi[BI_GIR_DIR] || in.gir_dir)) || (o.esq && (!_bi[BI_GIR_ESQ] || in.gir_esq));
     if (_m->estado() == PARADO && _leg_pm >= 0 && _leg_bo) {
         // Percentimetro legado (servidor): ciclo na BO pedida, so' com DIN de girando em 1.
@@ -589,7 +680,7 @@ static int _cmdLigar(char* args, char* msg, size_t sz) {
         p.n_faixas = (uint8_t)n;
     }
     // I/O minimo para o plano
-    if ((p.dir == 'D' && !_bo[BO_DIR]) || (p.dir == 'E' && !_bo[BO_ESQ]) || !_bo[BO_PERC] || (p.com_agua && !_bo[BO_BOMBA]))
+    if ((p.dir == 'D' && !_bo[BO_DIR]) || (p.dir == 'E' && !_bo[BO_ESQ]) || !_bo[BO_PERC] || (p.com_agua && !_bo[BO_BOMBA] && !_rbAtiva()))
         return _erro(msg, sz, "pivo_io_incompleto");
     if ((p.parada == POR_GRAUS || p.temFaixa()) && !_enc_res) return _erro(msg, sz, "pivo_sem_encoder");
     char mot[40];
@@ -681,11 +772,45 @@ int pivo_cmd(const String& cmd, char* msg, size_t sz) {
         // "pivo_st <etapa> <passo> <permil> <motivo> a<alertas> ..." — etapa 0 parado, 1 aguardando pressao/giro, 2 girando.
         pivo_publicar_agora();
         const char* f = motivoNome(_m->motivo());
-        // + diagnostico: r<estado dos reles no driver, hex: bit n = Rn> i<recuperacoes do I2C dos reles> x<1 = reles sem controle> o<saidas pedidas: bit0 bomba..5 canhao>
+        // + diagnostico: r<estado dos reles no driver, hex: bit n = Rn> i<recuperacoes do I2C dos reles> x<1 = reles sem controle> o<saidas pedidas: bit0 bomba..5 canhao> b<1 = bomba remota configurada>
         const Saidas& so = _m->saidas();
         uint8_t ob = (so.bomba ? 1 : 0) | (so.valvula ? 2 : 0) | (so.dir ? 4 : 0) | (so.esq ? 8 : 0) | (_perc_on ? 16 : 0) | (so.canhao ? 32 : 0);
-        snprintf(msg, sz, "pivo_st %d %d %d %s a%u k%04X r%02X i%lu x%d o%02X", (int)_m->estado(), (int)_m->passo(), (int)so.perc_pm, f,
-                 (unsigned)_m->alertas(), (unsigned)_cfg_ck, (unsigned)relays_get_state(), (unsigned long)diag_i2c_resets, relays_io_fault() ? 1 : 0, (unsigned)ob);
+        snprintf(msg, sz, "pivo_st %d %d %d %s a%u k%04X r%02X i%lu x%d o%02X b%d", (int)_m->estado(), (int)_m->passo(), (int)so.perc_pm, f,
+                 (unsigned)(_m->alertas() | (_rb_alerta ? A_BOMBA_REMOTA : 0)), (unsigned)_cfg_ck, (unsigned)relays_get_state(), (unsigned long)diag_i2c_resets, relays_io_fault() ? 1 : 0, (unsigned)ob, _rbAtiva() ? 1 : 0);
+        return 1;
+    }
+    if (!strcmp(verbo, "bomba")) {
+        // "pivo bomba <MAC> <bo_liga> <bo_desliga> <pulso_ms>" | "pivo bomba 0" (bomba local/sem)
+        char* sv2 = nullptr;
+        const char* mac = strtok_r(resto ? resto : (char*)"", " ", &sv2);
+        if (!mac) return _erro(msg, sz, "pivo_bomba_invalido");
+        char nm[18] = "";
+        uint8_t l = 0, d = 0; uint16_t pm = 1000;
+        if (strcmp(mac, "0")) {
+            const char* ls = strtok_r(nullptr, " ", &sv2);
+            const char* ds = strtok_r(nullptr, " ", &sv2);
+            const char* ps = strtok_r(nullptr, " ", &sv2);
+            int li = ls ? atoi(ls) : 0, di = ds ? atoi(ds) : 0, pi = ps ? atoi(ps) : 1000;
+            if (strlen(mac) != 17 || li < 1 || li > 16 || di < 1 || di > 16 || li == di || pi < 100 || pi > 10000)
+                return _erro(msg, sz, "pivo_bomba_invalido");
+            snprintf(nm, sizeof(nm), "%s", mac);
+            for (char* q = nm; *q; q++) *q = toupper((unsigned char)*q);
+            l = (uint8_t)li; d = (uint8_t)di; pm = (uint16_t)pi;
+        }
+        bool mudou = strcmp(nm, _rb_mac) || l != _rb_liga || d != _rb_desl || pm != _rb_pulso;
+        if (mudou) {
+            if (_m->estado() != PARADO) return _erro(msg, sz, "pivo_ligado");
+            snprintf(_rb_mac, sizeof(_rb_mac), "%s", nm);
+            _rb_liga = l; _rb_desl = d; _rb_pulso = pm;
+            _rb_quer = -1; _rb_alerta = false; _rb_conf = -1;
+            Preferences pr;
+            if (pr.begin("pivo", false)) {
+                pr.putString("rbm", _rb_mac); pr.putUChar("rbl", l); pr.putUChar("rbd", d); pr.putUShort("rbp", pm); pr.putChar("rbo", -1);
+                pr.end();
+            }
+        }
+        if (!_rb_mac[0]) return _ok(msg, sz, "pivo_bomba_ok local");
+        snprintf(msg, sz, "pivo_bomba_ok %s %u %u %u", _rb_mac, _rb_liga, _rb_desl, _rb_pulso);
         return 1;
     }
     if (!strcmp(verbo, "encler")) {

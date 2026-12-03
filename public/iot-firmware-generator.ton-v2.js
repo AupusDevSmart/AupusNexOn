@@ -4685,6 +4685,12 @@ void lora_poll_respond(const char* gw_mac, const char* req_id);
 // lora_send_envelope (que ela usa). Chamada por lora_poll_respond no main.cpp.
 void lora_send_pollresp(const char* gw_mac, const char* req_id);
 
+// "rr":1 no envelope (03/12/2026): resposta a comando TON->TON — as outras TONs repassam mesmo
+// sendo origem/destino vizinhos no desenho (o direto pode falhar em campo). Ligado so' durante o
+// tratamento de um comando "p2p" (guarda RAII em lora_handle_rx).
+static bool _env_rr = false;
+extern void pivo_lora_ack(const char* cmd_id, const char* status) __attribute__((weak));
+
 // Empacota envelope JSON e envia via _lora_safe_send (CSMA + jitter).
 // 'to_mac' e' o destino FINAL. O campo "ttl" (multi-hop) limita os saltos —
 // intermediarios repassam ate ttl chegar a 0. Em 1-salto o destino e' vizinho
@@ -4703,6 +4709,7 @@ static void lora_send_envelope(const char* to_mac, const char* type, const char*
     if (subtopic && subtopic[0]) n += snprintf(buf + n, sizeof(buf) - n, ",\\"subtopic\\":\\"%s\\"", subtopic);
     if (payload_json && payload_json[0]) n += snprintf(buf + n, sizeof(buf) - n, ",\\"payload\\":%s", payload_json);
     n += snprintf(buf + n, sizeof(buf) - n, ",\\"ttl\\":%d", LORA_DEFAULT_TTL);
+    if (_env_rr) n += snprintf(buf + n, sizeof(buf) - n, ",\\"rr\\":1");
     // "data" e "status" omitem o "ts" do envelope (o gateway republica so' o
     // payload e nao usa esse ts) — economiza ~13B pro MTU 200 (telemetria do pivo,
     // heartbeat com "poll":1). ack/pollresp mantem o ts.
@@ -4714,6 +4721,21 @@ static void lora_send_envelope(const char* to_mac, const char* type, const char*
         return;
     }
     _lora_safe_send(buf);  // descarta se > MTU 200, com log
+}
+
+// TON -> TON (03/12/2026, bomba remota do pivo — src/pivo.cpp): comando enderecado a outra TON da
+// malha. "p2p":1 = nao e' o gateway (quem recebe nao aprende este MAC como gateway); "rr":1 = as
+// outras TONs repassam mesmo sendo vizinhas no desenho. O ack volta por pivo_lora_ack().
+bool pivo_lora_cmd(const char* to_mac, const char* cmd_id, const char* cmd) {
+    if (!to_mac || !to_mac[0] || !cmd || !cmd[0]) return false;
+    char buf[LORA_MAX_PAYLOAD + 20];
+    String my_mac = WiFi.macAddress();
+    int n = snprintf(buf, sizeof(buf),
+        "{\\"to\\":\\"%s\\",\\"from\\":\\"%s\\",\\"type\\":\\"cmd\\",\\"cmd_id\\":\\"%s\\",\\"cmd\\":\\"%s\\",\\"ttl\\":%d,\\"rr\\":1,\\"p2p\\":1}",
+        to_mac, my_mac.c_str(), cmd_id ? cmd_id : "", cmd, LORA_DEFAULT_TTL);
+    if (n <= 0 || n >= (int)sizeof(buf)) return false;
+    Serial.printf("[LORA-SAT] TON->TON cmd to=%s id=%s \\"%s\\"\\n", to_mac, cmd_id ? cmd_id : "", cmd);
+    return _lora_safe_send(buf);
 }
 
 // MESTRE-PUXA: fecha o ciclo de poll respondendo o req_id pro mestre. A
@@ -4771,6 +4793,8 @@ static void lora_handle_rx(const char* raw) {
     String myMac = WiFi.macAddress();
     const char* cmd_id = env["cmd_id"] | "";
     bool forMe = _lora_mac_eq(to, myMac.c_str());
+    // Comando TON->TON ("p2p"): o ack que eu mandar leva "rr" (repasse sempre). Volta a false na saida.
+    struct _RrGuard { _RrGuard(bool v) { _env_rr = v; } ~_RrGuard() { _env_rr = false; } } _rrg(forMe && (env["p2p"] | 0) != 0);
 
     // MULTI-HOP: nao e' pra mim. Tenta REPASSAR (defined-path) em direcao ao
     // destino FINAL. Dedup por cmd_id evita repassar 2x (anti-loop), junto com o
@@ -4781,7 +4805,8 @@ static void lora_handle_rx(const char* raw) {
         if (cmd_id[0] && _sat_seen_or_add(cmd_id, env["type"] | "", from)) return;
         int ttl = env["ttl"] | 0;   // ausente -> 0 -> nao repassa (compat: era so' p/ mim)
         if (ttl <= 0) return;       // esgotou TTL ou envelope antigo sem ttl
-        if (_lora_vizinhos(from, to)) return;   // origem e destino se falam direto: repasse seria copia
+        // "rr" (TON->TON): repassa mesmo vizinhos — o direto pode ter falhado; o destino descarta a copia (cmd_id).
+        if (!(env["rr"] | 0) && _lora_vizinhos(from, to)) return;   // origem e destino se falam direto: repasse seria copia
         const char* nh = _lora_next_hop(to);
         if (!nh || !nh[0] || _lora_mac_eq(nh, myMac.c_str())) return;  // sem rota
         Serial.printf("[LORA-SAT] FORWARD to=%s nh=%s ttl=%d->%d\\n", to, nh, ttl, ttl - 1);
@@ -4791,7 +4816,13 @@ static void lora_handle_rx(const char* raw) {
 
     // ---- Daqui pra baixo: 'to' == meu MAC (fluxo ponto-a-ponto original) ----
     // Memoriza MAC do gateway pra responder ack/telemetria.
-    if (from[0] && _ton2_gw_mac.length() == 0) {
+    // TON->TON: ack de um comando que ESTA TON mandou (bomba remota do pivo). Nao e' comando.
+    if (strcmp(env["type"] | "", "ack") == 0) {
+        if (pivo_lora_ack) pivo_lora_ack(cmd_id, env["status"] | "");
+        return;
+    }
+    // "p2p" = outra TON (nao o gateway): nao aprende o MAC dela como gateway.
+    if (from[0] && _ton2_gw_mac.length() == 0 && !(env["p2p"] | 0)) {
         _ton2_gw_mac = String(from); _lora_set_gw(from);
         Serial.printf("[LORA-SAT] Gateway descoberto: %s\\n", from);
     }
@@ -5265,7 +5296,8 @@ static void lora_handle_rx(const char* raw) {
         if (cmd_id[0] && _sat_seen_or_add(cmd_id, env["type"] | "", from)) return;  // ja' repassado -> descarta
         int ttl = env["ttl"] | 0;
         if (ttl <= 0) return;
-        if (_lora_vizinhos(from, to)) return;   // origem e destino se falam direto: repasse seria copia
+        // "rr" (TON->TON): repassa mesmo vizinhos — o direto pode ter falhado; o destino descarta a copia (cmd_id).
+        if (!(env["rr"] | 0) && _lora_vizinhos(from, to)) return;   // origem e destino se falam direto: repasse seria copia
         const char* nh = _lora_next_hop(to);
         if (!nh || !nh[0] || _lora_mac_eq(nh, myMac.c_str())) return;
         Serial.printf("[LORA-GW] FORWARD to=%s nh=%s ttl=%d->%d\\n", to, nh, ttl, ttl - 1);

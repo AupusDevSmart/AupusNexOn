@@ -17,4 +17,6 @@ void pivo_publicar(pivo_publish_fn publish); // publica o status AGORA (resposta
 void pivo_so_no_poll(bool so_poll);        // satelite mestre-puxa: status so' na resposta ao POLL
 // "pivo ..." (Serial / <BASE>/cmd). -1 = nao e' comando do pivo; 0 = recusado; 1 = ok. msg = resultado curto.
 int  pivo_cmd(const String& cmd, char* msg, size_t msg_sz);
+// Bomba remota (03/12/2026): ack LoRa de outra TON para um comando que o pivo mandou (pivo_lora_cmd).
+void pivo_lora_ack(const char* cmd_id, const char* status);
 #endif
