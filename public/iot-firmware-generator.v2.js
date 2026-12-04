@@ -4863,6 +4863,13 @@ static void _gw_poll_tick() {
             .some((m) => m && String(m.dataType || '').toUpperCase() === 'BIT'));
     }
 
+    // Relé com handshake auto-Modbus (URP6000) no RS485? Habilita o comando de TESTE da
+    // Serial `mbw <addr> <coil> <0|1>` (escrita livre de coil, só pela USB — não pelo MQTT).
+    // Sem esse device => nada é emitido (firmware byte-idêntico).
+    _devHandshake(spec) {
+        return (spec.rs485_devices || []).find((d) => d.catalog_device && d.catalog_device.handshake) || null;
+    }
+
     _genModbusH(spec) {
         return `#ifndef MODBUS_METER_H
 #define MODBUS_METER_H
@@ -4885,7 +4892,7 @@ void modbus_read_all(modbus_publish_fn publish);
 // SOE: drena a fila de eventos dos devices que expoem buffer (chave 'eventos' no catalogo).
 // Publica cada evento CRU no subtopico "evt". Chamar a cada EVT_POLL_MS.
 void modbus_events_poll(modbus_publish_fn publish);
-${this._temEstadoBit(spec) ? '\n// Campo de estado (BIT) mudou desde a ultima amostra -> main publica ja (nao espera 60 s).\nextern volatile bool g_mb_estado_mudou;\n' : ''}
+${this._temEstadoBit(spec) ? '\n// Campo de estado (BIT) mudou desde a ultima amostra -> main publica ja (nao espera 60 s).\nextern volatile bool g_mb_estado_mudou;\n' : ''}${this._devHandshake(spec) ? '\n// TESTE (Serial USB): escreve 1 coil com o handshake auto-Modbus. `mbw <addr> <coil> <0|1>`.\nbool modbus_debug_write_coil(int addr, int coil, bool v);\n' : ''}
 // Executa comando BO (write coil). device_name do catalogo, cmd_id conforme bo_map.
 bool modbus_exec_command(const char* device_name, const char* cmd_id, int addr = 0, int32_t valor = 0, bool tem_valor = false);
 ${spec.controle_ufv ? `
@@ -5014,6 +5021,31 @@ ${spec.controle_ufv ? 'int modbus_readback_sp(const char*, const char*, int, int
         }
 
         if (this._temEstadoBit(spec)) cpp += `\nvolatile bool g_mb_estado_mudou = false;   // BIT de estado mudou -> publica ja\n`;
+        {
+            const hd = this._devHandshake(spec);
+            if (hd) {
+                const h = hd.catalog_device.handshake;
+                const hfn = h.func === 0x04 ? 'readInputRegisters' : 'readHoldingRegisters';
+                cpp += `
+// TESTE pela Serial USB (\`mbw <addr> <coil> <0|1>\`): escreve 1 coil direto, com o mesmo
+// handshake auto-Modbus do comando. Ex. URP6000: coils 40..44 = RL1..RL5 DIRETO (ignoram
+// a logica de fechar/intertravamento). Nao rearma sozinho: mandar o 0 depois.
+bool modbus_debug_write_coil(int addr, int coil, bool v) {
+    if (addr < 1 || addr > 247 || coil < 0 || coil > 65535) return false;
+    _select((uint8_t)addr);
+    _mb.${hfn}(${h.register}, ${h.count}); delay(30);   // handshake auto-Modbus
+    while (_rs485.available()) _rs485.read();
+    uint8_t rc = _mb.writeSingleCoil((uint16_t)coil, v);
+    if (rc != _mb.ku8MBSuccess) {
+        delay(40); while (_rs485.available()) _rs485.read();
+        rc = _mb.writeSingleCoil((uint16_t)coil, v);
+    }
+    Serial.printf("[MBW] addr=%d coil=%d -> %d : %s (rc=0x%02X)\\n", addr, coil, v ? 1 : 0, rc == _mb.ku8MBSuccess ? "OK" : "FAIL", rc);
+    return rc == _mb.ku8MBSuccess;
+}
+`;
+            }
+        }
         // Um bloco de codigo por device (+ poll de evento, se o catalogo expuser buffer)
         devs.forEach((dev, idx) => {
             cpp += this._genDeviceReader(dev, idx);
@@ -8362,7 +8394,15 @@ ${spec.has_relays ? '        relays_health_tick();   // C3 anti-travamento: conf
     // Serial commands
     if (Serial.available()) {
         String cmd = Serial.readStringUntil('\\n');
-${spec.bomba && spec.has_relays ? '        g_cmd_from_serial = true;\n' : ''}        process_command(cmd.c_str());
+${this._devHandshake(spec) ? `        // TESTE (so pela USB): mbw <addr> <coil> <0|1> -> escreve 1 coil no rele (ex.: 43 = RL4 do URP6000).
+        { String _t = cmd; _t.trim();
+          if (_t.startsWith("mbw ")) {
+              int _a = -1, _c = -1, _v = -1;
+              if (sscanf(_t.c_str() + 4, "%d %d %d", &_a, &_c, &_v) == 3 && (_v == 0 || _v == 1)) modbus_debug_write_coil(_a, _c, _v == 1);
+              else Serial.println("[MBW] uso: mbw <addr> <coil> <0|1>   ex.: mbw 1 43 1 (liga RL4) / mbw 1 43 0");
+              cmd = "";
+          } }
+` : ''}${spec.bomba && spec.has_relays ? '        g_cmd_from_serial = true;\n' : ''}        ${this._devHandshake(spec) ? 'if (cmd.length() > 0) ' : ''}process_command(cmd.c_str());
 ${spec.bomba && spec.has_relays ? '        g_cmd_from_serial = false;\n' : ''}    }
 `;
 
