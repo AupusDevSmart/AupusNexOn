@@ -23,15 +23,15 @@ import { ComDica } from '@/components/ui/com-dica';
 // (mantém o select do modal amarrado mesmo sem coil).
 // register/value: FC06 (ex.: inversor Huawei 40200 liga). start/count/index/value: FC 0x13
 // (SOFAR — bloco lido e regravado inteiro; index = palavra alvo dentro do bloco).
-export interface IoMapEntry { equipamento_id?: string; ponto_id?: string; coil?: number; func?: number; register?: number; addr?: number; count?: number; value?: number; start?: number; index?: number; bo_id?: string; hold?: boolean; }
+export interface IoMapEntry { equipamento_id?: string; ponto_id?: string; coil?: number; func?: number; register?: number; addr?: number; count?: number; value?: number; start?: number; index?: number; bo_id?: string; hold?: boolean; rearm_ms?: number; }
 export interface DeviceIoConfig { bi?: Record<string, IoMapEntry>; bo?: Record<string, IoMapEntry>; }
 
 interface CatalogPoint { id: string; label: string; unit?: string; group?: string; }
 interface CatalogPoints { ai?: CatalogPoint[]; bi?: CatalogPoint[]; bo?: CatalogPoint[]; }
 
-interface Link { key: string; tipo?: 'bi' | 'bo'; catalogId?: string; equipamentoId?: string; pontoId?: string; coil?: number; func?: number; register?: number; addr?: number; count?: number; value?: number; start?: number; index?: number; boId?: string; hold?: boolean; }
+interface Link { key: string; tipo?: 'bi' | 'bo'; catalogId?: string; equipamentoId?: string; pontoId?: string; coil?: number; func?: number; register?: number; addr?: number; count?: number; value?: number; start?: number; index?: number; boId?: string; hold?: boolean; rearmMs?: number; }
 
-type BoOutput = { id: string; label: string; coil?: number; func?: number; register?: number; addr?: number; count?: number; value?: number; start?: number; index?: number; hold?: boolean };
+type BoOutput = { id: string; label: string; coil?: number; func?: number; register?: number; addr?: number; count?: number; value?: number; start?: number; index?: number; hold?: boolean; rearm_ms?: number };
 
 // Link de comando está completo? coil (FC05) | addr (FC15) | register (FC06) | start (FC 0x13).
 const boCompleto = (l: { coil?: number; addr?: number; register?: number; start?: number }) =>
@@ -94,7 +94,7 @@ export const DeviceIoConfigModal: React.FC<DeviceIoConfigModalProps> = ({
     if (!open) return;
     const ls: Link[] = [];
     for (const [cid, m] of Object.entries(ioConfig.bo ?? {})) {
-      ls.push({ key: newKey(), tipo: 'bo', catalogId: cid, equipamentoId: (m.equipamento_id ?? '').trim(), pontoId: (m.ponto_id ?? '').trim(), coil: m.coil, func: m.func, register: m.register, addr: m.addr, count: m.count, value: m.value, start: m.start, index: m.index, boId: m.bo_id, hold: m.hold });
+      ls.push({ key: newKey(), tipo: 'bo', catalogId: cid, equipamentoId: (m.equipamento_id ?? '').trim(), pontoId: (m.ponto_id ?? '').trim(), coil: m.coil, func: m.func, register: m.register, addr: m.addr, count: m.count, value: m.value, start: m.start, index: m.index, boId: m.bo_id, hold: m.hold, rearmMs: m.rearm_ms });
     }
     for (const [cid, m] of Object.entries(ioConfig.bi ?? {})) {
       ls.push({ key: newKey(), tipo: 'bi', catalogId: cid, equipamentoId: (m.equipamento_id ?? '').trim(), pontoId: (m.ponto_id ?? '').trim() });
@@ -158,6 +158,7 @@ export const DeviceIoConfigModal: React.FC<DeviceIoConfigModalProps> = ({
           ...(l.start != null ? { start: l.start, count: l.count ?? 16, index: l.index ?? 0, value: l.value ?? 0 } : {}),
           ...(l.boId ? { bo_id: l.boId } : {}),
           ...(l.hold ? { hold: true } : {}),
+          ...(l.rearmMs != null ? { rearm_ms: l.rearmMs } : {}),
         };
       } else if (l.tipo === 'bi' && l.catalogId) {
         // Status (leitura): ainda referencia o sinal BI do catálogo (registrador fixo).
@@ -199,7 +200,7 @@ export const DeviceIoConfigModal: React.FC<DeviceIoConfigModalProps> = ({
                     {/* equipamento */}
                     <select
                       value={l.equipamentoId ?? ''}
-                      onChange={(e) => { const v = e.target.value || undefined; patchLink(l.key, { equipamentoId: v, pontoId: undefined, catalogId: undefined, coil: undefined, func: undefined, tipo: undefined, boId: undefined, register: undefined, addr: undefined, count: undefined, value: undefined, start: undefined, index: undefined, hold: undefined }); if (v) void loadPontos(v); }}
+                      onChange={(e) => { const v = e.target.value || undefined; patchLink(l.key, { equipamentoId: v, pontoId: undefined, catalogId: undefined, coil: undefined, func: undefined, tipo: undefined, boId: undefined, register: undefined, addr: undefined, count: undefined, value: undefined, start: undefined, index: undefined, hold: undefined, rearmMs: undefined }); if (v) void loadPontos(v); }}
                       className="h-7 rounded border border-input bg-background dark:bg-black px-1"
                     >
                       <option value="">— equipamento —</option>
@@ -215,7 +216,7 @@ export const DeviceIoConfigModal: React.FC<DeviceIoConfigModalProps> = ({
                         const tipo = p?.tipo === 'comando' ? 'bo' : p?.tipo === 'status' ? 'bi' : undefined;
                         // Limpa TUDO do BO anterior — sem isso, addr/hold/value de um BO FC15
                         // escolhido antes vazam pro novo ponto (bug pego em review 24/jul).
-                        patchLink(l.key, { pontoId: v, tipo, catalogId: undefined, coil: undefined, func: undefined, boId: undefined, register: undefined, addr: undefined, count: undefined, value: undefined, start: undefined, index: undefined, hold: undefined });
+                        patchLink(l.key, { pontoId: v, tipo, catalogId: undefined, coil: undefined, func: undefined, boId: undefined, register: undefined, addr: undefined, count: undefined, value: undefined, start: undefined, index: undefined, hold: undefined, rearmMs: undefined });
                       }}
                       className="h-7 rounded border border-input bg-background dark:bg-black px-1 disabled:opacity-50"
                     >
@@ -235,8 +236,8 @@ export const DeviceIoConfigModal: React.FC<DeviceIoConfigModalProps> = ({
                           onChange={(e) => {
                             const out = boOutputs.find((o) => o.id === e.target.value);
                             patchLink(l.key, out
-                              ? { boId: out.id, coil: out.coil, func: out.func ?? (out.start != null ? 19 : out.register != null ? 6 : out.addr != null ? 15 : 5), register: out.register, addr: out.addr, count: out.count, value: out.value, start: out.start, index: out.index, hold: out.hold }
-                              : { boId: undefined, coil: undefined, func: undefined, register: undefined, addr: undefined, count: undefined, value: undefined, start: undefined, index: undefined, hold: undefined });
+                              ? { boId: out.id, coil: out.coil, func: out.func ?? (out.start != null ? 19 : out.register != null ? 6 : out.addr != null ? 15 : 5), register: out.register, addr: out.addr, count: out.count, value: out.value, start: out.start, index: out.index, hold: out.hold, rearmMs: out.rearm_ms }
+                              : { boId: undefined, coil: undefined, func: undefined, register: undefined, addr: undefined, count: undefined, value: undefined, start: undefined, index: undefined, hold: undefined, rearmMs: undefined });
                           }}
                           className="h-7 rounded border border-input bg-background dark:bg-black px-1 disabled:opacity-50"
                         >
