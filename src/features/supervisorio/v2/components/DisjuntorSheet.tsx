@@ -443,7 +443,9 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
                     <div style={{ display: 'grid', gridTemplateColumns: `repeat(${botoes.length}, minmax(0, 1fr))`, gap: 8 }}>
                       {botoes.map((b) => {
                         const c = b === 'Abrir' ? cmdAbrir : cmdFechar;
-                        const off = !c || !!enviando;
+                        // Seletora em DESLIGADO (0): o painel corta o circuito de fechar — o relé aceitaria o
+                        // coil e diria "sucesso" sem nada acontecer. Abrir segue liberado (trip não passa pela seletora).
+                        const off = !c || !!enviando || (b === 'Fechar' && seletoraZero);
                         return (
                           <button key={b} type="button" disabled={off} onClick={() => setConfirmando(b)}
                             style={s.cmd(off ? 'busy' : b === 'Abrir' ? 'outline' : 'primary')}>
