@@ -203,10 +203,13 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
   const pt = kilo('Pt');
   const iMax = Math.max(...['Ia', 'Ib', 'Ic'].map((k) => num(k) ?? 0));
   const In = bundle?.cadastro?.corrente_nominal_a ?? null;
-  const local = flag('local');
-  const remoto = flag('remoto');
+  // Seletora L/R: 'local'/'remoto' (catálogos antigos) ou 'sel_local'/'sel_remoto' (URP6000:
+  // aux da seletora nos XB, reg 0779). Com as duas em 0 a seletora está em DESLIGADO (posição 0).
+  const local = flag('local') ?? flag('sel_local');
+  const remoto = flag('remoto') ?? flag('sel_remoto');
   const mola = flag('mola_carregada');
-  const modoTxt = local === true ? 'Local' : remoto === true || local === false ? 'Remoto' : '—';
+  const seletoraZero = releDados?.sel_local != null && local === false && remoto === false;
+  const modoTxt = local === true ? 'Local' : seletoraZero ? 'Desligado' : remoto === true || local === false ? 'Remoto' : '—';
   const porComando = posicao === 'Aberto' && /abr/i.test(bundle?.manobras?.ultima_msg ?? (ultimo?.ok ? ultimo.acao : ''));
 
   // Leitura do PM com mais de 30 min = parada (TON/PM fora do ar): não pode aparecer "Normal".
@@ -450,6 +453,7 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
                     </div>
                   )}
                   {local === true && <span style={{ fontSize: 12, color: NX.mudo, textAlign: 'center' }}>Disjuntor em modo local: comando remoto bloqueado.</span>}
+                  {seletoraZero && <span style={{ fontSize: 12, color: NX.mudo, textAlign: 'center' }}>Seletora em DESLIGADO: o fechamento está bloqueado no painel (abrir continua funcionando).</span>}
                   {ultimo && <span style={{ fontSize: 12, fontWeight: 700, color: ultimo.ok ? NX.ok : NX.bad }}>{ultimo.texto}</span>}
                 </>
               )}
