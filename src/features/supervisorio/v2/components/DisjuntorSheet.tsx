@@ -69,7 +69,7 @@ function useDados(equipamentoId?: string | null) {
   const [dados, setDados] = useState<Telemetria | null>(null);
   const [ts, setTs] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
-  // `reload` força uma leitura fora do polling de 15 s (usado logo após um comando).
+  // `reload` força uma leitura fora do polling de 5 s (usado logo após um comando).
   const reload = useCallback(() => setTick((t) => t + 1), []);
   useEffect(() => {
     if (!equipamentoId) { setDados(null); return; }
@@ -84,7 +84,8 @@ function useDados(equipamentoId?: string | null) {
         })
         .catch(() => { if (vivo) { setDados(null); setTs(null); } });
     load();
-    const t = setInterval(load, 15000);
+    // 5 s: a TON publica na hora quando o estado do DJ/seletora muda — o sheet acompanha rápido.
+    const t = setInterval(load, 5000);
     return () => { vivo = false; clearInterval(t); };
   }, [equipamentoId, tick]);
   return { dados, reload, ts };

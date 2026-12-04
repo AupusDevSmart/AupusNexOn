@@ -4855,6 +4855,14 @@ static void _gw_poll_tick() {
     // DataTypes: U16, S16, U32, S32, COSFI, U32_SUM3 (Pextron).
     // ============================================================
 
+    // Algum device RS485 tem campo de ESTADO (dataType BIT: DJ aberto/fechado, seletora L/R)?
+    // Se sim, a TON publica NA HORA quando um desses muda (senão esperava o PUBLISH_INTERVAL,
+    // 60 s). Sem BIT no projeto => nada é emitido (firmware byte-idêntico).
+    _temEstadoBit(spec) {
+        return (spec.rs485_devices || []).some((d) => Object.values((d.catalog_device && d.catalog_device.ai_map) || {})
+            .some((m) => m && String(m.dataType || '').toUpperCase() === 'BIT'));
+    }
+
     _genModbusH(spec) {
         return `#ifndef MODBUS_METER_H
 #define MODBUS_METER_H
@@ -4877,7 +4885,7 @@ void modbus_read_all(modbus_publish_fn publish);
 // SOE: drena a fila de eventos dos devices que expoem buffer (chave 'eventos' no catalogo).
 // Publica cada evento CRU no subtopico "evt". Chamar a cada EVT_POLL_MS.
 void modbus_events_poll(modbus_publish_fn publish);
-
+${this._temEstadoBit(spec) ? '\n// Campo de estado (BIT) mudou desde a ultima amostra -> main publica ja (nao espera 60 s).\nextern volatile bool g_mb_estado_mudou;\n' : ''}
 // Executa comando BO (write coil). device_name do catalogo, cmd_id conforme bo_map.
 bool modbus_exec_command(const char* device_name, const char* cmd_id, int addr = 0, int32_t valor = 0, bool tem_valor = false);
 ${spec.controle_ufv ? `
@@ -5005,6 +5013,7 @@ ${spec.controle_ufv ? 'int modbus_readback_sp(const char*, const char*, int, int
             return cpp;
         }
 
+        if (this._temEstadoBit(spec)) cpp += `\nvolatile bool g_mb_estado_mudou = false;   // BIT de estado mudou -> publica ja\n`;
         // Um bloco de codigo por device (+ poll de evento, se o catalogo expuser buffer)
         devs.forEach((dev, idx) => {
             cpp += this._genDeviceReader(dev, idx);
@@ -5905,6 +5914,20 @@ ${dpt ? `        _fDPT = _pow10i((int)_lDPT - ${dpt.base});\n` : ''}${dct ? `   
         });
 
         cpp += `    _ds${idx}.samples++;\n`;
+        {
+            const bitFs = [...avgFields, ...lastFields, ...deltaFields]
+                .filter((f) => aiMap[f.pid] && String(aiMap[f.pid].dataType || '').toUpperCase() === 'BIT').slice(0, 30);
+            if (bitFs.length > 0) {
+                cpp += `    {   // Estado (BIT) mudou -> publica ja (DJ aberto/fechado, seletora L/R...)
+        static int32_t _sigAnt = -1;
+        int32_t _sig = 0;
+${bitFs.map((f, b) => `        if (v_${f.pid} > 0.5f) _sig |= (1L << ${b});`).join('\n')}
+        if (_sigAnt >= 0 && _sig != _sigAnt) { g_mb_estado_mudou = true; Serial.printf("[MB] ${topicName}: estado mudou (0x%lX -> 0x%lX) - publica ja\\n", (long)_sigAnt, (long)_sig); }
+        _sigAnt = _sig;
+    }
+`;
+            }
+        }
         if (this._pivoEnc && dev.type === 'encoder' && lastFields.some(f => f.pid === 'posicao')) {
             cpp += `    pivo_encoder_bruto(v_posicao);   // pivo: posicao nova para a sequencia local\n`;
         }
@@ -8255,6 +8278,15 @@ ${spec.has_relays ? '        relays_health_tick();   // C3 anti-travamento: conf
     (void)last_publish;
 `;
             } else {
+                if (this._temEstadoBit(spec)) cpp += `
+    // Estado (BIT) do rele mudou (DJ, seletora L/R): publica ja — min. 2 s entre publicacoes.
+    if (g_mb_estado_mudou && now - last_publish >= 2000UL) {
+        g_mb_estado_mudou = false;
+        last_publish = now;
+        bb_stage(BB_PUBLICACAO);
+        ${pubCall}
+    }
+`;
                 cpp += `
     // Publicacao periodica: medias + deltas + last a cada PUBLISH_INTERVAL_MS
     if (now - last_publish >= PUBLISH_INTERVAL_MS) {
