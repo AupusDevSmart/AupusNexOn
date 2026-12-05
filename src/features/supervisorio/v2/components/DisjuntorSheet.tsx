@@ -60,7 +60,33 @@ const dataUtc = (iso?: string | null) => {
   return Number.isNaN(d.getTime()) ? null : d;
 };
 
-type Acao = 'Abrir' | 'Fechar';
+type Acao = 'Abrir' | 'Fechar' | 'Reset';
+
+// Bandeirolas de proteção publicadas pelo relé (URP6000: f27a, f51n, f86…). Fase no sufixo.
+const PROTECOES: Array<[RegExp, string]> = [
+  [/^f27([abcn])?$/, '27 · Subtensão'], [/^f59([abcn])?$/, '59 · Sobretensão'],
+  [/^f50([abcn])?$/, '50 · Sobrecorrente instantânea'], [/^f51([abcn])?$/, '51 · Sobrecorrente temporizada'],
+  [/^f67([abcn])?$/, '67 · Direcional de sobrecorrente'], [/^f32([abcn])?$/, '32 · Direcional de potência'],
+  [/^f46()$/, '46 · Desequilíbrio de corrente'], [/^f47()$/, '47 · Sequência de fase'],
+  [/^f78()$/, '78 · Salto vetorial'], [/^f81()$/, '81 · Frequência'],
+  [/^f86()$/, '86 · Bloqueio (selo de trip)'], [/^fba()$/, 'Falha da bobina de abertura'],
+];
+function protecoesAtuadas(d: Record<string, unknown> | null): Array<{ nome: string; fases: string[] }> {
+  if (!d) return [];
+  const m = new Map<string, string[]>();
+  for (const [k, v] of Object.entries(d)) {
+    if (!Number(v)) continue;
+    for (const [re, nome] of PROTECOES) {
+      const x = re.exec(k);
+      if (!x) continue;
+      const fs = m.get(nome) ?? [];
+      if (x[1]) fs.push(x[1].toUpperCase());
+      m.set(nome, fs);
+      break;
+    }
+  }
+  return [...m].map(([nome, fases]) => ({ nome, fases: fases.sort() }));
+}
 
 const fmt = (n: unknown, d = 1) =>
   n == null || n === '' || Number.isNaN(Number(n)) ? '—' : Number(n).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -125,9 +151,23 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
   const { dados: pmDados, ts: pmTs } = useDados(temPm ? bundle?.pm?.equipamento_id : null);
   const custosHoje = useCustosHoje(temPm ? bundle?.pm?.equipamento_id : null);
   // Relé: fonte do status (aberto/fechado) e, na medição 'ied', das grandezas.
-  const { dados: releDados, reload: reloadRele } = useDados(
+  const { dados: releDadosRaw, reload: reloadRele, ts: releTs } = useDados(
     (bundle?.scs.status || temIed) ? bundle?.status_fonte?.rele_equipamento_id : null,
   );
+
+  // Leitura do relé velha (TON/relé offline): não mostra a última posição como se fosse agora.
+  const releTsD = dataUtc(releTs);
+  const releVelhoMin = releTsD ? Math.floor((Date.now() - releTsD.getTime()) / 60_000) : null;
+  const releVelho = !!releDadosRaw && (releVelhoMin == null || releVelhoMin >= 5);
+  const releDados = releVelho ? null : releDadosRaw;
+  const ultimaPosVelha = (() => {
+    const f = bundle?.status_fonte;
+    if (!releVelho || !f || !releDadosRaw) return null;
+    if (f.campo_fechado && releDadosRaw[f.campo_fechado]) return 'Fechado';
+    if (f.campo_aberto && releDadosRaw[f.campo_aberto]) return 'Aberto';
+    return null;
+  })();
+  const protecoes = protecoesAtuadas(releDados as Record<string, unknown> | null);
 
   const posicao = useMemo(() => {
     const f = bundle?.status_fonte;
@@ -149,12 +189,14 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
   // ---- Comando: ponto Abrir/Fechar resolvido pelo nome do ponto vinculado (ton_bo) ----
   const cmdAbrir = useMemo(() => bundle?.comandos.find((c) => /abrir|open/i.test(c.ponto)) ?? null, [bundle]);
   const cmdFechar = useMemo(() => bundle?.comandos.find((c) => /fechar|close/i.test(c.ponto)) ?? null, [bundle]);
+  // Reset do relé (URP6000 coil 48 "Reset remoto"): ponto de comando do DJ com "reset"/"rearm" no nome.
+  const cmdReset = useMemo(() => bundle?.comandos.find((c) => /reset|rearm/i.test(c.ponto)) ?? null, [bundle]);
   const [confirmando, setConfirmando] = useState<Acao | null>(null);
   const [enviando, setEnviando] = useState<Acao | null>(null);
   const [ultimo, setUltimo] = useState<{ ok: boolean; texto: string; t: number; acao: Acao } | null>(null);
 
   const executar = async (acao: Acao) => {
-    const cmd = acao === 'Abrir' ? cmdAbrir : cmdFechar;
+    const cmd = acao === 'Abrir' ? cmdAbrir : acao === 'Reset' ? cmdReset : cmdFechar;
     if (!cmd || enviando) return;
     setEnviando(acao);
     setUltimo(null);
@@ -229,7 +271,10 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
 
   // Status (vocabulário do mockup: Normal / Alerta / Falha / Sem comunicação).
   let tone: NxTone; let stLabel: string; let stText: string;
-  if (temStatus && !releDados) { tone = 'off'; stLabel = 'Sem comunicação'; stText = bundle?.status_fonte ? 'Sem leitura do relé' : 'Nenhum relé de status vinculado'; }
+  const releHa = releVelhoMin == null ? null : releVelhoMin < 120 ? `${releVelhoMin} min` : releVelhoMin < 2880 ? `${Math.floor(releVelhoMin / 60)} h` : `${Math.floor(releVelhoMin / 1440)} dias`;
+  if (temStatus && releVelho) { tone = 'off'; stLabel = 'Sem comunicação'; stText = `Relé sem leitura há ${releHa ?? '?'}${ultimaPosVelha ? ` · última posição: ${ultimaPosVelha}` : ''}`; }
+  else if (temStatus && !releDados) { tone = 'off'; stLabel = 'Sem comunicação'; stText = bundle?.status_fonte ? 'Sem leitura do relé' : 'Nenhum relé de status vinculado'; }
+  else if (protecoes.length) { tone = 'bad'; stLabel = 'Proteção atuada'; stText = protecoes.map((p) => p.nome.split(' · ')[0]).join(', ') + (posicao ? ` · ${posicao}` : ''); }
   else if (temStatus && !posicao) { tone = 'warn'; stLabel = 'Alerta'; stText = 'Posição indefinida'; }
   else if (temStatus && mola === false && posicao === 'Aberto') { tone = 'warn'; stLabel = 'Alerta'; stText = 'Mola descarregada'; }
   else if (temStatus) { tone = 'ok'; stLabel = 'Normal'; stText = posicao === 'Fechado' ? 'Fechado' : porComando ? 'Aberto por comando' : 'Aberto'; }
@@ -245,7 +290,9 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
   const alimenta = bundle?.cadastro?.alimenta ?? [];
   const alvo = alimenta.length ? alimenta.join(', ') : 'A instalação';
   const plural = alimenta.length > 1;
-  const nota = confirmando === 'Abrir'
+  const nota = confirmando === 'Reset'
+    ? 'Envia o Reset remoto ao relé (limpa bandeirolas/selo 86 já normalizados).'
+    : confirmando === 'Abrir'
     ? `${alvo} ${plural ? 'serão desenergizados' : alimenta.length ? 'será desenergizado' : 'será desenergizada'}.`
     : `${alvo} ${plural ? 'serão energizados' : alimenta.length ? 'será energizado' : 'será energizada'}.`;
 
@@ -422,7 +469,7 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
                         <path d="M12 3v5" /><path d="M12 21v-4" /><path d={fechado || !posicao ? 'M12 8v9' : 'M12 17l5-8'} strokeOpacity={posicao ? 1 : 0.4} />
                       </svg>
                     </span>
-                    <span style={{ fontSize: 16, fontWeight: 800, color: posicao ? posCor : NX.mudo }}>{posicao ?? '—'}</span>
+                    <span style={{ fontSize: 16, fontWeight: 800, color: posicao ? posCor : NX.mudo }}>{posicao ?? (ultimaPosVelha ? `${ultimaPosVelha}?` : '—')}</span>
                     <span style={{ fontSize: 12, color: NX.mudo }}>Posição</span>
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', gap: 2, borderLeft: `1px solid ${NX.linha}` }}>
@@ -433,6 +480,29 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
                     <span style={{ fontSize: 16, fontWeight: 800, color: mola == null ? NX.mudo : mola ? NX.texto : NX.warn }}>{mola == null ? '—' : mola ? 'Carregada' : 'Descarregada'}</span>
                     <span style={{ fontSize: 12, color: NX.mudo }}>Mola</span>
                   </div>
+                </Bloco>
+              )}
+              {protecoes.length > 0 && (
+                <Bloco style={{ padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 8, background: 'rgba(214,40,40,0.08)', borderColor: 'rgba(214,40,40,0.45)' }}>
+                  <span style={{ fontSize: 13, fontWeight: 800, color: NX.bad }}>Proteções atuadas no relé</span>
+                  {protecoes.map((p) => (
+                    <span key={p.nome} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 14 }}>
+                      <b>{p.nome}</b>
+                      <span style={{ color: NX.mudo, fontVariantNumeric: 'tabular-nums' }}>{p.fases.length ? `Fase ${p.fases.join(', ')}` : 'atuada'}</span>
+                    </span>
+                  ))}
+                  {podeComandar && (cmdReset ? (
+                    <button type="button" disabled={!!enviando} onClick={() => setConfirmando('Reset')} style={s.cmd(enviando ? 'busy' : 'outline')}>
+                      {enviando === 'Reset' ? 'Executando…' : 'Reset do relé'}
+                    </button>
+                  ) : (
+                    <span style={{ fontSize: 12, color: NX.mudo }}>
+                      Para resetar daqui: crie um ponto de comando “Reset” neste {oQue} e vincule em Configurar I/O do relé → “Resetar LEDs” (Reset remoto).
+                    </span>
+                  ))}
+                  <span style={{ fontSize: 12, color: NX.mudo }}>
+                    O reset só limpa o que já normalizou — se a condição continuar (ex.: tensão ainda abaixo do ajuste do 27), a proteção volta a atuar.
+                  </span>
                 </Bloco>
               )}
               {temComando && podeComandar && (

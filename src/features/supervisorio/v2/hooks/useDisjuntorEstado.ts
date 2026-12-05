@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react';
 import { api } from '@/config/api';
 import { useEquipamentoMqttData } from '@/hooks/useEquipamentoMqttData';
 
-export type DisjuntorEstado = 'aberto' | 'fechado' | 'indeterminado' | 'sem_fonte';
+export type DisjuntorEstado = 'aberto' | 'fechado' | 'indeterminado' | 'sem_fonte' | 'sem_comunicacao';
+
+/** Leitura do relé mais velha que isso = posição desconhecida (cinza), não a última conhecida. */
+export const DJ_STATUS_VELHO_MS = 5 * 60_000;
 
 interface FonteStatus {
   rele_equipamento_id: string;
@@ -55,7 +58,7 @@ export function useDisjuntorEstado(disjuntorEquipamentoId?: string | null) {
   }, [disjuntorEquipamentoId]);
 
   // Só abre socket se houver relé resolvido.
-  const { data, refetch } = useEquipamentoMqttData(fonte?.rele_equipamento_id ?? null);
+  const { data, refetch, lastUpdate } = useEquipamentoMqttData(fonte?.rele_equipamento_id ?? null);
   const dados = (data as any)?.dado?.dados ?? null;
 
   // O socket só entrega quando o backend INGERE uma mensagem do relé. Se a última
@@ -69,7 +72,11 @@ export function useDisjuntorEstado(disjuntorEquipamentoId?: string | null) {
   }, [fonte?.rele_equipamento_id, refetch]);
 
   let estado: DisjuntorEstado = semFonte ? 'sem_fonte' : 'indeterminado';
-  if (fonte && dados) {
+  // Sem leitura recente do relé (TON/relé offline): NÃO pinta a última posição
+  // conhecida — fica cinza. Pintar vermelho com dado de horas atrás engana o operador.
+  const velho = !lastUpdate || Date.now() - lastUpdate.getTime() > DJ_STATUS_VELHO_MS;
+  if (fonte && dados && velho) estado = 'sem_comunicacao';
+  else if (fonte && dados) {
     const bit = (campo?: string | null): number | null => {
       if (!campo) return null;
       const v = dados[campo];

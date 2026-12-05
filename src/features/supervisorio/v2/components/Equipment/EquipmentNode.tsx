@@ -89,6 +89,7 @@ const EquipmentNodeImpl: React.FC<EquipmentNodeProps> = ({ equipment, onClick, o
     : estadoDisjuntor === 'aberto' ? '#22c55e'
     : estadoDisjuntor === 'indeterminado' ? '#9ca3af'
     : estadoDisjuntor === 'sem_fonte' ? '#9ca3af'
+    : estadoDisjuntor === 'sem_comunicacao' ? '#9ca3af'
     : null;
 
   // Para junction points, centralizar no vértice
