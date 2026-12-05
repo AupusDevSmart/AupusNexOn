@@ -215,6 +215,26 @@ Latência esperada ponta a ponta: típico 3–6 s, pior caso ~11 s.
 
 ---
 
+## 6b. Medição vinda do relé — normalizar os nomes
+
+Quando a medição do DJ é o próprio relé (medição `ied`, ou PM apontando para o relé — caso do DJ-MED "PM Rele"), a telemetria vem com os nomes do relé, não do medidor. Sem normalizar, potência/tensão/corrente/frequência aparecem "—".
+
+Aplicar **só se** a telemetria **não** tiver `Pt` **e** tiver `pa_total`, `va` ou `ia`; nunca sobrescrever um campo que já exista:
+
+| Contrato do medidor | Vem do relé como | Observação |
+|---|---|---|
+| `Pt` (W) | `pa_total` | já em W |
+| `Qt` (var) | `pr_total` | já em var |
+| `St` (VA) | — | calcular `√(Pt² + Qt²)` |
+| `FPt` | — | `Pt / St` se `St > 0`; senão média de `cosfi_a/b/c` |
+| `Freq` | `freq` | |
+| `Ia`, `Ib`, `Ic`, `In` | `ia`, `ib`, `ic`, `in` | |
+| `Va`, `Vb`, `Vc` | `va`, `vb`, `vc` | tensões FN; FF calculada como no medidor |
+
+Aplicar também em cada ponto do **histórico** do gráfico. Energia consumida/injetada do dia **não** vem do relé (fica "—").
+
+Referência: `medicaoNormalizada()` em `DisjuntorSheet.tsx`.
+
 ## 7. Só para contexto (nada a fazer no app)
 
 - **Catálogo URP6000:** `sel_local` = bit 1 e `sel_remoto` = bit 2 do reg 0779 (XB2 = LOCAL, XB3 = REMOTO, fiação da GYN).
@@ -235,4 +255,5 @@ Latência esperada ponta a ponta: típico 3–6 s, pior caso ~11 s.
 - [ ] Botão **Reset do relé** (quando houver ponto Reset; vale também em Local) + dica quando não houver.
 - [ ] **86 pelo RL2** (`lib_86`): 0 = bloqueado → linha no quadro de proteções + **Fechar desabilitado**.
 - [ ] Polling de ~5 s na ficha aberta + releitura pós-comando.
+- [ ] Medição do relé normalizada para o contrato do medidor (§6b), inclusive no gráfico.
 - [ ] Mensagens de erro do comando por HTTP status (504/502/503/400/403).

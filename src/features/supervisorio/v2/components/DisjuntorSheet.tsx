@@ -62,6 +62,27 @@ const dataUtc = (iso?: string | null) => {
 
 type Acao = 'Abrir' | 'Fechar' | 'Reset';
 
+/**
+ * Relé de proteção usado como medição (URP6000: va/ia/pa_total/freq/cosfi_*) publica nomes
+ * diferentes do contrato do medidor (Va/Ia/Pt/Freq/FPt). Normaliza para o contrato do medidor
+ * sem sobrescrever o que já vier nele. Potências do relé já vêm em W/var (manual, reg 0815).
+ */
+function medicaoNormalizada<T extends Record<string, unknown> | null | undefined>(d: T): T {
+  if (!d || d.Pt != null || d.pa_total == null && d.va == null && d.ia == null) return d;
+  const n = (k: string) => { const v = Number(d[k]); return d[k] == null || d[k] === '' || !Number.isFinite(v) ? null : v; };
+  const P = n('pa_total'), Q = n('pr_total');
+  const S = P != null && Q != null ? Math.hypot(P, Q) : null;
+  const cos = ['cosfi_a', 'cosfi_b', 'cosfi_c'].map(n).filter((v): v is number => v != null);
+  const out: Record<string, unknown> = { ...d };
+  const set = (k: string, v: unknown) => { if (out[k] == null && v != null) out[k] = v; };
+  set('Pt', P); set('Qt', Q); set('St', S);
+  set('FPt', S && S > 0 && P != null ? P / S : cos.length ? cos.reduce((a, b) => a + b, 0) / cos.length : null);
+  set('Freq', n('freq'));
+  (['a', 'b', 'c'] as const).forEach((f) => { set(`I${f}`, n(`i${f}`)); set(`V${f}`, n(`v${f}`)); });
+  set('In', n('in'));
+  return out as T;
+}
+
 // Bandeirolas de proteção publicadas pelo relé (URP6000: f27a, f51n, f86…). Fase no sufixo.
 const PROTECOES: Array<[RegExp, string]> = [
   [/^f27([abcn])?$/, '27 · Subtensão'], [/^f59([abcn])?$/, '59 · Sobretensão'],
@@ -240,7 +261,7 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
   if (loading || scsOff) return null;
 
   // Medição: PM associado (medição 'pm') ou o próprio relé/IED (medição 'ied').
-  const medDados = temPm ? pmDados : temIed ? releDados : null;
+  const medDados = medicaoNormalizada(temPm ? pmDados : temIed ? releDados : null);
   // PM que na verdade é medidor de concessionária lido pela SSU: usa a visão SSU da ficha do medidor.
   const pmEhSsu = temPm && !!pmDados && (pmDados.NSU != null || (pmDados.data as { phf?: unknown } | undefined)?.phf != null);
   const medOk = (temPm && !!bundle?.pm && !pmEhSsu) || (temIed && !!bundle?.status_fonte);
@@ -329,7 +350,7 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
     return (P ?? 0) * Q >= 0 ? 'indutivo' : 'capacitivo';
   })();
 
-  const pickN = (k: string, div = 1) => (d: Telemetria) => { const x = d?.[k]; const v = Number(x); return x == null || x === '' || !Number.isFinite(v) ? null : v / div; };
+  const pickN = (k: string, div = 1) => (d: Telemetria) => { const x = medicaoNormalizada(d)?.[k]; const v = Number(x); return x == null || x === '' || !Number.isFinite(v) ? null : v / div; };
   const catalogo: GrupoGrandezaNx[] = [
     { label: 'Potência ativa · kW', unit: 'kW', items: [{ id: 'pAt', label: 'Ativa', short: 'Ativa', pick: pickN('Pt', 1000) }] },
     { label: 'Potência reativa · kvar', unit: 'kvar', items: [{ id: 'pRe', label: 'Reativa', short: 'Reativa', pick: pickN('Qt', 1000) }] },
