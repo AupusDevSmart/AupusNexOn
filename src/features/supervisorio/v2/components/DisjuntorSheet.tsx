@@ -167,7 +167,12 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
     if (f.campo_aberto && releDadosRaw[f.campo_aberto]) return 'Aberto';
     return null;
   })();
-  const protecoes = protecoesAtuadas(releDados as Record<string, unknown> | null);
+  // Bloqueio 86 do painel pelo RL2 do relé (`lib_86`): 1 = RL2 atuado = LIBERADO; 0 = BLOQUEADO.
+  const bloq86 = releDados?.lib_86 != null && !Number(releDados.lib_86);
+  const protecoes = [
+    ...(bloq86 ? [{ nome: '86 · Bloqueio do painel (RL2)', fases: [] as string[], txt: 'BLOQUEADO' }] : []),
+    ...protecoesAtuadas(releDados as Record<string, unknown> | null).map((p) => ({ ...p, txt: undefined as string | undefined })),
+  ];
 
   const posicao = useMemo(() => {
     const f = bundle?.status_fonte;
@@ -491,12 +496,10 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
                   {protecoes.map((p) => (
                     <span key={p.nome} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 14 }}>
                       <b>{p.nome}</b>
-                      <span style={{ color: NX.mudo, fontVariantNumeric: 'tabular-nums' }}>{p.fases.length ? `Fase ${p.fases.join(', ')}` : 'atuada'}</span>
+                      <span style={{ color: NX.mudo, fontVariantNumeric: 'tabular-nums' }}>{p.txt ?? (p.fases.length ? `Fase ${p.fases.join(', ')}` : 'atuada')}</span>
                     </span>
                   ))}
-                  {podeComandar && (local === true ? (
-                    <span style={{ fontSize: 12, color: NX.mudo }}>Em modo local o reset é feito no painel/relé (tecla R) — reset remoto bloqueado.</span>
-                  ) : cmdReset ? (
+                  {podeComandar && (cmdReset ? (
                     <button type="button" disabled={!!enviando} onClick={() => setConfirmando('Reset')} style={s.cmd(enviando ? 'busy' : 'outline')}>
                       {enviando === 'Reset' ? 'Executando…' : 'Reset do relé'}
                     </button>
@@ -522,7 +525,8 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
                         const c = b === 'Abrir' ? cmdAbrir : cmdFechar;
                         // Seletora em DESLIGADO (0): o painel corta o circuito de fechar — o relé aceitaria o
                         // coil e diria "sucesso" sem nada acontecer. Abrir segue liberado (trip não passa pela seletora).
-                        const off = !c || !!enviando || (b === 'Fechar' && seletoraZero);
+                        // 86 bloqueado (RL2 caído): o selo corta o fechamento até o reset.
+                        const off = !c || !!enviando || (b === 'Fechar' && (seletoraZero || bloq86));
                         return (
                           <button key={b} type="button" disabled={off} onClick={() => setConfirmando(b)}
                             style={s.cmd(off ? 'busy' : b === 'Abrir' ? 'outline' : 'primary')}>
@@ -534,6 +538,7 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
                   )}
                   {semComunicacao && <span style={{ fontSize: 12, color: NX.mudo, textAlign: 'center' }}>Sem comunicação com o relé: comando bloqueado até a leitura voltar.</span>}
                   {local === true && !semComunicacao && <span style={{ fontSize: 12, color: NX.mudo, textAlign: 'center' }}>Disjuntor em modo local: comando remoto bloqueado.</span>}
+                  {bloq86 && !semComunicacao && local !== true && <span style={{ fontSize: 12, color: NX.bad, textAlign: 'center', fontWeight: 700 }}>86 bloqueado: dê o Reset do relé antes de fechar.</span>}
                   {seletoraZero && !semComunicacao && <span style={{ fontSize: 12, color: NX.mudo, textAlign: 'center' }}>Seletora em DESLIGADO: o fechamento está bloqueado no painel (abrir continua funcionando).</span>}
                   {ultimo && <span style={{ fontSize: 12, fontWeight: 700, color: ultimo.ok ? NX.ok : NX.bad }}>{ultimo.texto}</span>}
                 </>

@@ -120,7 +120,8 @@ Avaliar **nesta ordem** (a primeira que casar vale):
 | Situação | Comportamento |
 |---|---|
 | **Sem comunicação** com o relé (§4: leitura > 5 min ou nenhuma) | **Nenhum comando**: botão único desabilitado "Comando indisponível" + texto "Sem comunicação com o relé: comando bloqueado até a leitura voltar." Vale para Abrir, Fechar e Reset |
-| Seletora em **Local** | Nenhum botão — **inclusive o Reset do relé**; mostrar "Modo local — comando remoto bloqueado" |
+| Seletora em **Local** | Sem Abrir/Fechar; mostrar "Modo local — comando remoto bloqueado". **O Reset do relé continua disponível** (§5) |
+| **86 bloqueado** (`lib_86 = 0`, §5) | **Fechar desabilitado** + texto vermelho "86 bloqueado: dê o Reset do relé antes de fechar."; Abrir liberado |
 | Seletora em **Desligado** | **Fechar desabilitado** ("o fechamento está bloqueado no painel"); **Abrir continua liberado** (trip não passa pela seletora) |
 | Posição Fechado | Só **Abrir** |
 | Posição Aberto | Só **Fechar** |
@@ -170,6 +171,18 @@ Campos de bandeirola publicados pelo relé, valor `1` = atuada. Agrupar por fun�
 
 Exemplo: `f27a=f27b=f27c=1` → linha "27 · Subtensão — Fase A, B, C".
 
+### Bloqueio 86 do painel (RL2) — campo `lib_86`
+
+Além da bandeirola interna `f86`, o **86 do painel** vem do estado físico da saída **RL2** do relé (reg 0779, bit D9), publicado como `lib_86`:
+
+| `lib_86` | Significado | Exibir |
+|---|---|---|
+| 1 | RL2 atuado → 86 **liberado** | nada |
+| 0 | RL2 caído → 86 **BLOQUEADO** | linha "86 · Bloqueio do painel (RL2) — BLOQUEADO" no quadro de proteções (primeira da lista), status "Proteção atuada", **Fechar desabilitado** |
+| ausente | relé/catálogo sem esse campo | ignorar |
+
+Atenção à lógica **invertida**: 1 é o estado normal.
+
 ### Exibição
 
 Quando houver ao menos uma atuada:
@@ -178,7 +191,7 @@ Quando houver ao menos uma atuada:
 - **Quadro vermelho "Proteções atuadas no relé"** com a lista acima.
 - Dentro do quadro, botão **"Reset do relé"** (com confirmação: "Envia o Reset remoto ao relé (limpa bandeirolas/selo 86 já normalizados).").
   - Aparece só se existir ponto de comando com nome `/reset|rearm/i` no bundle **e** o usuário puder comandar.
-  - **Seletora em Local → sem botão**; mostrar "Em modo local o reset é feito no painel/relé (tecla R) — reset remoto bloqueado." (Em Desligado o reset continua liberado, igual ao Abrir.)
+  - O Reset fica liberado em **qualquer** posição da seletora (inclusive Local) — só some sem comunicação.
   - Se o ponto não existir, mostrar a dica: *"Para resetar daqui: crie um ponto de comando 'Reset' neste disjuntor e vincule em Configurar I/O do relé → 'Resetar LEDs' (Reset remoto)."*
 - Nota fixa no quadro: *"O reset só limpa o que já normalizou — se a condição continuar (ex.: tensão ainda abaixo do ajuste do 27), a proteção volta a atuar."*
 
@@ -193,7 +206,7 @@ Antes, a troca Remoto → Local levava ~65 s para aparecer. Causa e correção:
 | Camada | Antes | Agora |
 |---|---|---|
 | TON (firmware) | lia o relé a cada ~4 s, mas publicava a cada 60 s | publica **na hora** quando um campo de estado (bit) muda, mínimo 2 s entre publicações |
-| Backend (MQTT) | guardava a telemetria em buffer e gravava a cada 60 s | grava **na hora** quando `dj_aberto`, `dj_fechado`, `sel_local`, `sel_remoto`, `local`, `remoto` ou `mola_carregada` muda |
+| Backend (MQTT) | guardava a telemetria em buffer e gravava a cada 60 s | grava **na hora** quando `dj_aberto`, `dj_fechado`, `sel_local`, `sel_remoto`, `local`, `remoto`, `mola_carregada` ou `lib_86` muda |
 | Ficha web | polling de 15 s | polling de **5 s** do `dados/atual` do relé |
 
 **No app:** com a ficha do DJ aberta, faça polling do `dados/atual` do relé a cada **~5 s** (e o refresh pós-comando do §3). O símbolo do unifilar pode ficar em ~15 s.
@@ -219,6 +232,7 @@ Latência esperada ponta a ponta: típico 3–6 s, pior caso ~11 s.
 - [ ] Leitura do relé > 5 min → **Sem comunicação**, símbolo **cinza**, sem seletora/proteções do dado velho e **sem nenhum comando** (Abrir/Fechar/Reset desabilitados).
 - [ ] `timestamp_dados` sem fuso tratado como **UTC**.
 - [ ] Quadro **Proteções atuadas** + status "Proteção atuada".
-- [ ] Botão **Reset do relé** (quando houver ponto Reset e a seletora **não** estiver em Local) + dica quando não houver.
+- [ ] Botão **Reset do relé** (quando houver ponto Reset; vale também em Local) + dica quando não houver.
+- [ ] **86 pelo RL2** (`lib_86`): 0 = bloqueado → linha no quadro de proteções + **Fechar desabilitado**.
 - [ ] Polling de ~5 s na ficha aberta + releitura pós-comando.
 - [ ] Mensagens de erro do comando por HTTP status (504/502/503/400/403).
