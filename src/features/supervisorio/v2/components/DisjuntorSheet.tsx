@@ -283,6 +283,9 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
   else { tone = 'ok'; stLabel = 'Normal'; stText = 'Posição não monitorada'; }
 
   const fechado = posicao === 'Fechado';
+  // Sem comunicação com o relé (leitura velha ou nenhuma): a TON/relé não está respondendo e não
+  // dá pra confirmar seletora nem posição — comando (Abrir/Fechar/Reset) fica indisponível.
+  const semComunicacao = temStatus && !releDados;
   const posCor = fechado ? NX.ok : posicao === 'Aberto' ? NX.mudo : NX.neutro;
 
   // Comando (mockup: um botão — Abrir quando fechado, Fechar quando aberto).
@@ -507,7 +510,9 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
               )}
               {temComando && podeComandar && (
                 <>
-                  {local === true ? (
+                  {semComunicacao ? (
+                    <button type="button" disabled style={s.cmd('busy')}>Comando indisponível</button>
+                  ) : local === true ? (
                     <button type="button" disabled style={s.cmd('busy')}>Modo local</button>
                   ) : (
                     <div style={{ display: 'grid', gridTemplateColumns: `repeat(${botoes.length}, minmax(0, 1fr))`, gap: 8 }}>
@@ -525,8 +530,9 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
                       })}
                     </div>
                   )}
-                  {local === true && <span style={{ fontSize: 12, color: NX.mudo, textAlign: 'center' }}>Disjuntor em modo local: comando remoto bloqueado.</span>}
-                  {seletoraZero && <span style={{ fontSize: 12, color: NX.mudo, textAlign: 'center' }}>Seletora em DESLIGADO: o fechamento está bloqueado no painel (abrir continua funcionando).</span>}
+                  {semComunicacao && <span style={{ fontSize: 12, color: NX.mudo, textAlign: 'center' }}>Sem comunicação com o relé: comando bloqueado até a leitura voltar.</span>}
+                  {local === true && !semComunicacao && <span style={{ fontSize: 12, color: NX.mudo, textAlign: 'center' }}>Disjuntor em modo local: comando remoto bloqueado.</span>}
+                  {seletoraZero && !semComunicacao && <span style={{ fontSize: 12, color: NX.mudo, textAlign: 'center' }}>Seletora em DESLIGADO: o fechamento está bloqueado no painel (abrir continua funcionando).</span>}
                   {ultimo && <span style={{ fontSize: 12, fontWeight: 700, color: ultimo.ok ? NX.ok : NX.bad }}>{ultimo.texto}</span>}
                 </>
               )}

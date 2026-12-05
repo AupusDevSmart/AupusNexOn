@@ -115,13 +115,16 @@ Campo `mola_carregada` (1/0). O URP6000 **não** publica mola → mostrar "—".
 
 ## 3. Regras dos botões
 
+Avaliar **nesta ordem** (a primeira que casar vale):
+
 | Situação | Comportamento |
 |---|---|
+| **Sem comunicação** com o relé (§4: leitura > 5 min ou nenhuma) | **Nenhum comando**: botão único desabilitado "Comando indisponível" + texto "Sem comunicação com o relé: comando bloqueado até a leitura voltar." Vale para Abrir, Fechar e Reset |
 | Seletora em **Local** | Nenhum botão; mostrar "Modo local — comando remoto bloqueado" |
 | Seletora em **Desligado** | **Fechar desabilitado** ("o fechamento está bloqueado no painel"); **Abrir continua liberado** (trip não passa pela seletora) |
 | Posição Fechado | Só **Abrir** |
 | Posição Aberto | Só **Fechar** |
-| Posição indefinida / sem comunicação | Abrir e Fechar |
+| Posição indefinida (0/0 ou 1/1, **com** comunicação) | Abrir e Fechar |
 | Usuário sem capacidade `comandar` | Nenhum botão |
 
 Sempre com diálogo de confirmação antes de enviar. Após sucesso, reler a telemetria do relé em ~1,2 s, 3 s e 6 s (o relé publica a posição nova logo após a manobra).
@@ -136,7 +139,8 @@ Antes, se a TON/relé caía, o símbolo e a ficha continuavam mostrando a **últ
   - **símbolo do DJ no unifilar: cinza** (mesma cor de "indeterminado");
   - **ficha:** status **"Sem comunicação"**, texto `Relé sem leitura há X · última posição: Fechado`;
   - posição exibida como `Fechado?` em cinza;
-  - seletora, mola e proteções **não** são exibidas a partir do dado velho.
+  - seletora, mola e proteções **não** são exibidas a partir do dado velho;
+  - **comandos bloqueados** (ver §3) — sem leitura não dá para confirmar seletora nem posição, e a TON provavelmente não responde.
 - ⚠️ `timestamp_dados` pode vir **sem fuso**; ele é UTC. Na web: se não tiver `Z`/offset, trocar o espaço por `T` e acrescentar `Z` antes de fazer o parse.
 
 Cores do símbolo do DJ (inalteradas, só ganhou o caso novo): fechado = vermelho `#ef4444`, aberto = verde `#22c55e`, indeterminado / sem fonte / **sem comunicação** = cinza `#9ca3af`.
@@ -211,7 +215,7 @@ Latência esperada ponta a ponta: típico 3–6 s, pior caso ~11 s.
 - [ ] Botões resolvidos pelo **nome do ponto** (Abrir / Fechar / Reset), sem depender de `bo_numero`/`ton_id`.
 - [ ] Seletora Local / Remoto / **Desligado** pelos campos do relé.
 - [ ] **Fechar desabilitado** em Desligado; **nenhum comando** em Local.
-- [ ] Leitura do relé > 5 min → **Sem comunicação**, símbolo **cinza**, sem seletora/proteções do dado velho.
+- [ ] Leitura do relé > 5 min → **Sem comunicação**, símbolo **cinza**, sem seletora/proteções do dado velho e **sem nenhum comando** (Abrir/Fechar/Reset desabilitados).
 - [ ] `timestamp_dados` sem fuso tratado como **UTC**.
 - [ ] Quadro **Proteções atuadas** + status "Proteção atuada".
 - [ ] Botão **Reset do relé** (quando houver ponto Reset) + dica quando não houver.
