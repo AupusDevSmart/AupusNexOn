@@ -494,7 +494,9 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
                       <span style={{ color: NX.mudo, fontVariantNumeric: 'tabular-nums' }}>{p.fases.length ? `Fase ${p.fases.join(', ')}` : 'atuada'}</span>
                     </span>
                   ))}
-                  {podeComandar && (cmdReset ? (
+                  {podeComandar && (local === true ? (
+                    <span style={{ fontSize: 12, color: NX.mudo }}>Em modo local o reset é feito no painel/relé (tecla R) — reset remoto bloqueado.</span>
+                  ) : cmdReset ? (
                     <button type="button" disabled={!!enviando} onClick={() => setConfirmando('Reset')} style={s.cmd(enviando ? 'busy' : 'outline')}>
                       {enviando === 'Reset' ? 'Executando…' : 'Reset do relé'}
                     </button>

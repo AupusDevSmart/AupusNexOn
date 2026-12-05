@@ -120,7 +120,7 @@ Avaliar **nesta ordem** (a primeira que casar vale):
 | Situação | Comportamento |
 |---|---|
 | **Sem comunicação** com o relé (§4: leitura > 5 min ou nenhuma) | **Nenhum comando**: botão único desabilitado "Comando indisponível" + texto "Sem comunicação com o relé: comando bloqueado até a leitura voltar." Vale para Abrir, Fechar e Reset |
-| Seletora em **Local** | Nenhum botão; mostrar "Modo local — comando remoto bloqueado" |
+| Seletora em **Local** | Nenhum botão — **inclusive o Reset do relé**; mostrar "Modo local — comando remoto bloqueado" |
 | Seletora em **Desligado** | **Fechar desabilitado** ("o fechamento está bloqueado no painel"); **Abrir continua liberado** (trip não passa pela seletora) |
 | Posição Fechado | Só **Abrir** |
 | Posição Aberto | Só **Fechar** |
@@ -178,6 +178,7 @@ Quando houver ao menos uma atuada:
 - **Quadro vermelho "Proteções atuadas no relé"** com a lista acima.
 - Dentro do quadro, botão **"Reset do relé"** (com confirmação: "Envia o Reset remoto ao relé (limpa bandeirolas/selo 86 já normalizados).").
   - Aparece só se existir ponto de comando com nome `/reset|rearm/i` no bundle **e** o usuário puder comandar.
+  - **Seletora em Local → sem botão**; mostrar "Em modo local o reset é feito no painel/relé (tecla R) — reset remoto bloqueado." (Em Desligado o reset continua liberado, igual ao Abrir.)
   - Se o ponto não existir, mostrar a dica: *"Para resetar daqui: crie um ponto de comando 'Reset' neste disjuntor e vincule em Configurar I/O do relé → 'Resetar LEDs' (Reset remoto)."*
 - Nota fixa no quadro: *"O reset só limpa o que já normalizou — se a condição continuar (ex.: tensão ainda abaixo do ajuste do 27), a proteção volta a atuar."*
 
@@ -218,6 +219,6 @@ Latência esperada ponta a ponta: típico 3–6 s, pior caso ~11 s.
 - [ ] Leitura do relé > 5 min → **Sem comunicação**, símbolo **cinza**, sem seletora/proteções do dado velho e **sem nenhum comando** (Abrir/Fechar/Reset desabilitados).
 - [ ] `timestamp_dados` sem fuso tratado como **UTC**.
 - [ ] Quadro **Proteções atuadas** + status "Proteção atuada".
-- [ ] Botão **Reset do relé** (quando houver ponto Reset) + dica quando não houver.
+- [ ] Botão **Reset do relé** (quando houver ponto Reset e a seletora **não** estiver em Local) + dica quando não houver.
 - [ ] Polling de ~5 s na ficha aberta + releitura pós-comando.
 - [ ] Mensagens de erro do comando por HTTP status (504/502/503/400/403).
