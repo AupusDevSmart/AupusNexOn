@@ -237,6 +237,8 @@ Referência: `medicaoNormalizada()` em `DisjuntorSheet.tsx`.
 
 ## 7. Só para contexto (nada a fazer no app)
 
+- **Alarmes de proteção (07/12):** cada proteção atuada no relé (e o 86 do painel pelo RL2) vira um **alarme ativo** em `logs_mqtt` (`tipo = 'alerta'`, `dados_snapshot.kind = 'protecao_rele'`, `dados_snapshot.codigo` = `27`, `51`, `86`, `86_painel`, `fba`…), severidade CRITICA (falha de bobina = ALTA), mensagem tipo `Rele: 27 · Subtensão atuada (fases A, B, C)`. Resolve sozinho quando a bandeirola volta a 0. Vem pelo **mesmo endpoint de alarmes** que o app já usa — só confirmar que aparece.
+
 - **Catálogo URP6000:** `sel_local` = bit 1 e `sel_remoto` = bit 2 do reg 0779 (XB2 = LOCAL, XB3 = REMOTO, fiação da GYN).
 - **Saída provisória "Fechar DIRETO no RL3"** (coil 42, pulso 1 s): enquanto o 27 estiver atuado o relé bloqueia o CLOSE normal; esse comando aciona o RL3 direto. Para o app é transparente — continua sendo o ponto "Fechar".
 - **Configurar I/O do relé:** passou a gravar a duração do pulso (`rearm_ms`) da saída do catálogo.
