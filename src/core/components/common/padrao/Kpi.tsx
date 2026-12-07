@@ -1,6 +1,8 @@
 import type { ComponentType, ReactNode } from 'react';
 import { cn } from '@/core/lib/utils';
 import { Skeleton } from '@/core/components/ui/skeleton';
+import { Info } from 'lucide-react';
+import { ComDica } from '@/components/ui/com-dica';
 import { classeTom, type Tom } from './tom';
 
 export interface KpiProps {
@@ -16,17 +18,20 @@ export interface KpiProps {
   /** Clicável: filtra a tela pelo indicador. */
   onClick?: () => void;
   ativo?: boolean;
+  /** Explica o indicador ao passar o mouse (ou tocar) no card. */
+  dica?: ReactNode;
   className?: string;
 }
 
 /** Indicador numérico do padrão NexON. Use dentro de `KpiFaixa`. */
-export function Kpi({ rotulo, valor, unidade, detalhe, icone: Icone, tom, carregando, onClick, ativo, className }: KpiProps) {
+export function Kpi({ rotulo, valor, unidade, detalhe, icone: Icone, tom, carregando, onClick, ativo, dica, className }: KpiProps) {
   const pintado = tom && tom !== 'neutro';
   const conteudo = (
     <>
       <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
         {Icone && <Icone className={cn('h-3.5 w-3.5 shrink-0', pintado && 'nx-tom-texto')} />}
         <span className="truncate">{rotulo}</span>
+        {dica && <Info className="ml-auto h-3.5 w-3.5 shrink-0 opacity-60" aria-hidden />}
       </div>
       {carregando ? (
         <Skeleton className="mt-2 h-7 w-16" />
@@ -47,12 +52,18 @@ export function Kpi({ rotulo, valor, unidade, detalhe, icone: Icone, tom, carreg
   );
   if (onClick) {
     return (
+      <ComDica dica={dica} lado="bottom">
       <button type="button" onClick={onClick} aria-pressed={ativo} className={cn(base, 'transition-colors hover:bg-muted/40')}>
         {conteudo}
       </button>
+      </ComDica>
     );
   }
-  return <div className={base}>{conteudo}</div>;
+  return (
+    <ComDica dica={dica} lado="bottom">
+      <div className={cn(base, dica && 'cursor-help')} tabIndex={dica ? 0 : undefined}>{conteudo}</div>
+    </ComDica>
+  );
 }
 
 /** Faixa de indicadores no topo da tela: 2 colunas no celular, até `colunas` no desktop. */
