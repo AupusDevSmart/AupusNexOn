@@ -160,8 +160,7 @@ export function SelecionarUnidadePage() {
     const todas = Object.values(unidadesByPlanta).flat();
     const ativas = todas.filter((u) => statusCasa(u, "ativo")).length;
     const inativas = todas.filter((u) => statusCasa(u, "inativo")).length;
-    const potencia = todas.reduce((t, u) => t + (Number(u.potencia) || 0), 0);
-    return { unidades: todas.length, ativas, inativas, potencia };
+    return { ativas, inativas };
   }, [unidadesByPlanta]);
   const unidadesCarregando =
     loadingPlantas || plantas.some((p) => unidadesByPlanta[p.id] === undefined);
@@ -326,12 +325,9 @@ export function SelecionarUnidadePage() {
             <BotaoAtualizar onClick={loadPlantas} carregando={loadingPlantas} />
           </div>
 
-          <KpiFaixa colunas={4}>
+          <KpiFaixa colunas={3}>
             <Kpi rotulo="Plantas" icone={Factory} valor={plantas.length} carregando={loadingPlantas}
               dica="Plantas (clientes ou locais) que você pode ver. Abra uma na lista para escolher a unidade." />
-            <Kpi rotulo="Unidades" icone={Zap} valor={indicadores.unidades} carregando={unidadesCarregando}
-              dica="Total de unidades somando todas as plantas, e a potência instalada delas."
-              detalhe={indicadores.potencia > 0 ? `${indicadores.potencia.toLocaleString("pt-BR")} kW no total` : undefined} />
             <Kpi rotulo="Ativas" icone={CircleCheck} valor={indicadores.ativas} carregando={unidadesCarregando}
               dica="Unidades em operação. Clique para mostrar só as plantas com unidade ativa."
               onClick={() => setTela((t) => ({ ...t, status: status === "ativo" ? "" : "ativo", page: 1 }))}
