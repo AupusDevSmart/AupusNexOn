@@ -238,15 +238,6 @@ export function SelecionarUnidadePage() {
         </div>
       ),
     },
-    {
-      key: "unidades",
-      label: "Unidades",
-      className: "w-28 text-center",
-      render: (planta) =>
-        unidadesByPlanta[planta.id]
-          ? <span className="font-semibold tabular-nums">{unidadesByPlanta[planta.id].length}</span>
-          : <Skeleton className="mx-auto h-4 w-6" />,
-    },
   ];
 
   // Unidades da planta aberta: clicar abre o sinóptico da unidade.
@@ -336,13 +327,17 @@ export function SelecionarUnidadePage() {
           </div>
 
           <KpiFaixa colunas={4}>
-            <Kpi rotulo="Plantas" icone={Factory} valor={plantas.length} carregando={loadingPlantas} />
+            <Kpi rotulo="Plantas" icone={Factory} valor={plantas.length} carregando={loadingPlantas}
+              dica="Plantas (clientes ou locais) que você pode ver. Abra uma na lista para escolher a unidade." />
             <Kpi rotulo="Unidades" icone={Zap} valor={indicadores.unidades} carregando={unidadesCarregando}
+              dica="Total de unidades somando todas as plantas, e a potência instalada delas."
               detalhe={indicadores.potencia > 0 ? `${indicadores.potencia.toLocaleString("pt-BR")} kW no total` : undefined} />
             <Kpi rotulo="Ativas" icone={CircleCheck} valor={indicadores.ativas} carregando={unidadesCarregando}
+              dica="Unidades em operação. Clique para mostrar só as plantas com unidade ativa."
               onClick={() => setTela((t) => ({ ...t, status: status === "ativo" ? "" : "ativo", page: 1 }))}
               ativo={status === "ativo"} />
             <Kpi rotulo="Inativas" icone={CircleOff} valor={indicadores.inativas} carregando={unidadesCarregando}
+              dica="Unidades desativadas no cadastro. Clique para mostrar só as plantas com unidade inativa."
               tom={indicadores.inativas > 0 ? "aviso" : undefined}
               onClick={() => setTela((t) => ({ ...t, status: status === "inativo" ? "" : "inativo", page: 1 }))}
               ativo={status === "inativo"} />
