@@ -19,6 +19,10 @@
 //        BOMBA REMOTA (03/12/2026, Pivo 11): a bomba fica em OUTRA TON (bombeamento). A sequencia segue aqui;
 //        ligar/desligar a bomba vira "rN pulse <ms>" por LoRa (TON -> TON, repetido ate' o ack). Sem ack:
 //        alerta 8 (bomba sem resposta) e segue tentando — NAO desliga o pivo (decisao 03/12). NVS "rb*".
+//        pulso_ms = 0 -> BOMBA MANTIDA (08/12/2026, Pivo 11: o cabo unico de ligar/seguranca rompeu e a
+//        BO01 da TON da bomba entrou no lugar dele): ligar = "rN on 90" (alta), parar/seguranca = "rN off";
+//        bo_desliga pode ser 0. Com a bomba ligada renova o "on 90" a cada 30 s: se o radio ou esta TON
+//        sumirem, a TON da bomba derruba a BO sozinha em 90 s (o cabo era fail-safe; o radio nao e').
 //   pivo desligar | pivo perc <permil> | pivo canhao <0|1> [f <de> <ate> ...] (sem f = mantem os trechos) | pivo status | pivo mostrar
 // Segurança (BI5): normal = 1 (spec); 0 ou sem sinal = atuou.
 // Compatibilidade (sequencia ainda no servidor, ate' a Fase 3): com a sequencia local PARADA,
@@ -65,7 +69,12 @@ static unsigned long _rb_env_ms = 0;     // ultimo envio
 static unsigned long _rb_ini_ms = 0;     // inicio do envio pendente
 static uint8_t  _rb_tent = 0;
 static bool     _rb_alerta = false;
-static bool _rbAtiva() { return _rb_mac[0] && _rb_liga && _rb_desl; }
+static bool _rbAtiva() { return _rb_mac[0] && _rb_liga && (_rb_desl || _rb_pulso == 0); }
+// Bomba MANTIDA (pulso 0): "on <vida>" e' renovado enquanto a bomba deve rodar; a outra TON desliga
+// sozinha se passar <vida> s sem renovar (fail-safe do cabo de seguranca que a BO substitui).
+#define RB_VIDA_S     90
+#define RB_RENOVA_MS  30000UL
+static unsigned long _rb_renova_ms = 0;  // ultimo "on" (envio ou renovacao) da bomba mantida
 enum { BI_PRESSAO = 0, BI_TENSAO, BI_GIR_DIR, BI_GIR_ESQ, BI_SEGURANCA, BI_CANHAO };
 #define PIVO_IO_MAX 8
 
@@ -311,7 +320,7 @@ void pivo_init() {
         _salvarAtivo(false);
     }
     Serial.printf("[PIVO] init: BO ligado=%u\n", _bo_lig);
-    if (_rbAtiva()) Serial.printf("[PIVO] init: bomba REMOTA em %s (liga r%u, desliga r%u, pulso %u ms)%s\n",
+    if (_rbAtiva()) Serial.printf("[PIVO] init: bomba REMOTA em %s (liga r%u, desliga r%u, pulso %u ms; 0 = mantida)%s\n",
         _rb_mac, _rb_liga, _rb_desl, _rb_pulso, _rb_conf == 1 ? " - estava ligada: desliga se o pivo nao retomar" : "");
     Serial.printf("[PIVO] init: cfg=%d BO %u/%u/%u/%u/%u/%u BI %u/%u/%u/%u/%u/%u inv=0x%02X enc=%lu%s\n",
         _cfg_ok, _bo[0], _bo[1], _bo[2], _bo[3], _bo[4], _bo[5], _bi[0], _bi[1], _bi[2], _bi[3], _bi[4], _bi[5],
@@ -429,6 +438,7 @@ void pivo_lora_ack(const char* cmd_id, const char* status) {
     Serial.printf("[PIVO] bomba remota: %s confirmado pela %s (%s)\n", _rb_quer ? "LIGAR" : "DESLIGAR", _rb_mac, status ? status : "?");
     if (!ok) return;   // erro na outra TON: segue repetindo (e em alerta)
     _rbGravarConf(_rb_quer);
+    if (_rb_quer == 1) _rb_renova_ms = millis() ? millis() : 1;
     _rb_quer = -1;
     _rb_alerta = false;
     pivo_publicar_agora();
@@ -442,6 +452,19 @@ static void _rbTick(bool quer, unsigned long now) {
     int8_t q = quer ? 1 : 0;
     // Ja' esta' assim. Estado desconhecido (-1) e parado: NAO manda desligar — a bomba e' do
     // bombeamento e pode estar com o outro pivo (Pivo 3); so' desliga o que esta TON ligou.
+    const bool mant = _rb_pulso == 0;
+    if (mant && _rb_quer < 0 && _rb_conf == 1 && q == 1) {
+        // Mantida e ligada (confirmado): renova a vida da BO na outra TON. Sem ack (a proxima vem
+        // em 30 s e a vida e' 90 s: perde 2 seguidas antes de cair).
+        if (_rb_renova_ms && now - _rb_renova_ms < RB_RENOVA_MS) return;
+        _rb_renova_ms = now ? now : 1;
+        char rc[24], rid[16];
+        snprintf(rc, sizeof(rc), "r%u on %u", (unsigned)_rb_liga, (unsigned)RB_VIDA_S);
+        snprintf(rid, sizeof(rid), "pv%06lx", (unsigned long)(esp_random() & 0xFFFFFF));
+        bool foi = pivo_lora_cmd && pivo_lora_cmd(_rb_mac, rid, rc);
+        Serial.printf("[PIVO] bomba remota: renova -> %s \"%s\"%s\n", _rb_mac, rc, foi ? "" : " (sem LoRa nesta TON)");
+        return;
+    }
     if (_rb_quer < 0 && (_rb_conf == q || (_rb_conf < 0 && !q))) return;
     if (_rb_quer != q) {                                   // pedido novo (ou mudou no meio do envio)
         _rb_quer = q;
@@ -460,7 +483,8 @@ static void _rbTick(bool quer, unsigned long now) {
         return;
     }
     char c[24];
-    snprintf(c, sizeof(c), "r%u pulse %u", (unsigned)(q ? _rb_liga : _rb_desl), (unsigned)_rb_pulso);
+    if (mant) snprintf(c, sizeof(c), q ? "r%u on %u" : "r%u off", (unsigned)_rb_liga, (unsigned)RB_VIDA_S);
+    else snprintf(c, sizeof(c), "r%u pulse %u", (unsigned)(q ? _rb_liga : _rb_desl), (unsigned)_rb_pulso);
     if (_rb_tent < 255) _rb_tent++;
     char idt[16];
     snprintf(idt, sizeof(idt), "%s-%u", _rb_id, (unsigned)_rb_tent);
@@ -791,7 +815,9 @@ int pivo_cmd(const String& cmd, char* msg, size_t sz) {
             const char* ds = strtok_r(nullptr, " ", &sv2);
             const char* ps = strtok_r(nullptr, " ", &sv2);
             int li = ls ? atoi(ls) : 0, di = ds ? atoi(ds) : 0, pi = ps ? atoi(ps) : 1000;
-            if (strlen(mac) != 17 || li < 1 || li > 16 || di < 1 || di > 16 || li == di || pi < 100 || pi > 10000)
+            // pulso 0 = bomba MANTIDA: bo_desliga opcional (0)
+            bool okp = pi == 0 ? (di >= 0 && di <= 16) : (di >= 1 && di <= 16 && pi >= 100 && pi <= 10000);
+            if (strlen(mac) != 17 || li < 1 || li > 16 || !okp || li == di)
                 return _erro(msg, sz, "pivo_bomba_invalido");
             snprintf(nm, sizeof(nm), "%s", mac);
             for (char* q = nm; *q; q++) *q = toupper((unsigned char)*q);

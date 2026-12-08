@@ -9201,7 +9201,18 @@ ${spec.wifi ? `    // Caixa-preta: publica o anel inteiro em <base>/log
         }
         bool on = cmd.indexOf("on") >= 0;
         _relay_pulse_off_at[n] = 0;
+        // "rN on <s>" (08/12/2026, bomba do Pivo 11 por LoRa): liga e DESLIGA SOZINHO se nao vier
+        // outro "on" em <s> segundos (fail-safe: a BO substitui um cabo de seguranca; radio ou TON
+        // de origem sumindo = bomba para). "rN on" sem numero = mantido como sempre.
+        long vida = on ? cmd.substring(cmd.lastIndexOf(' ') + 1).toInt() : 0;
+        if (vida > 0 && (vida < 5 || vida > 3600)) { snprintf(result_msg, msg_sz, "vida_invalida"); return false; }
         relay_set(n, on);
+        if (vida > 0) {
+            _relay_pulse_off_at[n] = millis() + (unsigned long)vida * 1000UL;
+            if (!_relay_pulse_off_at[n]) _relay_pulse_off_at[n] = 1;
+            snprintf(result_msg, msg_sz, "rele_%c_on_%lds", cmd[1], vida);
+            return true;
+        }
         snprintf(result_msg, msg_sz, "rele_%c_%s", cmd[1], on ? "on" : "off");
         return true;
 `;
