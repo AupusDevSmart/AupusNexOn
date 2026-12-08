@@ -19,6 +19,7 @@ import { CamerasService } from '../../services/cameras.service';
 import type { Agente, EstadoComandoAparelho } from '../../types';
 import { versaoMaior } from '../../utils/agentes';
 import { mensagemErro } from '../../utils/erros';
+import { ApagarInstalacao } from './ApagarInstalacao';
 
 type Tipo = 'atualizar' | 'reiniciar' | 'logs';
 const FIM = new Set(['ok', 'erro', 'expirado']);
@@ -103,7 +104,8 @@ export function AcoesAparelho({ agente, admin, online }: { agente: Agente; admin
           Reiniciar
         </Button>
       )}
-      {!online && <span className="text-xs text-muted-foreground">Ações liberam quando o aparelho estiver online.</span>}
+      {admin && <ApagarInstalacao agente={agente} />}
+      {!online && <span className="text-xs text-muted-foreground">Atualizar, reiniciar e registros liberam quando o aparelho estiver online.</span>}
 
       <AlertDialog open={!!confirmar} onOpenChange={(o) => !o && setConfirmar(null)}>
         <AlertDialogContent>

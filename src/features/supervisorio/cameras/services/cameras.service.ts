@@ -241,6 +241,15 @@ export const CamerasService = {
     return lista<CameraDescoberta>(data);
   },
 
+  /** NEXON-179: apaga aparelho, câmeras, eventos e arquivos (só admin; `confirmarNome` = nome do aparelho). */
+  async apagarInstalacao(
+    id: string,
+    confirmarNome: string,
+  ): Promise<{ apagado: boolean; cameras: number; eventos: number; comandos: number; descobertas: number; arquivos: number }> {
+    const { data } = await api.post(`/cameras/agentes/${id.trim()}/apagar-instalacao`, { confirmar_nome: confirmarNome });
+    return unwrap(data);
+  },
+
   async removerAgente(id: string): Promise<void> {
     await api.delete(`/cameras/agentes/${id.trim()}`);
   },
