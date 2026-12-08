@@ -224,8 +224,26 @@ export interface Agente {
   cameras: number;
   /** Câmeras que o agente achou na rede e ainda não foram cadastradas (NEXON-108). */
   descobertas_pendentes?: number;
+  /** Memória e armazenamento do último contato (NEXON-179); null = aparelho ainda não mandou. */
+  sistema?: SistemaAgente | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface DiscoAgente {
+  total_gb: number;
+  usado_gb: number;
+  livre_gb: number;
+}
+
+/** Memória (RAM) e armazenamento do Raspberry, como a API devolve em `sistema` (NEXON-179). */
+export interface SistemaAgente {
+  memoria: { total_mb: number; usada_mb: number; disponivel_mb: number } | null;
+  /** Cartão microSD ou pendrive do sistema. */
+  armazenamento: DiscoAgente | null;
+  /** HD/SSD USB da gravação, quando é outro disco. */
+  hd: DiscoAgente | null;
+  em: string | null;
 }
 
 /** Instalação feita pelo computador (relato do instalador, NEXON-108). */
