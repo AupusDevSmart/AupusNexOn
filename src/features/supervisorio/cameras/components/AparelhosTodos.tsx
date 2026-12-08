@@ -23,6 +23,7 @@ import type { AgenteGlobal } from '../types';
 import { agenteEmContato, versaoMaior } from '../utils/agentes';
 import { mensagemErro } from '../utils/erros';
 import { AcoesAparelho } from './config/AcoesAparelho';
+import { RecursosAparelho } from './config/RecursosAparelho';
 import { BotaoAtualizar, EstadoErro, EstadoVazio, Kpi, KpiFaixa, StatusBadge } from '@/core/components/common/padrao';
 
 type Filtro = 'todos' | 'online' | 'offline' | 'desatualizados';
@@ -217,7 +218,7 @@ function LinhaAparelho({ a, online, atrasado }: { a: AgenteGlobal; online: boole
   return (
     <li className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:gap-6">
       <div className="flex min-w-0 flex-1 items-start gap-3">
-        <div className="flex min-w-0 flex-col gap-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
           <p className="truncate text-sm font-semibold">
             {a.unidade_nome ?? 'Usina não encontrada'}
             {a.unidade_excluida && <span className="font-normal text-muted-foreground"> (usina excluída)</span>}
@@ -234,6 +235,7 @@ function LinhaAparelho({ a, online, atrasado }: { a: AgenteGlobal; online: boole
               versão {a.versao ?? '?'}
             </StatusBadge>
           </div>
+          <RecursosAparelho sistema={a.sistema} className="mt-1" />
         </div>
       </div>
       <div className="lg:shrink-0">

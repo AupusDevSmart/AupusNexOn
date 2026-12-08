@@ -25,6 +25,7 @@ import { mensagemErro } from '../../utils/erros';
 import { agenteEmContato } from '../../utils/agentes';
 import { useUserStore } from '@/store/useUserStore';
 import { AcoesAparelho } from './AcoesAparelho';
+import { RecursosAparelho } from './RecursosAparelho';
 import { DialogAdicionarAparelho } from './DialogAdicionarAparelho';
 import { etapaGuardada } from '../../utils/assistente-raspberry';
 import { AssistenteRaspberry } from './AssistenteRaspberry';
@@ -172,6 +173,7 @@ export function SecaoAgentes({ unidadeId, unidadeNome }: { unidadeId: string; un
                   <Trash2 aria-hidden />
                 </Button>
                 </div>
+                <RecursosAparelho sistema={a.sistema} />
                 <AcoesAparelho agente={a} admin={admin} online={vivo} />
               </li>
             );
