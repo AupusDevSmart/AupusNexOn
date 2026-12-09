@@ -15,7 +15,7 @@ import { exibirCpfCnpj } from '@/lib/documentos';
 const FILTROS_INICIAIS = { search: '', page: 1, limit: POR_PAGINA_PADRAO };
 
 const filtrosConfig: FilterConfig[] = [
-  { key: 'search', label: 'Buscar', type: 'search', placeholder: 'Buscar por conta, CPF/CNPJ ou super usuário...' },
+  { key: 'search', label: 'Buscar', type: 'search', placeholder: 'Buscar por proprietário, CPF/CNPJ ou e-mail...' },
 ];
 const semAcento = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -24,7 +24,7 @@ const numero = (n: number) => <span className="text-sm tabular-nums">{n ?? 0}</s
 const colunas: TableColumn<ContaResumo>[] = [
   {
     key: 'nome',
-    label: 'Conta',
+    label: 'Proprietário',
     primaryOnMobile: true,
     render: (c) => (
       <div className="min-w-0">
@@ -38,7 +38,7 @@ const colunas: TableColumn<ContaResumo>[] = [
   },
   {
     key: 'titular',
-    label: 'Super usuário',
+    label: 'Acesso',
     render: (c) => (
       <div className="min-w-0 text-sm">
         <span className="block truncate max-w-56" title={c.titular_nome}>{c.titular_nome}</span>
@@ -82,7 +82,7 @@ export function ContasLista({ onAbrir, abas }: { onAbrir: (id: string) => void; 
         title="Usuários e permissões"
         icon={Users}
         count={carregando && contas.length === 0 ? undefined : filtradas.length}
-        description="Cada cliente (fazenda, condomínio) é uma conta. Cadastrar um proprietário em Todos os usuários cria a conta dele."
+        description="Cada cliente (fazenda, condomínio) é um proprietário, com os próprios administradores, operadores e moradores. Quem é cadastrado como proprietário em Todos os usuários aparece aqui."
         actions={abas}
       />
       <div className="flex flex-col lg:flex-row gap-3 mb-6 lg:items-start">
@@ -106,8 +106,8 @@ export function ContasLista({ onAbrir, abas }: { onAbrir: (id: string) => void; 
         onView={(c) => onAbrir(c.id)}
         error={erro && contas.length === 0 ? erro : undefined}
         onRetry={() => void recarregar()}
-        emptyMessage={busca ? `Nenhuma conta encontrada para "${busca}".` : 'Nenhuma conta cadastrada.'}
-        emptyDescription={busca ? undefined : 'Cadastre um proprietário em Todos os usuários para criar a conta dele.'}
+        emptyMessage={busca ? `Nenhum proprietário encontrado para "${busca}".` : 'Nenhum proprietário cadastrado.'}
+        emptyDescription={busca ? undefined : 'Cadastre um proprietário em Todos os usuários.'}
         emptyIcon={<Building2 className="h-8 w-8 text-muted-foreground/50" />}
         emptyAction={
           busca ? (

@@ -45,7 +45,7 @@ export function EditarContaDialog({
   const salvar = async () => {
     if (!conta) return;
     if (!nome.trim()) {
-      toast({ title: 'Informe o nome da conta.', variant: 'destructive' });
+      toast({ title: 'Informe o nome.', variant: 'destructive' });
       return;
     }
     const erroDoc = erroCpfCnpj(documento);
@@ -56,7 +56,7 @@ export function EditarContaDialog({
     setSalvando(true);
     try {
       const d = await ContasApi.atualizar(conta.id, { nome: nome.trim(), documento: somenteDigitos(documento) || null });
-      toast({ title: 'Conta atualizada' });
+      toast({ title: 'Proprietário atualizado' });
       onSalvo(d);
     } catch (e) {
       toast({ title: 'Não foi possível salvar', description: mensagemDoErro(e, 'Tente de novo.'), variant: 'destructive' });
@@ -69,8 +69,8 @@ export function EditarContaDialog({
     <Dialog open={!!conta} onOpenChange={(o) => !o && !salvando && onFechar()}>
       <DialogContent className={classeDialog}>
         <DialogHeader>
-          <DialogTitle>Editar conta</DialogTitle>
-          <DialogDescription>O nome aparece para todos os usuários desta conta.</DialogDescription>
+          <DialogTitle>Editar proprietário</DialogTitle>
+          <DialogDescription>O nome aparece para todos os usuários deste proprietário.</DialogDescription>
         </DialogHeader>
         <fieldset disabled={salvando} className="space-y-4 min-w-0">
           <div className="space-y-2">
@@ -122,7 +122,7 @@ export function PlantasAdminDialog({
   const salvar = async () => {
     if (!membro) return;
     if (marcadas.length === 0) {
-      toast({ title: 'Escolha ao menos uma planta.', description: 'Para tirar todo o acesso, remova o administrador da conta.', variant: 'destructive' });
+      toast({ title: 'Escolha ao menos uma planta.', description: 'Para tirar todo o acesso, remova o administrador.', variant: 'destructive' });
       return;
     }
     setSalvando(true);
@@ -142,7 +142,7 @@ export function PlantasAdminDialog({
       <DialogContent className={classeDialog}>
         <DialogHeader>
           <DialogTitle>Plantas de {membro?.nome}</DialogTitle>
-          <DialogDescription>Nessas plantas ele tem os mesmos poderes do super usuário.</DialogDescription>
+          <DialogDescription>Nessas plantas ele tem os mesmos poderes do proprietário.</DialogDescription>
         </DialogHeader>
         <fieldset disabled={salvando} className="grid gap-2 min-w-0 max-h-72 overflow-y-auto">
           {plantas.map((p) => (
@@ -151,7 +151,7 @@ export function PlantasAdminDialog({
               <span className="truncate">{p.nome}</span>
             </label>
           ))}
-          {plantas.length === 0 && <p className="text-sm text-muted-foreground">Esta conta ainda não tem plantas.</p>}
+          {plantas.length === 0 && <p className="text-sm text-muted-foreground">Este proprietário ainda não tem plantas.</p>}
         </fieldset>
         <DialogFooter className="gap-2">
           <button type="button" className="btn-minimal-outline" onClick={onFechar} disabled={salvando}>
@@ -168,9 +168,9 @@ export function PlantasAdminDialog({
 }
 
 const CONSEQUENCIA: Record<string, string> = {
-  admin: 'Ele deixa de administrar as plantas desta conta.',
-  operador: 'Ele perde o acesso aos equipamentos desta conta.',
-  morador: 'Ele perde o acesso ao carregador desta conta.',
+  admin: 'Ele deixa de administrar as plantas deste proprietário.',
+  operador: 'Ele perde o acesso aos equipamentos deste proprietário.',
+  morador: 'Ele perde o acesso ao carregador deste proprietário.',
 };
 
 /** Confirma tirar alguém da conta. */
@@ -192,7 +192,7 @@ export function RemoverMembroDialog({
     setRemovendo(true);
     try {
       const d = await ContasApi.removerMembro(contaId, membro.id);
-      toast({ title: 'Removido da conta', description: `${membro.nome} não faz mais parte desta conta.` });
+      toast({ title: 'Acesso removido', description: `${membro.nome} não tem mais acesso a este proprietário.` });
       onRemovido(d);
     } catch (e) {
       toast({ title: 'Não foi possível remover', description: mensagemDoErro(e, 'Tente de novo.'), variant: 'destructive' });
@@ -205,7 +205,7 @@ export function RemoverMembroDialog({
     <AlertDialog open={!!membro} onOpenChange={(o) => !o && !removendo && onFechar()}>
       <AlertDialogContent className="w-full max-w-[calc(100vw-2rem)] sm:max-w-lg">
         <AlertDialogHeader>
-          <AlertDialogTitle>Remover {membro?.nome} da conta?</AlertDialogTitle>
+          <AlertDialogTitle>Remover {membro?.nome} deste proprietário?</AlertDialogTitle>
           <AlertDialogDescription>
             {membro ? CONSEQUENCIA[membro.papel] : ''} Se ele não estiver em outra conta, o usuário fica Inativo e não
             consegue mais entrar.
@@ -222,7 +222,7 @@ export function RemoverMembroDialog({
             }}
           >
             {removendo && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-            Remover da conta
+            Remover acesso
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

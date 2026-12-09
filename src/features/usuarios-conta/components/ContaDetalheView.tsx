@@ -75,24 +75,24 @@ export function ContaDetalheView({ contaId, onVoltar }: Props) {
   const descricao = !detalhe
     ? ''
     : detalhe.meu_papel === 'proprietario'
-      ? 'Você é o Super usuário desta conta'
+      ? 'Você é o proprietário'
       : detalhe.meu_papel === 'admin_conta'
-        ? `Você é Administrador desta conta, em ${detalhe.plantas.length} ${detalhe.plantas.length === 1 ? 'planta' : 'plantas'}`
-        : `Super usuário: ${titular?.nome ?? 'não encontrado'} · ${detalhe.plantas.length} ${detalhe.plantas.length === 1 ? 'planta' : 'plantas'}`;
+        ? `Você é Administrador em ${detalhe.plantas.length} ${detalhe.plantas.length === 1 ? 'planta' : 'plantas'}`
+        : `Acesso: ${titular?.email ?? titular?.nome ?? 'não encontrado'} · ${detalhe.plantas.length} ${detalhe.plantas.length === 1 ? 'planta' : 'plantas'}`;
 
   // Esqueleto em <span>: o título fica dentro de <h1>/<span>, onde <div> não pode entrar.
   const esqueleto = (largura: string, altura: string) => (
     <span aria-hidden className={`inline-block max-w-full animate-pulse rounded-md bg-primary/10 align-middle ${altura} ${largura}`} />
   );
-  const titulo = detalhe?.conta.nome || (carregando ? esqueleto('w-56', 'h-7') : 'Conta');
+  const titulo = detalhe?.conta.nome || (carregando ? esqueleto('w-56', 'h-7') : 'Proprietário');
   const icone = onVoltar ? undefined : Users;
 
   if (erro && !detalhe) {
     return (
       <div className="flex flex-col w-full">
-        <TitleCard title="Conta" icon={icone} onBack={onVoltar} backLabel="Voltar para contas" />
+        <TitleCard title="Proprietário" icon={icone} onBack={onVoltar} backLabel="Voltar para proprietários" />
         <div className="rounded-md border bg-card">
-          <EstadoErro mensagem="Não foi possível carregar a conta." detalhe={erro} onTentarDeNovo={() => void recarregar()} />
+          <EstadoErro mensagem="Não foi possível carregar o proprietário." detalhe={erro} onTentarDeNovo={() => void recarregar()} />
         </div>
       </div>
     );
@@ -108,7 +108,7 @@ export function ContaDetalheView({ contaId, onVoltar }: Props) {
         title={titulo}
         icon={icone}
         onBack={onVoltar}
-        backLabel="Voltar para contas"
+        backLabel="Voltar para proprietários"
         description={carregando && !detalhe ? esqueleto('w-72', 'h-4') : descricao}
         actions={
           <>
@@ -208,7 +208,7 @@ export function ContaDetalheView({ contaId, onVoltar }: Props) {
             onCriado={(r) => {
               setNovoAberto(false);
               if (r.existente) {
-                toast({ title: 'Usuário já existia; foi incluído nesta conta', description: r.email });
+                toast({ title: 'Usuário já existia; agora também tem acesso aqui', description: r.email });
               } else {
                 toast({ title: 'Usuário cadastrado', description: `A senha foi enviada para ${r.email}.` });
               }

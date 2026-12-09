@@ -88,9 +88,9 @@ interface Props {
 }
 
 const VAZIO: Record<Props['papel'], string> = {
-  admin: 'Nenhum administrador nesta conta.',
-  operador: 'Nenhum operador nesta conta.',
-  morador: 'Nenhum morador nesta conta.',
+  admin: 'Nenhum administrador cadastrado.',
+  operador: 'Nenhum operador cadastrado.',
+  morador: 'Nenhum morador cadastrado.',
 };
 
 /** Lista de membros de um papel da conta, com busca e as ações da linha. */
@@ -222,7 +222,7 @@ export function MembrosTabela({ papel, membros, plantas, carregando, podeAlocarA
     },
     {
       key: 'remover',
-      label: 'Remover da conta',
+      label: 'Remover acesso',
       icon: <UserMinus className="h-4 w-4 text-destructive" />,
       condition: (m) => m.papel !== 'titular' && m.id !== meuId,
       handler: onRemover,

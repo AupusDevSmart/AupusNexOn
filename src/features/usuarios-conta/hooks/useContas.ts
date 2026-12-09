@@ -19,9 +19,9 @@ export function useContas(ativo = true) {
       if (minha === requisicao.current) setContas(lista);
     } catch (e) {
       if (minha === requisicao.current) {
-        setErro(mensagemDoErro(e, 'Não foi possível carregar as contas.'));
+        setErro(mensagemDoErro(e, 'Não foi possível carregar os proprietários.'));
         toast({
-          title: 'Não foi possível carregar as contas',
+          title: 'Não foi possível carregar os proprietários',
           description: mensagemDoErro(e, 'Tente de novo em instantes.'),
           variant: 'destructive',
         });
@@ -56,7 +56,7 @@ export function useContaDetalhe(contaId: string | null) {
     } catch (e) {
       if (minha === requisicao.current) {
         setDetalhe(null);
-        setErro(mensagemDoErro(e, 'Não foi possível carregar a conta.'));
+        setErro(mensagemDoErro(e, 'Não foi possível carregar o proprietário.'));
       }
     } finally {
       if (minha === requisicao.current) setCarregando(false);
