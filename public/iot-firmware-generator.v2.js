@@ -3886,7 +3886,9 @@ static int _lora_b64_decode(const char* in, size_t in_len, uint8_t* out, size_t 
 // Telemetria binaria ("$B$") so' roteia 1-salto -> a 2+ saltos o firmware avisa.
 #define LORA_GW_DIRECT ${spec.lora_gw_direct ? 1 : 0}
 
-static String _ton2_gw_mac = "";  // MAC do gateway (descoberto na 1a msg recebida)
+static String _ton2_gw_mac = "${(role === 'satellite' && !this._loraAutonomousPush() && this._satelliteHasDevice(spec) && spec.lora_gw_mac) ? cEsc(spec.lora_gw_mac) + '";  // mestre do desenho: sem "*" (mestre de outro projeto nao a descobre); confirma no 1o POLL' : '";  // MAC do gateway (descoberto na 1a msg recebida)'}
+#define LORA_GW_TROCA_MS 300000UL   // mestre calada ha' 5 min -> aceita POLL de outra (troca de placa)
+static unsigned long _gw_poll_ms = 0;   // ultimo POLL da mestre atual (0 = nenhum ainda)
 static unsigned long _lastHeartbeat = 0;
 
 // MESTRE-PUXA: definida no main.cpp (la' tem acesso aos leitores Modbus/TCP/IO).
@@ -4034,13 +4036,30 @@ static void lora_handle_rx(const char* raw) {
         return;
     }
     // "p2p" = outra TON (nao o gateway): nao aprende o MAC dela como gateway.
-    // Troca de mestre (09/12/2026): POLL so' vem da mestre -> se vier de OUTRO MAC, reaprende
-    // (antes ficava preso na mestre antiga ate' reiniciar a satelite).
-    if (from[0] && !(env["p2p"] | 0) && (_ton2_gw_mac.length() == 0 ||
-            (strcmp(env["type"] | "", "poll") == 0 && !_lora_mac_eq(from, _ton2_gw_mac.c_str())))) {
-        const bool _troca = _ton2_gw_mac.length() > 0;
-        _ton2_gw_mac = String(from); _lora_set_gw(from);
-        Serial.printf(_troca ? "[LORA-SAT] Gateway TROCADO: %s\\n" : "[LORA-SAT] Gateway descoberto: %s\\n", from);
+    // Troca de mestre (09/12/2026): POLL so' vem de mestre. POLL de OUTRO MAC so' vira a mestre
+    // se a atual estiver CALADA ha' LORA_GW_TROCA_MS (troca de placa); senao e' mestre de outro
+    // projeto no alcance -> ignora (nao responde, nao troca). Evita a satelite alternar entre 2 mestres.
+    if (from[0] && !(env["p2p"] | 0)) {
+        const bool _ehPoll = strcmp(env["type"] | "", "poll") == 0;
+        if (_ton2_gw_mac.length() == 0) {
+            _ton2_gw_mac = String(from); _lora_set_gw(from);
+            if (_ehPoll) _gw_poll_ms = millis() ? millis() : 1;
+            Serial.printf("[LORA-SAT] Gateway descoberto: %s\\n", from);
+        } else if (_lora_mac_eq(from, _ton2_gw_mac.c_str())) {
+            if (_ehPoll) {
+                if (!_gw_poll_ms) Serial.printf("[LORA-SAT] Gateway confirmado: %s\\n", from);
+                _gw_poll_ms = millis() ? millis() : 1;
+            }
+        } else if (_ehPoll) {
+            const unsigned long _quieto = _gw_poll_ms ? millis() - _gw_poll_ms : millis();
+            if (_quieto < LORA_GW_TROCA_MS) {
+                Serial.printf("[LORA-SAT] POLL de outra mestre %s IGNORADO (mestre %s ativa)\\n", from, _ton2_gw_mac.c_str());
+                return;
+            }
+            Serial.printf("[LORA-SAT] Gateway TROCADO: %s -> %s (antiga calada %lus)\\n", _ton2_gw_mac.c_str(), from, _quieto / 1000UL);
+            _ton2_gw_mac = String(from); _lora_set_gw(from);
+            _gw_poll_ms = millis() ? millis() : 1;
+        }
     }
 
     // MESTRE-PUXA (satellite REATIVO): POLL endereçado a mim. O mestre pergunta;
