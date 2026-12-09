@@ -4786,6 +4786,75 @@ static void _lora_bin_repassar(const char* raw) {
     _lora_safe_send(out);
 }
 
+// ---- REPASSE EDUCADO (09/12/2026) ----
+// Fila curta de repasses AGENDADOS. Cada frame ouvido (que nao e' pra mim) vira 1 slot que so'
+// sai apos LORA_RELAY_MIN_MS + aleatorio; se antes disso eu ouvir (a) a MESMA mensagem repassada
+// por outra TON ou (b) o destino respondendo ao originador (POLL->POLLRESP, cmd->ack: mesmo id),
+// o slot e' cancelado. Chave = cmd_id, ou hash do payload p/ frames sem id (status/heartbeat).
+#define LORA_RELAY_SLOTS  4
+#define LORA_RELAY_MIN_MS 300
+#define LORA_RELAY_JIT_MS 700
+struct LoraRelay {
+    bool on; unsigned long due;
+    char from[18]; char to[18]; char key[44]; char type[10];
+    char buf[LORA_MAX_PAYLOAD + 20];
+};
+static LoraRelay _relay[LORA_RELAY_SLOTS];
+
+static void _relay_chave(JsonDocument& env, const char* cmd_id, char* out, size_t sz) {
+    if (cmd_id && cmd_id[0]) { snprintf(out, sz, "%s", cmd_id); return; }
+    char pb[220];
+    size_t n = serializeJson(env["payload"], pb, sizeof(pb));
+    uint32_t h = 2166136261UL;   // FNV-1a do payload (nao inclui ttl -> igual em todas as copias)
+    for (size_t i = 0; i < n; i++) { h ^= (uint8_t)pb[i]; h *= 16777619UL; }
+    snprintf(out, sz, "h%08lx", (unsigned long)h);
+}
+
+static void _relay_ouviu(const char* from, const char* to, const char* key, const char* type, const char* cmd_id) {
+    for (int i = 0; i < LORA_RELAY_SLOTS; i++) {
+        LoraRelay& r = _relay[i];
+        if (!r.on) continue;
+        if (_lora_mac_eq(from, r.from) && strcmp(key, r.key) == 0 && strcmp(type, r.type) == 0) {
+            r.on = false;
+            Serial.printf("[LORA-SAT] repasse cancelado (outra TON ja' repassou) %s->%s %s\\n", r.from, r.to, r.key);
+        } else if (cmd_id && cmd_id[0] && strcmp(cmd_id, r.key) == 0 &&
+                   _lora_mac_eq(from, r.to) && _lora_mac_eq(to, r.from)) {
+            r.on = false;
+            Serial.printf("[LORA-SAT] repasse cancelado (destino %s respondeu) %s\\n", r.to, r.key);
+        }
+    }
+}
+
+static void _relay_agenda(JsonDocument& env, const char* from, const char* to, const char* key, const char* type, int ttl) {
+    int s = -1;
+    for (int i = 0; i < LORA_RELAY_SLOTS; i++) if (!_relay[i].on) { s = i; break; }
+    if (s < 0) {   // fila cheia: descarta o mais antigo (o mais proximo de sair)
+        s = 0;
+        for (int i = 1; i < LORA_RELAY_SLOTS; i++) if ((long)(_relay[i].due - _relay[s].due) < 0) s = i;
+    }
+    LoraRelay& r = _relay[s];
+    env["ttl"] = ttl;
+    int n = serializeJson(env, r.buf, sizeof(r.buf));
+    if (n <= 0 || n >= (int)sizeof(r.buf)) { r.on = false; Serial.printf("[LORA] forward: envelope %d bytes nao cabe — descartado\\n", n); return; }
+    snprintf(r.from, sizeof(r.from), "%s", from);
+    snprintf(r.to, sizeof(r.to), "%s", to);
+    snprintf(r.key, sizeof(r.key), "%s", key);
+    snprintf(r.type, sizeof(r.type), "%s", type);
+    r.due = millis() + LORA_RELAY_MIN_MS + (esp_random() % LORA_RELAY_JIT_MS);
+    r.on = true;
+}
+
+static void _relay_tick() {
+    const unsigned long now = millis();
+    for (int i = 0; i < LORA_RELAY_SLOTS; i++) {
+        LoraRelay& r = _relay[i];
+        if (!r.on || (long)(now - r.due) < 0) continue;
+        r.on = false;
+        Serial.printf("[LORA-SAT] FORWARD %s->%s %s (%s)\\n", r.from, r.to, r.key, r.type);
+        _lora_safe_send(r.buf);
+    }
+}
+
 static void lora_handle_rx(const char* raw) {
     if (raw && raw[0] == '$' && raw[1] == 'C' && raw[2] == '$') { _lora_bin_repassar(raw); return; }
     if (raw && raw[0] == '$' && raw[1] == 'B' && raw[2] == '$') return;   // binario 1-salto: so' o gateway usa
@@ -4803,6 +4872,9 @@ static void lora_handle_rx(const char* raw) {
     String myMac = WiFi.macAddress();
     const char* cmd_id = env["cmd_id"] | "";
     bool forMe = _lora_mac_eq(to, myMac.c_str());
+    char _rkey[44];
+    _relay_chave(env, cmd_id, _rkey, sizeof(_rkey));
+    _relay_ouviu(from, to, _rkey, env["type"] | "", cmd_id);   // cancela repasse pendente que ja' nao precisa
     // Comando TON->TON ("p2p"): o ack que eu mandar leva "rr" (repasse sempre). Volta a false na saida.
     struct _RrGuard { _RrGuard(bool v) { _env_rr = v; } ~_RrGuard() { _env_rr = false; } } _rrg(forMe && (env["p2p"] | 0) != 0);
 
@@ -4810,17 +4882,17 @@ static void lora_handle_rx(const char* raw) {
     // destino FINAL. Dedup por cmd_id evita repassar 2x (anti-loop), junto com o
     // TTL. 1-salto (gateway<->satellite direto) NUNCA cai aqui (to == myMac).
     if (!forMe) {
-        // Dedup PRIMEIRO: ja' repassado/processado -> descarta (nem reprocessa
-        // nem re-encaminha). Conta como "visto" pra nao repassar de novo.
-        if (cmd_id[0] && _sat_seen_or_add(cmd_id, env["type"] | "", from)) return;
+        // REPASSE EDUCADO (09/12/2026): o desenho diz QUEM ATENDE QUEM, nao quem se ouve no radio.
+        // Quem ouvir um frame de outro repassa — mas AGENDADO (espera aleatoria) e CANCELA se, nesse
+        // meio-tempo, ouvir outra TON repassando ou o destino respondendo (_relay_ouviu). Assim, com
+        // o direto funcionando quase ninguem repassa; com o direto falhando, alguem repassa.
+        if (_lora_mac_eq(from, myMac.c_str())) return;   // eco do meu proprio frame (repassado por outra)
+        if (_sat_seen_or_add(_rkey, env["type"] | "", from)) return;   // ja' agendado/repassado
         int ttl = env["ttl"] | 0;   // ausente -> 0 -> nao repassa (compat: era so' p/ mim)
         if (ttl <= 0) return;       // esgotou TTL ou envelope antigo sem ttl
-        // "rr" (TON->TON): repassa mesmo vizinhos — o direto pode ter falhado; o destino descarta a copia (cmd_id).
-        if (!(env["rr"] | 0) && _lora_vizinhos(from, to)) return;   // origem e destino se falam direto: repasse seria copia
         const char* nh = _lora_next_hop(to);
         if (!nh || !nh[0] || _lora_mac_eq(nh, myMac.c_str())) return;  // sem rota
-        Serial.printf("[LORA-SAT] FORWARD to=%s nh=%s ttl=%d->%d\\n", to, nh, ttl, ttl - 1);
-        _lora_forward(env, ttl - 1);  // re-send com to/from/cmd_id intactos, ttl-1
+        _relay_agenda(env, from, to, _rkey, env["type"] | "", ttl - 1);
         return;
     }
 
@@ -5039,6 +5111,7 @@ static void lora_publish_data(const char* subtopic, const char* payload_json) {
 // presence. Sem heartbeat por 2*intervalo, backend pode marcar offline.
 extern const char* bb_reset_curto();   // blackbox: motivo do ultimo reinicio
 void lora_loop_tick() {
+    _relay_tick();   // repasses agendados (repasse educado)
     unsigned long now = millis();
     if (now - _lastHeartbeat < LORA_SAT_HEARTBEAT_MS) return;
     _lastHeartbeat = now;
