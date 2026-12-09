@@ -48,7 +48,7 @@ function VisaoGestor() {
           <EstadoVazio
             variante="pagina"
             icone={Building2}
-            titulo="Sua conta ainda não foi criada"
+            titulo="O cadastro de usuários ainda não foi liberado"
             descricao="Fale com a Aupus para liberar o cadastro dos seus usuários."
             className="w-full"
           />
@@ -81,7 +81,7 @@ function VisaoAupus() {
 
   const abas = (
     <TabsList>
-      <TabsTrigger value="contas">Contas</TabsTrigger>
+      <TabsTrigger value="contas">Proprietários</TabsTrigger>
       <TabsTrigger value="todos">Todos os usuários</TabsTrigger>
     </TabsList>
   );

@@ -153,7 +153,7 @@ export function NovoUsuarioDialog({ aberto, contaId, podeCadastrar, plantas, pap
             <div className="space-y-2">
               <Label>Plantas que ele administra</Label>
               {plantas.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Esta conta ainda não tem plantas.</p>
+                <p className="text-sm text-muted-foreground">Este proprietário ainda não tem plantas.</p>
               ) : (
                 <div className="grid gap-2 sm:grid-cols-2 max-h-48 overflow-y-auto">
                   {plantas.map((p) => (

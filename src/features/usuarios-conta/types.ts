@@ -82,14 +82,14 @@ export interface NovoMembroResposta {
 }
 
 export const ROTULO_PAPEL_CONTA: Record<PapelNaConta, string> = {
-  titular: 'Super usuário',
+  titular: 'Proprietário',
   admin: 'Administrador',
   operador: 'Operador',
   morador: 'Morador',
 };
 
 export const EXPLICACAO_PAPEL: Record<PapelNovoMembro, string> = {
-  admin: 'Mesmos poderes do super usuário, só nas plantas escolhidas',
+  admin: 'Mesmos poderes do proprietário, só nas plantas escolhidas',
   operador: 'Vê e comanda só os equipamentos liberados',
   morador: 'Só a própria recarga no carregador',
 };
