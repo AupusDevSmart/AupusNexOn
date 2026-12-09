@@ -218,6 +218,14 @@ var FirmwareGenerator = class FirmwareGenerator {
             if (!ns) continue;
             ns.lora_gw_direct = [...adj[nodeId]].some(nb => gwIds.has(nb));
         }
+        // 7) MAC da mestre NO DESENHO (09/12/2026): a satelite ja' nasce reconhecendo a mestre
+        //    (anti-duplicacao desde o boot, sem esperar o 1o POLL). So' quando ha' UMA mestre com
+        //    MAC na malha; o enderecamento das respostas continua aprendido em runtime.
+        const gwMacs = [...new Set([...gwIds].map(id => macOf[id]).filter(Boolean))];
+        for (const nodeId of Object.keys(adj)) {
+            const ns = idToSpec[nodeId];
+            if (ns) ns.lora_gw_mac = gwMacs.length === 1 ? gwMacs[0] : '';
+        }
     }
 
     // Um satelite e' "pollavel" (tem device a ler) se tem Modbus RS485, Modbus TCP
@@ -3588,7 +3596,7 @@ static const char* const _LORA_ADJ[][2] = {
 ${(spec.lora_adj || []).map(([a, b]) => `    { "${cEsc(a)}", "${cEsc(b)}" },`).join('\n')}
     { NULL, NULL }
 };
-static char _lora_gw_mac_c[20] = "";
+static char _lora_gw_mac_c[20] = "${role !== 'gateway' && spec.lora_gw_mac ? cEsc(spec.lora_gw_mac) + '";   // mestre do desenho (reaprende em runtime)' : '";'}
 static void _lora_set_gw(const char* mac) {
     if (mac && mac[0] && mac[0] != '*') snprintf(_lora_gw_mac_c, sizeof(_lora_gw_mac_c), "%s", mac);
 }
@@ -4026,9 +4034,13 @@ static void lora_handle_rx(const char* raw) {
         return;
     }
     // "p2p" = outra TON (nao o gateway): nao aprende o MAC dela como gateway.
-    if (from[0] && _ton2_gw_mac.length() == 0 && !(env["p2p"] | 0)) {
+    // Troca de mestre (09/12/2026): POLL so' vem da mestre -> se vier de OUTRO MAC, reaprende
+    // (antes ficava preso na mestre antiga ate' reiniciar a satelite).
+    if (from[0] && !(env["p2p"] | 0) && (_ton2_gw_mac.length() == 0 ||
+            (strcmp(env["type"] | "", "poll") == 0 && !_lora_mac_eq(from, _ton2_gw_mac.c_str())))) {
+        const bool _troca = _ton2_gw_mac.length() > 0;
         _ton2_gw_mac = String(from); _lora_set_gw(from);
-        Serial.printf("[LORA-SAT] Gateway descoberto: %s\\n", from);
+        Serial.printf(_troca ? "[LORA-SAT] Gateway TROCADO: %s\\n" : "[LORA-SAT] Gateway descoberto: %s\\n", from);
     }
 
     // MESTRE-PUXA (satellite REATIVO): POLL endereçado a mim. O mestre pergunta;
