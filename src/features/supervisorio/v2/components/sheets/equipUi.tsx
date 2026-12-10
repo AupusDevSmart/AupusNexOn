@@ -447,7 +447,7 @@ export function Registros({ equipamentoId, limite = 6, extra = [] }: { equipamen
     <Card className="overflow-hidden">
       <div className="flex justify-between items-center px-4 py-3">
         <span className="text-[15px] font-extrabold">Registros</span>
-        <Link to={`/logs/logs-mqtt?equipamentoId=${encodeURIComponent(equipamentoId.trim())}`} className="text-[13px] font-bold text-[#177A3C] dark:text-emerald-400 no-underline">Ver todos ›</Link>
+        <Link to={`/eventos?equipamentoId=${encodeURIComponent(equipamentoId.trim())}`} className="text-[13px] font-bold text-[#177A3C] dark:text-emerald-400 no-underline">Ver todos ›</Link>
       </div>
       <div className="grid grid-cols-[120px_1fr_160px_28px] gap-3 px-4 py-2 text-[11px] font-bold text-muted-foreground tracking-[0.4px] border-t">
         <span>DATA/HORA</span><span>EVENTO</span><span>ORIGEM</span><span />

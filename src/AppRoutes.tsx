@@ -1,7 +1,7 @@
 import { FeatureWrapper } from "@/components/common/FeatureWrapper";
 import { AppTemplate } from "@/pages/AppTemplate";
 import { Settings } from "@/pages/settings";
-import { createBrowserRouter, Navigate, type RouteObject } from "react-router-dom";
+import { createBrowserRouter, Navigate, useLocation, type RouteObject } from "react-router-dom";
 import { ErroDeRota } from "@/components/erro-de-rota";
 import { DashboardPage } from "./pages/dashboard";
 import { LoginPage } from "@/pages/login/LoginPage";
@@ -20,6 +20,11 @@ import {
 import { lazy, Suspense } from "react";
 import { SinopticoSkeleton } from "@/features/supervisorio/sinoptico/components/SinopticoSkeleton";
 import { PaginaSkeleton } from "@/components/common/PaginaSkeleton";
+
+function RedirecionaEventos() {
+  const { search, state } = useLocation();
+  return <Navigate to={`/eventos${search}`} state={state} replace />;
+}
 
 /**
  * Componente de rota protegida
@@ -497,7 +502,8 @@ export const appRoutes = createBrowserRouter(comErroDeRota([
         ),
       },
       {
-        path: "logs/logs-mqtt",
+        // NEXON-197: a tela "Logs MQTT" virou "Eventos".
+        path: "eventos",
         element: (
           <RequirePermission permission="supervisorio.iot_view">
             <Suspense fallback={<PaginaSkeleton />}>
@@ -505,6 +511,11 @@ export const appRoutes = createBrowserRouter(comErroDeRota([
             </Suspense>
           </RequirePermission>
         ),
+      },
+      {
+        // Endereço antigo (favoritos, links salvos): vai para /eventos mantendo filtro e estado.
+        path: "logs/logs-mqtt",
+        element: <RedirecionaEventos />,
       },
       // ✅ Design System Test Page (Para visualizar componentes minimalistas)
       // {

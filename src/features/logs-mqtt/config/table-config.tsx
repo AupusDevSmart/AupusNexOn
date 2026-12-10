@@ -1,77 +1,56 @@
 import { TableColumn } from '@/types/base';
 import { LogMqtt } from '../types';
 import { SeloSeveridade } from '@/features/regras-logs/components/SeloSeveridade';
+import { StatusBadge } from '@/core/components/common/padrao';
+import { dataEvento, descricaoEvento, horaEvento, statusEvento } from './evento';
 
-function formatDate(dateStr: string): string {
-  try {
-    return new Date(dateStr).toLocaleString('pt-BR', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    });
-  } catch {
-    return dateStr;
-  }
-}
-
+/** Tela Eventos (NEXON-197): Data | Hora | Equipamento | Status | Descrição | Severidade | Ações. */
 export const logsMqttTableColumns: TableColumn<LogMqtt>[] = [
   {
     key: 'created_at',
-    label: 'Data/Hora',
+    label: 'Data',
     sortable: true,
-    render: (log) => (
-      <span className="text-sm font-mono">{formatDate(log.created_at)}</span>
-    ),
+    render: (log) => <span className="text-sm tabular-nums whitespace-nowrap">{dataEvento(log.created_at)}</span>,
+  },
+  {
+    key: 'hora',
+    label: 'Hora',
+    render: (log) => <span className="text-sm tabular-nums whitespace-nowrap">{horaEvento(log.created_at)}</span>,
   },
   {
     key: 'equipamento',
     label: 'Equipamento',
     render: (log) => (
-      <span className="text-sm font-medium truncate max-w-40 block">
-        {log.equipamento?.nome || 'N/A'}
-      </span>
+      <span className="text-sm font-medium truncate max-w-40 block">{log.equipamento?.nome || '—'}</span>
     ),
   },
   {
-    key: 'regra',
-    label: 'Regra',
-    hideOnMobile: true,
-    render: (log) => (
-      <span className="text-sm">{log.regra?.nome || 'N/A'}</span>
-    ),
-  },
-  {
-    key: 'condicao',
-    label: 'Condição',
-    hideOnMobile: true,
-    render: (log) => (
-      <code className="rounded-md bg-muted px-2 py-1 text-xs">
-        {log.regra?.campo_json} {log.regra?.operador} {log.regra?.valor}
-      </code>
-    ),
-  },
-  {
-    key: 'valor_lido',
-    label: 'Valor lido',
-    render: (log) => (
-      <span className="text-sm font-mono">{Number(log.valor_lido)}</span>
-    ),
+    key: 'status',
+    label: 'Status',
+    render: (log) => {
+      const st = statusEvento(log);
+      return (
+        <StatusBadge tom={st.tom} ponto={st.ponto}>
+          {st.rotulo}
+        </StatusBadge>
+      );
+    },
   },
   {
     key: 'mensagem',
-    label: 'Mensagem',
-    render: (log) => (
-      <span className="text-sm truncate max-w-48 block">{log.mensagem}</span>
-    ),
+    label: 'Descrição',
+    render: (log) => {
+      const texto = descricaoEvento(log);
+      return (
+        <span className="text-sm truncate max-w-[28rem] block" title={texto}>
+          {texto}
+        </span>
+      );
+    },
   },
   {
     key: 'severidade',
     label: 'Severidade',
-    render: (log) => (
-      <SeloSeveridade severidade={log.severidade} />
-    ),
+    render: (log) => <SeloSeveridade severidade={log.severidade} />,
   },
 ];

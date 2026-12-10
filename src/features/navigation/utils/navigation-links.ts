@@ -233,10 +233,10 @@ export const navigationLinks: Array<NavigationLink> = [
         key: "supervisorio-logs-mqtt",
         hideForClient: true,
         featureKey: "supervisorio.iot_view",
-        path: "/logs/logs-mqtt",
+        path: "/eventos",
         icon: SquareTerminal,
-        label: "Logs MQTT",
-        hint: "Logs gerados pelas regras MQTT",
+        label: "Eventos",
+        hint: "Alarmes, comandos e reconhecimentos dos equipamentos",
       },
       {
         key: "configuracoes-aparelhos",

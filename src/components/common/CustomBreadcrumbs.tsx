@@ -56,6 +56,10 @@ export function CustomBreadcrumbs({ className = '' }: { className?: string }) {
       label: 'NexON',
       path: null,
     },
+    {
+      label: 'Eventos',
+      path: '/eventos',
+    },
     // 📊 DASHBOARD
     {
       path: '/dashboard',

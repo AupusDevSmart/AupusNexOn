@@ -3,7 +3,7 @@ import { Layout } from '@/components/common/Layout';
 import { TitleCard } from '@/components/common/title-card';
 import { BaseTable } from '@/components/common/base-table/BaseTable';
 import { BaseFilters } from '@/components/common/base-filters/BaseFilters';
-import { SearchX, SquareTerminal } from 'lucide-react';
+import { Activity, SearchX } from 'lucide-react';
 import { BotaoAtualizar, FiltroAtivo } from '@/core/components/common/padrao';
 import { useLocation } from 'react-router-dom';
 import { useGenericModal } from '@/hooks/useGenericModal';
@@ -45,10 +45,10 @@ export function LogsMqttPage() {
     if (!deleteId) return;
     try {
       await LogsMqttService.remove(deleteId);
-      toast({ title: 'Log excluído' });
+      toast({ title: 'Evento excluído' });
       refresh();
     } catch {
-      toast({ title: 'Não foi possível excluir o log', variant: 'destructive' });
+      toast({ title: 'Não foi possível excluir o evento', variant: 'destructive' });
     } finally {
       setDeleteId(null);
     }
@@ -59,10 +59,10 @@ export function LogsMqttPage() {
       <Layout.Main>
         <div className="flex flex-col w-full sm:h-full">
           <TitleCard
-            title="Logs MQTT"
-            icon={SquareTerminal}
+            title="Eventos"
+            icon={Activity}
             count={!erro ? total : undefined}
-            description="O que as regras de logs registraram: quando, em qual equipamento e com que valor."
+            description="Alarmes, comandos e reconhecimentos: quando, em qual equipamento, o que aconteceu e quem agiu."
           />
 
           <div className="flex flex-col lg:flex-row gap-3 mb-6 lg:items-start">
@@ -105,8 +105,8 @@ export function LogsMqttPage() {
               error={erro}
               onRetry={refresh}
               emptyIcon={filtrando ? <SearchX className="h-5 w-5" /> : undefined}
-              emptyMessage={filtrando ? 'Nenhum log com esses filtros' : 'Nenhum log registrado'}
-              emptyDescription={filtrando ? 'Tente outro período, equipamento ou severidade.' : 'Os logs aparecem aqui quando uma regra de logs dispara.'}
+              emptyMessage={filtrando ? 'Nenhum evento com esses filtros' : 'Nenhum evento registrado'}
+              emptyDescription={filtrando ? 'Tente outro período, equipamento ou severidade.' : 'Os eventos aparecem aqui quando um alarme dispara, um comando é enviado ou alguém reconhece um alarme.'}
               emptyAction={
                 filtrando ? (
                   <button className="btn-minimal-outline" onClick={limparFiltros}>
@@ -122,12 +122,13 @@ export function LogsMqttPage() {
           isOpen={modalState.isOpen}
           log={modalState.entity}
           onClose={closeModal}
+          onChanged={refresh}
         />
 
         <AlertDialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Excluir log?</AlertDialogTitle>
+              <AlertDialogTitle>Excluir evento?</AlertDialogTitle>
               <AlertDialogDescription>
                 O registro some da lista e não volta.
               </AlertDialogDescription>
