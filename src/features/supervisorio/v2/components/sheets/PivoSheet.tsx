@@ -415,7 +415,7 @@ function RegistrosPivo({ equipamentoId, extra, estreito }: { equipamentoId: stri
     <div style={{ ...s.card, overflow: 'hidden' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px' }}>
         <span style={{ fontSize: 15, fontWeight: 800 }}>Registros</span>
-        <Link to={`/logs/logs-mqtt?equipamentoId=${encodeURIComponent(equipamentoId)}`} style={{ fontSize: 13, fontWeight: 700, textDecoration: 'none' }}>Ver todos ›</Link>
+        <Link to={`/eventos?equipamentoId=${encodeURIComponent(equipamentoId)}`} style={{ fontSize: 13, fontWeight: 700, textDecoration: 'none' }}>Ver todos ›</Link>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: grade, gap, padding: '8px 16px', fontSize: 11, fontWeight: 700, color: NX.mudo, letterSpacing: 0.4, borderTop: `1px solid ${NX.linha2}` }}>
         <span>DATA/HORA</span><span>EVENTO</span><span>ORIGEM</span><span />

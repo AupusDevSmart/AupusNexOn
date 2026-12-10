@@ -385,7 +385,7 @@ function RegistrosMed({ equipamentoId }: { equipamentoId: string }) {
     <div style={{ ...card14, overflow: 'hidden' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px' }}>
         <span style={{ fontSize: 15, fontWeight: 800 }}>Registros</span>
-        <Link to={`/logs/logs-mqtt?equipamentoId=${encodeURIComponent(equipamentoId.trim())}`} style={{ fontSize: 13, fontWeight: 800, textDecoration: 'none' }}>Ver todos ›</Link>
+        <Link to={`/eventos?equipamentoId=${encodeURIComponent(equipamentoId.trim())}`} style={{ fontSize: 13, fontWeight: 800, textDecoration: 'none' }}>Ver todos ›</Link>
       </div>
       {rows == null || logs.length === 0 ? (
         <div style={{ padding: '10px 16px', borderTop: `1px solid ${NX.linha}`, fontSize: 14, color: NX.mudo }}>{rows == null ? 'Carregando…' : 'Nenhum registro deste equipamento.'}</div>

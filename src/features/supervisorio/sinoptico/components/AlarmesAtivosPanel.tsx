@@ -25,7 +25,7 @@ const SEV_DOT: Record<string, string> = {
 
 /**
  * Painel Alarmes Ativos (R5): ativos + reconhecidos ("visto", vindo do banco) da unidade.
- * "Ver todas" leva a /logs/logs-mqtt com o filtro da unidade ja aplicado
+ * "Ver todas" leva a /eventos com o filtro da unidade ja aplicado
  * (via location.state).
  */
 export function AlarmesAtivosPanel({ unidadeId, unidadeNome, className }: AlarmesAtivosPanelProps) {
@@ -53,7 +53,7 @@ export function AlarmesAtivosPanel({ unidadeId, unidadeNome, className }: Alarme
   };
 
   const verTodas = () => {
-    navigate("/logs/logs-mqtt", {
+    navigate("/eventos", {
       state: { filters: { unidadeId: unidadeId?.trim() }, unidadeNome },
     });
   };
