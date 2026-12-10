@@ -3996,8 +3996,41 @@ static void _lora_bin_repassar(const char* raw) {
 // por outra TON ou (b) o destino respondendo ao originador (POLL->POLLRESP, cmd->ack: mesmo id),
 // o slot e' cancelado. Chave = cmd_id, ou hash do payload p/ frames sem id (status/heartbeat).
 #define LORA_RELAY_SLOTS  4
-#define LORA_RELAY_MIN_MS 300
-#define LORA_RELAY_JIT_MS 700
+// 10/12/2026: 1,5-3 s (era 0,3-1 s). O destino responde em <1 s -> o repasse e' cancelado ANTES de
+// sair; com 0,3-1 s o repasse de 2-3 TONs saia junto com a resposta e as duas colidiam (lora_no_ack).
+// Fica abaixo do retry do mestre (4 s) para nao bater na retransmissao dele.
+#define LORA_RELAY_MIN_MS 1500
+#define LORA_RELAY_JIT_MS 1500
+// PAR DIRETO (10/12/2026): ouvi o destino responder ao originador sem repasse nenhum -> os dois se
+// ouvem; nao repasso entre eles por LORA_DIRETO_MS (renova a cada resposta direta). Link caiu ->
+// expira e o repasse volta sozinho.
+#define LORA_DIRETO_SLOTS 8
+#define LORA_DIRETO_MS    180000UL
+struct LoraDireto { char a[18]; char b[18]; unsigned long t; };
+static LoraDireto _direto[LORA_DIRETO_SLOTS];
+static bool _direto_tem(const char* x, const char* y) {
+    const unsigned long now = millis();
+    for (int i = 0; i < LORA_DIRETO_SLOTS; i++) {
+        LoraDireto& d = _direto[i];
+        if (!d.t || now - d.t > LORA_DIRETO_MS) continue;
+        if ((_lora_mac_eq(d.a, x) && _lora_mac_eq(d.b, y)) || (_lora_mac_eq(d.a, y) && _lora_mac_eq(d.b, x))) return true;
+    }
+    return false;
+}
+static void _direto_marca(const char* x, const char* y) {
+    const unsigned long now = millis();
+    int s = -1, velho = 0;
+    for (int i = 0; i < LORA_DIRETO_SLOTS; i++) {
+        LoraDireto& d = _direto[i];
+        if (d.t && ((_lora_mac_eq(d.a, x) && _lora_mac_eq(d.b, y)) || (_lora_mac_eq(d.a, y) && _lora_mac_eq(d.b, x)))) { s = i; break; }
+        if (s < 0 && (!d.t || now - d.t > LORA_DIRETO_MS)) s = i;
+        if ((long)(d.t - _direto[velho].t) < 0) velho = i;
+    }
+    if (s < 0) s = velho;
+    LoraDireto& d = _direto[s];
+    if (!(d.t && now - d.t <= LORA_DIRETO_MS)) Serial.printf("[LORA-SAT] par direto: %s <-> %s (repasse dispensado)\\n", x, y);
+    snprintf(d.a, sizeof(d.a), "%s", x); snprintf(d.b, sizeof(d.b), "%s", y); d.t = now ? now : 1;
+}
 struct LoraRelay {
     bool on; unsigned long due;
     char from[18]; char to[18]; char key[44]; char type[10];
@@ -4014,7 +4047,7 @@ static void _relay_chave(JsonDocument& env, const char* cmd_id, char* out, size_
     snprintf(out, sz, "h%08lx", (unsigned long)h);
 }
 
-static void _relay_ouviu(const char* from, const char* to, const char* key, const char* type, const char* cmd_id) {
+static void _relay_ouviu(const char* from, const char* to, const char* key, const char* type, const char* cmd_id, bool ttl_cheio) {
     for (int i = 0; i < LORA_RELAY_SLOTS; i++) {
         LoraRelay& r = _relay[i];
         if (!r.on) continue;
@@ -4024,6 +4057,7 @@ static void _relay_ouviu(const char* from, const char* to, const char* key, cons
         } else if (cmd_id && cmd_id[0] && strcmp(cmd_id, r.key) == 0 &&
                    _lora_mac_eq(from, r.to) && _lora_mac_eq(to, r.from)) {
             r.on = false;
+            if (ttl_cheio) _direto_marca(r.from, r.to);   // resposta DIRETA (ttl cheio) antes de qualquer repasse: os dois se ouvem
             Serial.printf("[LORA-SAT] repasse cancelado (destino %s respondeu) %s\\n", r.to, r.key);
         }
     }
@@ -4078,7 +4112,7 @@ static void lora_handle_rx(const char* raw) {
     bool forMe = _lora_mac_eq(to, myMac.c_str());
     char _rkey[44];
     _relay_chave(env, cmd_id, _rkey, sizeof(_rkey));
-    _relay_ouviu(from, to, _rkey, env["type"] | "", cmd_id);   // cancela repasse pendente que ja' nao precisa
+    _relay_ouviu(from, to, _rkey, env["type"] | "", cmd_id, (int)(env["ttl"] | 0) >= LORA_DEFAULT_TTL);   // cancela repasse pendente que ja' nao precisa
     // Comando TON->TON ("p2p"): o ack que eu mandar leva "rr" (repasse sempre). Volta a false na saida.
     struct _RrGuard { _RrGuard(bool v) { _env_rr = v; } ~_RrGuard() { _env_rr = false; } } _rrg(forMe && (env["p2p"] | 0) != 0);
 
@@ -4096,6 +4130,7 @@ static void lora_handle_rx(const char* raw) {
         if (ttl <= 0) return;       // esgotou TTL ou envelope antigo sem ttl
         const char* nh = _lora_next_hop(to);
         if (!nh || !nh[0] || _lora_mac_eq(nh, myMac.c_str())) return;  // sem rota
+        if (_direto_tem(from, to)) return;   // os dois se ouvem direto (par direto): nao poluo o canal
         _relay_agenda(env, from, to, _rkey, env["type"] | "", ttl - 1);
         return;
     }
