@@ -203,6 +203,38 @@ var FirmwareGenerator = class FirmwareGenerator {
                 if (!this._satelliteHasDevice(ns)) continue;           // sem device -> nada a pollar
                 targets.push({ mac, name: ns.name || nodeId });
             }
+            // TONs V2 na malha (10/12/2026, Pivo 11): este gerador nao monta spec delas (o loop acima
+            // as pula por falta de spec), entao o gateway V1 nunca as POLLava e dependia da descoberta
+            // pelo heartbeat — que nao pegou em campo. Entram aqui se: na malha LoRa deste gateway,
+            // com MAC, sem saida de internet (satelite) e com >=1 device (RS485/pivo).
+            const ehV2 = (c) => !!c && /^ton\dv2$/i.test(String(c.type || ''));
+            const malha = new Set([srcId, ...reachable]);
+            const v2 = new Set([...reachable].filter((id) => !idToSpec[id] && ehV2(components.find((c) => c.id === id))));
+            for (let mudou = true; mudou;) {
+                mudou = false;
+                for (const k of connections) {
+                    if (!k || k.style !== 'lora_radio' || !k.from || !k.to) continue;
+                    for (const [x, y] of [[k.from.componentId, k.to.componentId], [k.to.componentId, k.from.componentId]]) {
+                        if (!malha.has(x) || malha.has(y)) continue;
+                        if (!ehV2(components.find((c) => c.id === y))) continue;
+                        malha.add(y); v2.add(y); mudou = true;
+                    }
+                }
+            }
+            for (const nodeId of v2) {
+                const c = components.find((x) => x.id === nodeId);
+                const mac = this._loraNodeMac(c);
+                if (!mac || targets.some((t) => t.mac.toUpperCase() === mac.toUpperCase())) continue;
+                const ligs = connections.filter((k) => k && k.from && k.to && (k.from.componentId === nodeId || k.to.componentId === nodeId));
+                if (ligs.some((k) => k.style === 'wifi' || k.style === 'ethernet')) continue;   // tem internet: nao e' satelite
+                const temDevice = ligs.some((k) => {
+                    if (k.style === 'lora_radio') return false;
+                    const outro = components.find((x) => x.id === (k.from.componentId === nodeId ? k.to.componentId : k.from.componentId));
+                    return !!outro && !String(outro.type || '').toLowerCase().startsWith('ton');
+                });
+                if (!temDevice) continue;
+                targets.push({ mac, name: (c.props && c.props.name) || nodeId });
+            }
             // Ordena por MAC pra round-robin deterministico (independe da ordem do grafo).
             targets.sort((a, b) => a.mac.localeCompare(b.mac));
             spec.poll_targets = targets;
