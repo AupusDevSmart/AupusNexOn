@@ -63,7 +63,7 @@ interface Bombeamento {
 interface Estado {
   pivo: {
     /** `parado`: dá para ligar a água sem girar (percentímetro em 0 % ou, sem o ponto, só a bomba). Ausente em API antiga. */
-    comandos: { direita: boolean; esquerda: boolean; desligar: boolean; percentimetro?: boolean; parado?: boolean }; status: { direita: Bin; esquerda: Bin; desligado: Bin; erro: Bin };
+    comandos: { direita: boolean; esquerda: boolean; desligar: boolean; percentimetro?: boolean; parado?: boolean; libera?: boolean }; status: { direita: Bin; esquerda: Bin; desligado: Bin; erro: Bin };
     /** Canhão final: ponto Canhao (botão que alterna) + status Canhao_ligado. Ausente em API antiga. */
     canhao?: { comando: boolean; tem_status: boolean; ligado: Bin };
     /** Chave seletora CLP/TON ligada a uma BI (NEXON-103). 1 = modo TON; null = sem leitura. Ausentes em API antiga. */
@@ -818,7 +818,9 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
     : emUsoPor ? { label: `Bomba em uso pelo ${emUsoPor}`, dica: `Desligue o ${emUsoPor} antes de ligar este pivô.` }
     : st?.erro === 1 ? { label: 'Falha no painel', dica: 'O painel sinaliza ERRO: verifique antes de ligar.' }
     : ent?.tensao === 0 ? { label: 'Sem tensão', dica: 'Tensão OK (BI02) em falta: o pivô não parte.' }
-    : ent?.alinhamento === 0 ? { label: 'Desalinhado', dica: 'Segurança (BI05) atuou: alinhe o pivô antes de ligar.' }
+    // Com "Pivo_ligado" (libera parte aérea) a TON confere a segurança depois de liberar: parado ela
+    // fica desenergizada (painel Fockink Supremo) e não pode travar o Ligar.
+    : ent?.alinhamento === 0 && !estado?.pivo.comandos.libera ? { label: 'Desalinhado', dica: 'Segurança (BI05) atuou: alinhe o pivô antes de ligar.' }
     : semLigar ? { label: 'Ligar', dica: 'O pivô não tem os comandos de giro ligados a BOs da TON.' }
     : null;
   const cmdLabel = busy ? 'Executando…' : desligaAgenda ? 'Cancelar agendamento' : on ? 'Desligar ou modificar' : naoLiga ? naoLiga.label : 'Ligar';
