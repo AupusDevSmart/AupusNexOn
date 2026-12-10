@@ -19,7 +19,7 @@ import { Alert, AlertDescription } from '@/core/components/ui/alert';
 import { toast } from 'sonner';
 import { Separator } from '@/core/components/ui/separator';
 import { normalizarTipoEquipamento } from '@/core/features/equipamentos/utils/tipo-equipamento';
-import { camposDaCategoria } from '@/core/features/equipamentos/config/campos-por-categoria';
+import { camposDaCategoria, comCamposDaCategoria } from '@/core/features/equipamentos/config/campos-por-categoria';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/core/components/ui/tabs';
 import { Checkbox } from '@/core/components/ui/checkbox';
 import { Combobox } from '@/core/components/ui/combobox';
@@ -689,37 +689,33 @@ export const EquipamentoUCModal: React.FC<EquipamentoUCModalProps> = ({
 
       // Separar dados técnicos em pré-definidos e personalizados
 
-      if (dadosCompletos.dadosTecnicos && dadosCompletos.dadosTecnicos.length > 0) {
+      // NEXON-191: campos da categoria (ex.: "Alimenta" do disjuntor) entram como
+      // pre-definidos mesmo quando o tipo tem schema proprio ou o campo nunca foi gravado.
+      const categoriaDoEquipamento = tipoCompleto?.categoria?.nome
+        || categorias.find(cat => cat.id?.trim() === tipoCompleto?.categoriaId?.trim())?.nome
+        || null;
+      const gravados: any[] = dadosCompletos.dadosTecnicos || [];
+      {
         const codigoTipo = dadosCompletos.tipoEquipamentoObj?.codigo || dadosCompletos.tipoEquipamento || dadosCompletos.tipo || '';
         const tipoEqp = getTipoEquipamento(codigoTipo);
 
-        if (tipoEqp) {
-          const camposPredefinidos = tipoEqp.camposTecnicos.map(campo => campo.campo);
+        // Inicializar campos predefinidos com valores do banco ou vazios
+        const predefinidosDoTipo = (tipoEqp?.camposTecnicos || []).map(campo => {
+          const dadoExistente = gravados.find(d => d.campo === campo.campo);
+          return {
+            campo: campo.campo,
+            valor: dadoExistente?.valor || '',
+            tipo: campo.tipo,
+            unidade: campo.unidade || '',
+            obrigatorio: campo.obrigatorio || false
+          };
+        });
+        const predefinidos = comCamposDaCategoria(predefinidosDoTipo, categoriaDoEquipamento, gravados);
+        const camposPredefinidos = predefinidos.map(d => d.campo);
 
-          // Inicializar campos predefinidos com valores do banco ou vazios
-          const predefinidosComValores = tipoEqp.camposTecnicos.map(campo => {
-            const dadoExistente = dadosCompletos.dadosTecnicos.find(d => d.campo === campo.campo);
-            return {
-              campo: campo.campo,
-              valor: dadoExistente?.valor || '',
-              tipo: campo.tipo,
-              unidade: campo.unidade || '',
-              obrigatorio: campo.obrigatorio || false
-            };
-          });
-
-          // Campos personalizados são apenas os que NÃO são predefinidos
-          const personalizados = dadosCompletos.dadosTecnicos.filter(dado =>
-            !camposPredefinidos.includes(dado.campo)
-          );
-
-
-          setDadosTecnicos(predefinidosComValores);
-          setDadosTecnicosPersonalizados(personalizados);
-        } else {
-          setDadosTecnicosPersonalizados(dadosCompletos.dadosTecnicos);
-        }
-      } else {
+        // Campos personalizados são apenas os que NÃO são predefinidos
+        setDadosTecnicos(predefinidos);
+        setDadosTecnicosPersonalizados(gravados.filter(dado => !camposPredefinidos.includes(dado.campo)));
       }
 
       // Buscar hierarquia completa recursivamente (Unidade → Planta → Proprietário)
@@ -995,7 +991,7 @@ export const EquipamentoUCModal: React.FC<EquipamentoUCModalProps> = ({
           unidade: campo.unidade || '',
           obrigatorio: campo.obrigatorio || false
         }));
-        setDadosTecnicos(dadosIniciais);
+        setDadosTecnicos(comCamposDaCategoria(dadosIniciais, modelo.categoria?.nome));
       }
     }
   };
@@ -1014,7 +1010,8 @@ export const EquipamentoUCModal: React.FC<EquipamentoUCModalProps> = ({
         unidade: campo.unidade || '',
         obrigatorio: campo.obrigatorio || false
       }));
-      setDadosTecnicos(dadosIniciais);
+      const nomeCategoria = categorias.find(cat => cat.id?.trim() === categoriaIdSelecionada)?.nome;
+      setDadosTecnicos(comCamposDaCategoria(dadosIniciais, nomeCategoria));
 
       // Remover campos predefinidos dos personalizados para evitar duplicação
       const camposPredefinidos = tipoEqp.camposTecnicos.map(c => c.campo);
