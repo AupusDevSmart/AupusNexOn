@@ -179,9 +179,41 @@ O que o ensaio mostra:
 
 Ou seja: o mínimo da IHM é 5 % e o "cerca de 80 %" era 84,6 %. Para a TON imitar o CLP na direita basta: **pulso de 1 s no XC1 a cada (1,95 + 45,3 × %) s**. Não se sabe o que a torre faz entre os pulsos, porque não dá para ver a última torre, mas também não é preciso: reproduzir o sinal do CLP reproduz o comportamento.
 
+### 6.2 Ensaio `pulso 6`, ESQUERDA e troca de sentido (10/12, logs `log_teste_bi06_esquerda` e `log_teste_bi06_troca_esq_dir`)
+
+**Esquerda = espelho exato da direita:** o XC1 fica **ligado** e cai para 0 por **1,0 s** a cada intervalo. O intervalo segue a **mesma fórmula** (1,95 + 45,3 × %):
+
+| Lâmina | % | Alto | Baixo | Período |
+|---|---|---|---|---|
+| 3,79 | 100 % | 46,26 s | 1,00 s | 47,26 s |
+| 4,48 | 84,6 % | 39,27 s | 1,00 s | 40,26 s |
+| 5,97 | 63,5 % | 29,71 s | 1,00 s | 30,70 s |
+| 8,95 | 42,3 % | 20,15 s | 1,00 s | 21,14 s |
+| 14,32 | 26,5 % | 12,95 s | 1,00 s | 13,94 s |
+| 75,8 | 5,0 % | 3,23 s | 1,00 s | 4,23 s |
+
+(No trecho do 14,32 apareceram três linhas de 4,23 s copiadas do fim do log da direita; foram ignoradas.)
+
+**Troca esquerda → direita a 7,16 mm (52,9 % → 25,92 s pela fórmula; medido 25,92 s):**
+
+| Momento (log) | O que aconteceu |
+|---|---|
+| 0–104 s | Esquerda: alto 24,92 s / baixo 1,00 s |
+| 107,7 s | Pedida a troca: o CLP desliga **todos os contatores** e o XC1 vai a 0 |
+| ~16 s depois | Liga 5KA1 (libera parte aérea) e quase junto 2KA1 (direita); a 7KA1 (segurança) sobe sozinha, pelo retorno da parte aérea |
+| 125,7 s (18,0 s após o desligamento, ~3 s após os contatores) | XC1 dá o **primeiro pulso de 1 s** e começa o ciclo da direita: alto 1,00 s / baixo 24,91 s |
+
+Na troca **direita → esquerda** (observada, sem log) a sequência é a mesma: desliga tudo, ~16 s, 5KA1 + 3KA1, segurança sobe, ~3 s depois o XC1 **liga e fica ligado**, e começa o ciclo da esquerda.
+
+**Conclusões que fecham o percentímetro:**
+- Os dois sentidos usam o mesmo intervalo **T = 1,95 + 45,3 × %** e um "dente" de 1,0 s: na direita o dente é **alto** (XC1 ligado), na esquerda é **baixo**.
+- O ciclo **começa ~3 s depois da liberação**, sempre com uma **borda de subida no XC1**: na direita, o pulso de 1 s; na esquerda, o XC1 ligando. Isso apoia a **T1** (§7.1): o inversor da torre final precisa ver o MI1 mudar depois de energizado. Na direita o CLP gera essa borda com o próprio pulso.
+- Na troca de sentido o CLP espera **~16 s** com tudo desligado: tempo morto para os inversores apagarem.
+- A 100 % (o máximo da IHM) ainda há dente: 1 s a cada 47,26 s.
+
 Pendente:
 - (Dispensado: observar a última torre. Não é visível do painel; a fórmula basta para imitar o CLP.)
-- O mesmo ensaio na **esquerda**.
+- Log da troca direita → esquerda (só observada).
 
 ## 7. Por que a inversão pela TON falhou (teste de 10/12)
 
@@ -292,23 +324,25 @@ Andar no passo 2 dentro de 3 min → T2, e o tempo anotado é a demora natural d
 | BO07 "Pivo_ligado" | 5KA1 (Q5, contator força) | ligada enquanto o pivô está ligado |
 
 **Sequências:**
-- **Ligar:**
+- **Ligar** (igual ao CLP, §6.2):
   1. Bomba e pressão, como hoje.
-  2. AM no estado "freia" do sentido pedido.
+  2. AM (BO05) **desligado**.
   3. BO07 + BO03 ou BO04: libera a parte aérea.
   4. Espera a **segurança (7KA1)** subir, **dentro da TON**, em até ~15 s.
-  5. Inicia o ciclo do percentímetro no AM.
-- **Trocar sentido:**
-  1. AM em "freia".
-  2. BO03 e BO04 desligadas: a parte aérea fica sem força.
-  3. **Tempo morto configurável**, ~10 s, para os inversores desligarem.
-  4. Libera de novo, com a BO do novo sentido e a nova polaridade do AM.
+  5. **~3 s** depois, inicia o ciclo no AM com T = 1,95 + 45,3 × % (s):
+     - direita: AM **liga 1,0 s**, desliga (T − 1) s, repete;
+     - esquerda: AM **liga (T − 1) s**, desliga 1,0 s, repete.
+     Os dois começam com a **borda de subida** do AM.
+- **Trocar sentido** (igual ao CLP):
+  1. Tudo desligado: BO03, BO04, BO07 e AM.
+  2. **Tempo morto de 16 s**, configurável, para os inversores apagarem.
+  3. Sequência de Ligar a partir do passo 3, com o novo sentido.
 - **Desligar:** BO03/BO04 e BO07 desligadas, AM desligado, depois bomba e válvula.
 - **Confirmar giro:** BI03/BI04 vindas de contatos do 2KA1/3KA1 só confirmam que a TON comandou. O giro real é confirmado pelo **encoder** (ângulo andando no sentido certo). A calibração já está em andamento: resolução 360 e anti-horário, porque indo para a direita a contagem cai.
 - **Segurança caindo com o pivô girando:** desliga na hora e alarma, como hoje.
 
 **Pendências antes de implementar:**
-1. Ensaio `pulso 6` (seção 6), com a BI06 ligada **por relé auxiliar** (220 Vca).
+1. ~~Ensaio `pulso 6`~~ **feito (§6.1/6.2)**: percentímetro e troca de sentido medidos.
 2. Confirmar o que cada BO da TON aciona no painel do Pivô 11 (a tabela acima é a ligação proposta).
 3. Confirmar o jumper MI3 da torre final retirado.
 4. Decidir o barramento RS485 do encoder (CLP × TON).
