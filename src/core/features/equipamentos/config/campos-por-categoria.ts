@@ -25,6 +25,18 @@ export interface CampoDaCategoria {
 }
 
 export const CAMPOS_POR_CATEGORIA: Record<string, CampoDaCategoria[]> = {
+  // NEXON-191: "Alimenta" e texto livre do cadastro ("Escola", "QGBT", "Carga geral"); e o que o
+  // modal do disjuntor nos apps exibe. A ligacao no unifilar continua sendo a topologia.
+  "Disjuntor BT": [
+    { campo: "corrente_nominal", rotulo: "Corrente nominal", tipo: "number", unidade: "A" },
+    { campo: "tensao_nominal", rotulo: "Tensão nominal", tipo: "number", unidade: "V" },
+    { campo: "alimenta", rotulo: "Alimenta (texto exibido no app)", tipo: "text" },
+  ],
+  "Disjuntor MT": [
+    { campo: "corrente_nominal", rotulo: "Corrente nominal", tipo: "number", unidade: "A" },
+    { campo: "tensao_nominal", rotulo: "Tensão nominal", tipo: "number", unidade: "V" },
+    { campo: "alimenta", rotulo: "Alimenta (texto exibido no app)", tipo: "text" },
+  ],
   // planilha: MG – Módulo Geral (parte civil e comum à área)
   "MG – Módulo Geral": [
     { campo: "tipo_de_fundacao", rotulo: "Tipo de fundação", tipo: "select", opcoes: ["Abrigo", "Cercamento", "Casa Comando", "Pátio"] },
@@ -246,4 +258,26 @@ const POR_CHAVE = new Map(
 export function camposDaCategoria(nomeCategoria?: string | null): CampoDaCategoria[] {
   if (!nomeCategoria) return [];
   return POR_CHAVE.get(normalizar(nomeCategoria)) ?? [];
+}
+
+/**
+ * NEXON-191: acrescenta no fim os campos da categoria que a lista ainda nao tem
+ * (ex.: "Alimenta" do disjuntor, cujo tipo tem `propriedades_schema` proprio).
+ * `valores` preenche com o que ja esta gravado no equipamento.
+ */
+export function comCamposDaCategoria<T extends { campo: string }>(
+  lista: T[],
+  nomeCategoria?: string | null,
+  valores: Array<{ campo: string; valor?: string | null }> = [],
+): Array<T | (CampoDaCategoria & { valor: string; unidade: string; obrigatorio: boolean })> {
+  const tem = new Set(lista.map((d) => d.campo));
+  const faltam = camposDaCategoria(nomeCategoria)
+    .filter((c) => !tem.has(c.campo))
+    .map((c) => ({
+      ...c,
+      valor: String(valores.find((v) => v.campo === c.campo)?.valor ?? ''),
+      unidade: c.unidade || '',
+      obrigatorio: false,
+    }));
+  return faltam.length ? [...lista, ...faltam] : lista;
 }
