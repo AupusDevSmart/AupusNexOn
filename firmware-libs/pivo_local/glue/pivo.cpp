@@ -13,7 +13,10 @@
 //   pivo ligar <id> <d|e> <agua 0|1> <permil> <canhao 0|1> <g|t> <valor> [f <de> <ate> ...]
 //        g = graus a percorrer (voltas = 360 x n, no NexON) · t = segundos (provisorio, pivo sem encoder)
 //        f = trechos sem canhao (graus do encoder 0..359, ate' 4 pares): dentro de [de, ate] o canhao fica OFF
-//   pivo cfg <BOs 6 dig> <BIs 6 dig> <inv 6 dig> <9 tempos> <resolucao> [<bo_ligado>]   (tudo de uma vez; o ack do status traz k<CRC16>)
+//   pivo cfg <BOs 6 dig> <BIs 6 dig> <inv 6 dig> <9 tempos> <resolucao> [<bo_ligado> [<perfil>]]   (tudo de uma vez; o ack do status traz k<CRC16>)
+//        perfil (10/12/2026): 0 = padrao, 1 = Fockink Supremo (BO "pivo ligado" = K5, sobe JUNTO com o sentido
+//        depois da agua; seguranca so' com a parte aerea liberada; AM/percentimetro = pulso de 1 s com
+//        intervalo 1,95 + 45,3 x fracao; 16 s de tempo morto ao religar). docs/IOT-PIVO-FOCKINK-SUPREMO.md
 //   pivo ligado <bo>   BO de "pivo ligado" (alto o tempo todo da partida ate' parar; 0 = sem). Padrao 0 (sem). NVS "bl"
 //   pivo bomba <MAC> <bo_liga> <bo_desliga> <pulso_ms> | pivo bomba 0
 //        BOMBA REMOTA (03/12/2026, Pivo 11): a bomba fica em OUTRA TON (bombeamento). A sequencia segue aqui;
@@ -88,6 +91,7 @@ static uint8_t  _bi[6] = {1, 2, 3, 4, 5, 6};
 // Se o NexON puser outro papel na mesma BO, esta fica inerte (o papel do mapa ganha).
 static uint8_t  _bo_lig = 0;
 static int8_t   _apl_lig = -1;
+static uint8_t  _perfil = PERFIL_PADRAO;   // 15o arg do "pivo cfg" (NVS "pf"); supremo exige BO "pivo ligado"
 static uint8_t  _inv = 0;                // bit k = BI do papel k ativa em baixo
 // s: espera_pressao, confirma_giro, confirma_canhao, tol_pressao, tol_tensao, tol_lado, sem_posicao, janela_giro, ciclo_perc
 #define PIVO_NTP 9
@@ -214,11 +218,14 @@ static OuvinteGlue _ouv;
 
 static bool _ligValida();
 #define PIVO_ESPERA_LIBERA_MS 5000UL   // BO "pivo ligado" (libera parte aerea): espera tensao/seguranca (01/12)
+#define PIVO_SUP_ESPERA_SEG_MS 15000UL // supremo: seguranca (7KA1) tem de subir em ate' isto depois de liberar
 
 static Config _montarConfig() {
     Config c;
     // Com BO "pivo ligado": ela sobe no ligar SEM conferir tensao/seguranca; a lib espera as duas ate' 5 s.
     c.espera_libera_ms = _ligValida() ? PIVO_ESPERA_LIBERA_MS : 0;
+    c.perfil = _perfil;
+    if (_perfil == PERFIL_SUPREMO) c.espera_libera_ms = PIVO_SUP_ESPERA_SEG_MS;
     c.tem_valvula   = _bo[BO_VALVULA] != 0;
     c.tem_canhao    = _bo[BO_CANHAO] != 0;
     c.tem_pressao   = _bi[BI_PRESSAO] != 0;
@@ -245,6 +252,7 @@ static void _salvarCfg() {
     pr.putBytes("bi", _bi, sizeof(_bi));
     pr.putUChar("inv", _inv);
     pr.putUChar("bl", _bo_lig);
+    pr.putUChar("pf", _perfil);
     pr.putBytes("tp2", _tp, sizeof(_tp));   // "tp2": formato de 12/11 (o "tp" antigo e' ignorado)
     pr.putUInt("er", _enc_res);
     pr.putBool("ei", _enc_inv);
@@ -267,6 +275,7 @@ void pivo_init() {
         if (pr.getBytesLength("bi") == sizeof(_bi)) pr.getBytes("bi", _bi, sizeof(_bi));
         _inv = pr.getUChar("inv", 0);
         _bo_lig = pr.getUChar("bl", 0);
+        _perfil = pr.getUChar("pf", PERFIL_PADRAO);
         pr.getString("rbm", _rb_mac, sizeof(_rb_mac));
         _rb_liga = pr.getUChar("rbl", 0);
         _rb_desl = pr.getUChar("rbd", 0);
@@ -284,6 +293,7 @@ void pivo_init() {
     }
     for (int k = 0; k < 6; k++) { if (_bo[k] > PIVO_IO_MAX) _bo[k] = 0; if (_bi[k] > PIVO_IO_MAX) _bi[k] = 0; }
     if (_bo_lig > PIVO_IO_MAX) _bo_lig = 0;
+    if (_perfil > PERFIL_SUPREMO) _perfil = PERFIL_PADRAO;
     static Maquina m(_montarConfig(), &_ouv);
     _m = &m;
     // Reles do pivo ja' saem desligados (RELAYS_RESTORE_ON_SW_RESET = 0): reinicio = pivo parado.
@@ -319,7 +329,7 @@ void pivo_init() {
         _ativo_nvs = true;
         _salvarAtivo(false);
     }
-    Serial.printf("[PIVO] init: BO ligado=%u\n", _bo_lig);
+    Serial.printf("[PIVO] init: BO ligado=%u perfil=%s\n", _bo_lig, _perfil == PERFIL_SUPREMO ? "fockink_supremo" : "padrao");
     if (_rbAtiva()) Serial.printf("[PIVO] init: bomba REMOTA em %s (liga r%u, desliga r%u, pulso %u ms; 0 = mantida)%s\n",
         _rb_mac, _rb_liga, _rb_desl, _rb_pulso, _rb_conf == 1 ? " - estava ligada: desliga se o pivo nao retomar" : "");
     Serial.printf("[PIVO] init: cfg=%d BO %u/%u/%u/%u/%u/%u BI %u/%u/%u/%u/%u/%u inv=0x%02X enc=%lu%s\n",
@@ -367,6 +377,11 @@ static void _setBo(int papel, bool on) {
 static bool _percSaida(int16_t pm, bool ladoOk, unsigned long now) {
     if (pm < 0) { _perc_ini = 0; _perc_pm_ciclo = -1; return false; }
     if (!ladoOk) { _perc_ini = 0; return false; }
+    if (_perfil == PERFIL_SUPREMO) {
+        // Fio AM: pulso de 1 s a cada T(%), alto na direita / baixo na esquerda; comeca em alto (borda).
+        if (!_perc_ini || now - _perc_ini >= periodoSupremoMs(_perc_pm_ciclo)) { _perc_ini = now ? now : 1; _perc_pm_ciclo = pm; }
+        return amSupremo(_m->plano().dir, _perc_pm_ciclo, (uint32_t)(now - _perc_ini));
+    }
     uint32_t ciclo = _tp[8] * 1000UL;
     if (!_perc_ini || now - _perc_ini >= ciclo) { _perc_ini = now ? now : 1; _perc_pm_ciclo = pm; }
     uint32_t on_ms = (uint32_t)(((uint64_t)ciclo * (uint32_t)_perc_pm_ciclo) / 1000ULL);
@@ -573,13 +588,15 @@ void pivo_tick() {
     if (!o.bomba) _setBo(BO_BOMBA, false);
     if (!o.valvula) _setBo(BO_VALVULA, false);
     if (!o.canhao) _setBo(BO_CANHAO, false);
-    if (_m->estado() == PARADO) _setLig(false);
+    // BO "pivo ligado": padrao = alta da partida ate' parar; supremo = so' com a parte aerea liberada (K5 + sentido)
+    const bool qLig = _perfil == PERFIL_SUPREMO ? o.libera : _m->estado() != PARADO;
+    if (!qLig) _setLig(false);
     if (qDir) _setBo(BO_DIR, true);   // o oposto ja' foi para OFF acima (e e' reafirmado a cada 1 s)
     if (qEsq) _setBo(BO_ESQ, true);
     if (o.bomba) _setBo(BO_BOMBA, true);
     if (o.valvula) _setBo(BO_VALVULA, true);
     if (o.canhao) _setBo(BO_CANHAO, true);
-    if (_m->estado() != PARADO) _setLig(true);   // pivo ligado: alto da partida ate' parar
+    if (qLig) _setLig(true);
     // Bomba remota: a mesma decisao da sequencia (o.bomba). Esperando a retomada por watchdog,
     // nao desliga (a partida vai pedir a bomba de novo em 5 s; desligar e religar = golpe).
     if (!_retomar) _rbTick(o.bomba, now);
@@ -706,6 +723,7 @@ static int _cmdLigar(char* args, char* msg, size_t sz) {
     // I/O minimo para o plano
     if ((p.dir == 'D' && !_bo[BO_DIR]) || (p.dir == 'E' && !_bo[BO_ESQ]) || !_bo[BO_PERC] || (p.com_agua && !_bo[BO_BOMBA] && !_rbAtiva()))
         return _erro(msg, sz, "pivo_io_incompleto");
+    if (_perfil == PERFIL_SUPREMO && !_ligValida()) return _erro(msg, sz, "pivo_io_incompleto");   // supremo sem K5
     if ((p.parada == POR_GRAUS || p.temFaixa()) && !_enc_res) return _erro(msg, sz, "pivo_sem_encoder");
     char mot[40];
     if (!_m->ligar(p, millis(), mot, sizeof(mot))) { snprintf(msg, sz, "pivo_%s", mot); return 0; }
@@ -857,7 +875,7 @@ int pivo_cmd(const String& cmd, char* msg, size_t sz) {
         return 1;
     }
     if (!strcmp(verbo, "mostrar")) {   // imprime a configuracao na Serial
-        Serial.printf("[PIVO] BO ligado=%u%s\n", _bo_lig, _bo_lig && !_ligValida() ? " (inerte: BO usada no mapa)" : "");
+        Serial.printf("[PIVO] BO ligado=%u%s perfil=%s\n", _bo_lig, _bo_lig && !_ligValida() ? " (inerte: BO usada no mapa)" : "", _perfil == PERFIL_SUPREMO ? "fockink_supremo" : "padrao");
         Serial.printf("[PIVO] cfg=%d BO %u %u %u %u %u %u | BI %u %u %u %u %u %u inv=0x%02X | tempos %lu %lu %lu %lu %lu %lu %lu %lu %lu | enc %lu inv=%d zero=%.1f\n",
             _cfg_ok, _bo[0], _bo[1], _bo[2], _bo[3], _bo[4], _bo[5], _bi[0], _bi[1], _bi[2], _bi[3], _bi[4], _bi[5], _inv,
             (unsigned long)_tp[0], (unsigned long)_tp[1], (unsigned long)_tp[2], (unsigned long)_tp[3], (unsigned long)_tp[4],
@@ -886,10 +904,10 @@ int pivo_cmd(const String& cmd, char* msg, size_t sz) {
         //   tempos = os 9 do "pivo tempos"; resolucao do encoder (0 = sem encoder; angulo BRUTO).
         // Guarda o CRC16 do texto: o "pivo status" devolve "k<crc>" e o NexON so' reenvia se mudou.
         char bs[8] = "", is[8] = "", inv[8] = "";
-        unsigned long t[PIVO_NTP], res = 0, blig = 0;
-        int nargs = resto ? sscanf(resto, "%7s %7s %7s %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu", bs, is, inv,
-                &t[0], &t[1], &t[2], &t[3], &t[4], &t[5], &t[6], &t[7], &t[8], &res, &blig) : 0;
-        if ((nargs != 13 && nargs != 14) || blig > PIVO_IO_MAX
+        unsigned long t[PIVO_NTP], res = 0, blig = 0, pf = 0;
+        int nargs = resto ? sscanf(resto, "%7s %7s %7s %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu", bs, is, inv,
+                &t[0], &t[1], &t[2], &t[3], &t[4], &t[5], &t[6], &t[7], &t[8], &res, &blig, &pf) : 0;
+        if ((nargs < 13 || nargs > 15) || blig > PIVO_IO_MAX || pf > PERFIL_SUPREMO
             || strlen(bs) != 6 || strlen(is) != 6 || strlen(inv) != 6)
             return _erro(msg, sz, "pivo_cfg_invalido");
         static const unsigned long lo[PIVO_NTP] = {5,    5,   1,   0,  0,  0,  10,   30,   5};
@@ -909,6 +927,7 @@ int pivo_cmd(const String& cmd, char* msg, size_t sz) {
         // BO "pivo ligado" (14o arg; ausente = 0 = sem). Trocou: a antiga vai para OFF.
         if (_ligValida() && _bo_lig != (uint8_t)blig) relay_set(_bo_lig, false);
         _bo_lig = (uint8_t)blig; _apl_lig = -1;
+        _perfil = (uint8_t)pf;   // ausente = 0 = padrao
         _inv = m;
         for (int k = 0; k < PIVO_NTP; k++) _tp[k] = (uint32_t)t[k];
         _enc_res = (uint32_t)res; _enc_inv = false; _enc_zero = 0;

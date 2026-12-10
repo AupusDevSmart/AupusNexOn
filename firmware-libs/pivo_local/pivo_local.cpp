@@ -20,6 +20,8 @@ const char* passoNome(Passo p) {
         case P_PRESSAO: return "pressao";
         case P_GIRO:    return "giro";
         case P_LIBERA:  return "libera";
+        case P_MORTO:   return "tempo_morto";
+        case P_AM:      return "percentimetro";
     }
     return "?";
 }
@@ -61,6 +63,20 @@ static void copia(char* dst, const char* src, size_t n) {
 
 static const float SALTO_MAX_GRAUS = 30.0f;   // leitura que pula mais que isso = glitch, nao conta
 static const float MUDOU_GRAUS     = 0.5f;    // abaixo disso nao conta como "angulo mudando"
+
+// Percentimetro do Fockink Supremo (medido no CLP, 10/12/2026): T = 1950 ms + 45300 ms x fracao.
+uint32_t periodoSupremoMs(int16_t pm) {
+    if (pm < 0) pm = 0;
+    if (pm > 1000) pm = 1000;
+    return 1950UL + (45300UL * (uint32_t)pm) / 1000UL;
+}
+// Direita: ALTO 1 s e baixo o resto; esquerda: alto o resto e BAIXO 1 s. Os dois comecam em alto.
+bool amSupremo(char dir, int16_t pm, uint32_t t_ms) {
+    uint32_t T = periodoSupremoMs(pm);
+    uint32_t dente = 1000UL;
+    uint32_t t = t_ms % T;
+    return dir == 'E' ? t < T - dente : t < dente;
+}
 
 bool validarPlano(Plano& p, char* motivo, size_t msz) {
     if (p.dir != 'D' && p.dir != 'E') { copia(motivo, "direcao", msz); return false; }
@@ -114,7 +130,11 @@ bool Maquina::ligar(const Plano& p, uint32_t now, char* motivo, size_t msz) {
     }
     // Condicao de partida (spec 6.2 item 1): tensao e seguranca ok, senao NAO executa.
     // Com liberacao da parte aerea (espera_libera_ms > 0) a conferencia fica para o P_LIBERA.
-    if (!_cfg.espera_libera_ms && ((_cfg.tem_tensao && !_in.tensao) || (_cfg.tem_seguranca && !_in.seguranca))) {
+    // Supremo: com o pivo parado a seguranca (7KA1) esta' SEMPRE em 0 (vem do retorno da parte aerea) —
+    // so' a tensao conta na hora; a seguranca e' esperada depois de liberar (P_LIBERA).
+    bool segNaHora = !_sup() && !_cfg.espera_libera_ms;
+    bool tensaoNaHora = _sup() || !_cfg.espera_libera_ms;
+    if ((tensaoNaHora && _cfg.tem_tensao && !_in.tensao) || (segNaHora && _cfg.tem_seguranca && !_in.seguranca)) {
         _motivo = M_CONDICAO_PARTIDA;
         _evento("parado", "condicao_partida");
         copia(motivo, "condicao_partida", msz);
@@ -132,7 +152,13 @@ bool Maquina::ligar(const Plano& p, uint32_t now, char* motivo, size_t msz) {
     _out = Saidas();
     _evento("ligar", _plano.id);
     _ir(PARTINDO);
-    if (_cfg.espera_libera_ms) {
+    if (_sup()) {
+        // Tempo morto: a parte aerea parou ha' pouco (troca de sentido) -> espera os inversores apagarem.
+        if (_parou_ok && now - _t_parou < _cfg.morto_ms) {
+            _passo = P_MORTO; _t_passo = now;
+            _evento("passo", "tempo_morto");
+        } else _iniciarPartida(now);
+    } else if (_cfg.espera_libera_ms) {
         // BO "pivo ligado" sobe ja' (glue: estado != PARADO); bomba so' depois de tensao/seguranca ok.
         _passo = P_LIBERA; _t_passo = now;
         _evento("passo", "libera_aerea");
@@ -153,8 +179,8 @@ void Maquina::_iniciarPartida(uint32_t now) {
 }
 
 void Maquina::desligar(uint8_t motivo, uint32_t now) {
-    (void)now;
     bool estava = _st != PARADO;
+    if (_out.libera) { _parou_ok = true; _t_parou = now; }   // supremo: inicio do tempo morto
     _out = Saidas();                             // spec 6.6: BO1..BO6 LOW, percentimetro 0
     _passo = P_NENHUM;
     _contando = false;
@@ -198,7 +224,12 @@ bool Maquina::ajustarCanhao(bool ligado, int n_faixas, const uint16_t* de, const
 void Maquina::_acionarLado(uint32_t now) {
     _out.dir = _plano.dir == 'D';               // nunca os dois (BO3 xor BO4)
     _out.esq = _plano.dir == 'E';
-    _passo = P_GIRO; _t_passo = now;
+    _t_passo = now;
+    if (_sup()) {
+        // Supremo: K5 (libera) + K2/K3 juntos, AM desligado; a seguranca sobe pelo retorno da parte aerea.
+        _out.libera = true;
+        _passo = P_LIBERA;
+    } else _passo = P_GIRO;
     _evento("passo", _plano.dir == 'D' ? "girar_direita" : "girar_esquerda");
 }
 
@@ -241,15 +272,23 @@ void Maquina::tick(uint32_t now, const Entradas& in) {
     if (_st == PARADO) return;
 
     // Liberacao da parte aerea: espera tensao e seguranca (nao desliga por elas aqui; so' no prazo)
-    if (_st == PARTINDO && _passo == P_LIBERA) {
+    if (_st == PARTINDO && _passo == P_LIBERA && !_sup()) {
         bool ok = (!_cfg.tem_tensao || in.tensao) && (!_cfg.tem_seguranca || in.seguranca);
         if (ok) _iniciarPartida(now);
         else if (now - _t_passo >= _cfg.espera_libera_ms) desligar(M_CONDICAO_PARTIDA, now);
         return;
     }
 
-    // Seguranca (BI5): 0 ou sem sinal -> desliga NA HORA (spec 6.4), em qualquer etapa
-    if (_cfg.tem_seguranca && !in.seguranca) { desligar(M_SEGURANCA, now); return; }
+    // Supremo, tempo morto: nada ligado ainda.
+    if (_st == PARTINDO && _passo == P_MORTO) {
+        if (_cfg.tem_tensao && !in.tensao) { desligar(M_TENSAO, now); return; }
+        if (now - _t_parou >= _cfg.morto_ms) _iniciarPartida(now);
+        return;
+    }
+    // Seguranca (BI5): 0 ou sem sinal -> desliga NA HORA (spec 6.4), em qualquer etapa.
+    // Supremo: so' existe com a parte aerea liberada e ja' confirmada (P_AM e girando).
+    bool segConta = !_sup() || _st == GIRANDO || _passo == P_AM;
+    if (segConta && _cfg.tem_seguranca && !in.seguranca) { desligar(M_SEGURANCA, now); return; }
     if (_cfg.tem_tensao && _queda(in.tensao, _q_tensao, _cfg.tol_tensao_ms, now)) { desligar(M_TENSAO, now); return; }
     uint32_t dt = now - _t_passo;
 
@@ -257,6 +296,15 @@ void Maquina::tick(uint32_t now, const Entradas& in) {
         if (_passo == P_PRESSAO) {
             if (_cfg.tem_pressao ? in.pressao : dt >= _cfg.espera_pressao_ms) _acionarLado(now);
             else if (_cfg.tem_pressao && dt >= _cfg.espera_pressao_ms) desligar(M_PRESSAO_NAO_SUBIU, now);
+        } else if (_passo == P_LIBERA) {
+            // Supremo: seguranca e retorno do sentido (contato do K2/K3) sobem em ate' espera_libera_ms
+            bool segOk = !_cfg.tem_seguranca || in.seguranca;
+            bool girOk = !_temGir() || _gir();
+            if (segOk && girOk) { _passo = P_AM; _t_passo = now; _evento("passo", "seguranca_ok"); }
+            else if (dt >= _cfg.espera_libera_ms) desligar(!girOk ? M_NAO_GIROU : M_SEGURANCA, now);
+        } else if (_passo == P_AM) {
+            if (_temGir() && !_gir()) { desligar(M_LADO_CAIU, now); return; }
+            if (dt >= _cfg.atraso_am_ms) _entrarGirando(now);
         } else if (_passo == P_GIRO) {
             if (!_temGir() || _gir()) _entrarGirando(now);          // confirmou: segue NA HORA
             else if (dt >= _cfg.confirma_giro_ms) desligar(M_NAO_GIROU, now);

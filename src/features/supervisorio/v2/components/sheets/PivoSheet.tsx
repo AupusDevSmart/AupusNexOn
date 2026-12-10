@@ -1203,6 +1203,7 @@ function SinalBomba({ titulo, s: sinal, vazio = '—' }: { titulo: string; s: Sa
 }
 
 const ROT_TRAVADO = PARAMS.find((p) => p.key === 'travado_min')!.label;
+const ROT_MODELO = 'Modelo do painel';
 
 const AVISO_TROCA_ENCODER = 'Trocar o encoder ou a resolução desativa a calibração do ângulo: será preciso calibrar de novo';
 /** Mudanças que desativam a calibração vigente (a API desativa ao gravar). */
@@ -1335,6 +1336,10 @@ function ConfigPivo({ pivoId, estado, cfg, perfil, onSalvo, progs, onRemoverProg
   const [base, setBase] = useState<{ bombaDe: string; seq: Record<ChaveSeq, number>; mantido: boolean } | null>(null);
   // Saídas mantidas: BO em alto enquanto a função está ligada (painel sem selo) × pulsos nos botões
   const [mantido, setMantido] = useState(false);
+  // Modelo do painel (técnico): Fockink Supremo = sequência e percentímetro próprios na TON.
+  const [modelo, setModelo] = useState<'padrao' | 'fockink_supremo'>('padrao');
+  useEffect(() => { setModelo(cfg?.parametros?.painel_modelo === 'fockink_supremo' ? 'fockink_supremo' : 'padrao'); }, [cfg]);
+  const nomeModelo = (m?: string | null) => (m === 'fockink_supremo' ? 'Fockink Supremo' : 'Padrão');
   const [seq, setSeq] = useState<Record<ChaveSeq, string>>({ pressurizacao_s: '120', confirma_giro_s: '30', confirma_bomba_s: '30' });
   const [conj, setConj] = useState(false);
   const [conjPivo, setConjPivo] = useState('');
@@ -1409,6 +1414,7 @@ function ConfigPivo({ pivoId, estado, cfg, perfil, onSalvo, progs, onRemoverProg
     }
     if (cfg) {
       const pp = cfg.parametros;
+      add(ROT_MODELO, nomeModelo(pp?.painel_modelo), nomeModelo(modelo));
       add('Encoder', nomeEnc(pp?.encoder_equipamento_id), nomeEnc(enc.id || null));
       add('Resolução do encoder', pp?.encoder_resolucao != null ? `${pp.encoder_resolucao}` : '—', encRes != null ? `${encRes}` : '—');
     }
@@ -1419,7 +1425,7 @@ function ConfigPivo({ pivoId, estado, cfg, perfil, onSalvo, progs, onRemoverProg
       add('Horário de ponta · fim', a.fim, ponta.fim);
     }
     return out;
-  }, [base, seq, cfg, ponta, par, conj, conjPivo, op, enc, encs, mantido, calibrado]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [base, seq, cfg, ponta, par, conj, conjPivo, op, enc, encs, mantido, calibrado, modelo]); // eslint-disable-line react-hooks/exhaustive-deps
   const desativaCalibracao = calibrado && mudancas.some((m) => ROT_TROCA_ENCODER.includes(m.label));
 
   const bombaRuim = conj && !conjPivo;
@@ -1435,7 +1441,7 @@ function ConfigPivo({ pivoId, estado, cfg, perfil, onSalvo, progs, onRemoverProg
   const gravar = async () => {
     setGravando(true);
     try {
-      const daConfig = new Set(['Bloquear no horário de ponta', 'Horário de ponta · início', 'Horário de ponta · fim', ...PARAMS_PAR.map((p) => p.label), ...ROT_TROCA_ENCODER]);
+      const daConfig = new Set(['Bloquear no horário de ponta', 'Horário de ponta · início', 'Horário de ponta · fim', ROT_MODELO, ...PARAMS_PAR.map((p) => p.label), ...ROT_TROCA_ENCODER]);
       const bombaMudou = mudancas.some((m) => !daConfig.has(m.label));
       const seqNum = { pressurizacao_s: Number(seq.pressurizacao_s), confirma_giro_s: Number(seq.confirma_giro_s), confirma_bomba_s: Number(seq.confirma_bomba_s) };
       if (bombaMudou) {
@@ -1447,12 +1453,16 @@ function ConfigPivo({ pivoId, estado, cfg, perfil, onSalvo, progs, onRemoverProg
         });
       }
       const pontaMudou = cfg && ponta && (cfg.bloqueio_ponta.ativo !== ponta.ativo || cfg.bloqueio_ponta.inicio !== ponta.inicio || cfg.bloqueio_ponta.fim !== ponta.fim);
-      const parMudou = mudancas.some((m) => PARAMS_PAR.some((p) => p.label === m.label) || ROT_TROCA_ENCODER.includes(m.label));
+      const modeloMudou = mudancas.some((m) => m.label === ROT_MODELO);
+      const parMudou = modeloMudou || mudancas.some((m) => PARAMS_PAR.some((p) => p.label === m.label) || ROT_TROCA_ENCODER.includes(m.label));
       if (pontaMudou || parMudou) {
         await api.put(`/pivos/${pivoId}/config`, {
           ...(pontaMudou ? { bloqueio_ponta: ponta } : {}),
           ...(parMudou ? {
-            parametros: corpoParametros(parNum, { id: enc.id, res: encRes }, cfg?.parametros, { travadoMudou: mudancas.some((m) => m.label === ROT_TRAVADO), calibrado }),
+            parametros: {
+              ...corpoParametros(parNum, { id: enc.id, res: encRes }, cfg?.parametros, { travadoMudou: mudancas.some((m) => m.label === ROT_TRAVADO), calibrado }),
+              ...(modeloMudou ? { painel_modelo: modelo } : {}),
+            },
           } : {}),
         });
       }
@@ -1526,6 +1536,14 @@ function ConfigPivo({ pivoId, estado, cfg, perfil, onSalvo, progs, onRemoverProg
             ? 'Cada saída fica ligada enquanto a função está ligada (Ligar, Girar, Canhão). Para painel sem selo, como a TON no lugar do CLP. Só troca com o pivô desligado.'
             : 'Desligado: pulsos nos botões do painel, que faz o selo. Ligue para manter as saídas ligadas (painel sem selo).'}
           on={mantido} disabled={roTec} onToggle={() => setMantido((v) => !v)} />
+        <Linha titulo={ROT_MODELO} sub={modelo === 'fockink_supremo'
+          ? 'Libera a parte aérea (Pivô ligado) junto com o sentido, depois da água; percentímetro por pulso de 1 s no fio AM; 16 s entre parar e religar. Precisa do ponto "Pivô ligado" em BO e de regravar a TON.'
+          : 'Sequência padrão: sentido nas BOs de giro e percentímetro ligado/desligado no ciclo.'}>
+          <ChipSelect label={ROT_MODELO} disabled={roTec} value={modelo} onChange={(v) => setModelo(v === 'fockink_supremo' ? 'fockink_supremo' : 'padrao')}>
+            <option value="padrao">Padrão</option>
+            <option value="fockink_supremo">Fockink Supremo</option>
+          </ChipSelect>
+        </Linha>
       </div>
       {roTec && !roOp && <span style={{ fontSize: 12, color: NX.mudo }}>{MSG_SOMENTE_LEITURA}</span>}
 

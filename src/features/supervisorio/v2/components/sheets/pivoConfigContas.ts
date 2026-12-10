@@ -9,6 +9,8 @@ export interface ParametrosPivo {
   encoder_equipamento_id?: string | null; encoder_resolucao?: number | null; encoder_invertido?: boolean;
   /** Alarme de pivô travado (min): girando com o ângulo parado por este tempo. Vazio = 10. */
   travado_min?: number | null;
+  /** Modelo do painel (10/12/2026): Fockink Supremo muda a sequência e o percentímetro na TON. */
+  painel_modelo?: 'padrao' | 'fockink_supremo';
 }
 
 export const PARAMS = [

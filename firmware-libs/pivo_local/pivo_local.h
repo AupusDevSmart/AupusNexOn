@@ -29,7 +29,9 @@ const char* estadoNome(Estado e);
 
 // Passo da partida (dentro de PARTINDO)
 // P_LIBERA (01/12/2026, Pivo 11): BO "pivo ligado" (libera parte aerea) ja' alta, esperando tensao/seguranca
-enum Passo : uint8_t { P_NENHUM = 0, P_PRESSAO = 1, P_GIRO = 2, P_LIBERA = 3 };
+// P_MORTO / P_AM (10/12/2026, perfil Fockink Supremo): tempo morto antes de religar a parte aerea e
+// espera do percentimetro depois da seguranca subir (docs/IOT-PIVO-FOCKINK-SUPREMO.md §6.2/§8).
+enum Passo : uint8_t { P_NENHUM = 0, P_PRESSAO = 1, P_GIRO = 2, P_LIBERA = 3, P_MORTO = 4, P_AM = 5 };
 const char* passoNome(Passo p);
 
 // Motivo da ultima parada (spec 8.6) + extras desta implementacao (9..)
@@ -52,6 +54,15 @@ enum Parada : uint8_t {
 
 static const int ID_LEN = 12;
 
+// Perfil do painel do pivo (10/12/2026). PADRAO = sequencia de sempre (BO3/BO4 = sentido, BO5 = ciclo
+// ligado/desligado). FOCKINK_SUPREMO (Pivo 11): parte aerea liberada pelo BO "pivo ligado" (K5) JUNTO
+// com o sentido (K2/K3), DEPOIS da agua; a seguranca (7KA1) so' existe com a parte aerea liberada; o
+// percentimetro e' o fio AM (XC1): pulso de 1 s a cada T = 1,95 + 45,3 x fracao (s) — na direita o
+// pulso e' ALTO, na esquerda e' BAIXO; o ciclo comeca com a borda de subida. Medido no CLP em 10/12.
+enum Perfil : uint8_t { PERFIL_PADRAO = 0, PERFIL_SUPREMO = 1 };
+uint32_t periodoSupremoMs(int16_t pm);                  // T do ciclo do AM (ms) para o permil pm
+bool     amSupremo(char dir, int16_t pm, uint32_t t_ms); // estado do AM a t_ms do inicio do ciclo
+
 struct Config {
     bool tem_valvula   = false;   // BO2
     bool tem_canhao    = true;    // BO6
@@ -73,6 +84,10 @@ struct Config {
     // tensao/seguranca na hora; espera ate' isto as duas irem a 1 (com a BO ja' alta) antes da bomba.
     // 0 = confere na hora e recusa (condicao_partida), como antes.
     uint32_t espera_libera_ms   = 0;
+    // Perfil Fockink Supremo (ver Perfil): espera_libera_ms = prazo da seguranca subir depois de liberar.
+    uint8_t  perfil       = PERFIL_PADRAO;
+    uint32_t morto_ms     = 16000;     // supremo: parte aerea desligada por isto antes de religar (o CLP espera 16 s)
+    uint32_t atraso_am_ms = 3000;      // supremo: seguranca ok -> espera isto -> percentimetro (o CLP espera ~3 s)
 };
 
 static const int MAX_FAIXAS = 4;   // trechos sem canhao por ordem
@@ -111,6 +126,7 @@ struct Saidas {
     bool    esq     = false;
     bool    canhao  = false;
     int16_t perc_pm = -1;     // BO5: ciclo do percentimetro (glue); -1 = desligado
+    bool    libera  = false;  // supremo: BO "pivo ligado" (K5, libera parte aerea). Padrao: o glue usa o estado
 };
 
 // Eventos (glue: <base>/pivo/evento na TON com WiFi; o satelite LoRa nao manda).
@@ -166,6 +182,7 @@ private:
     bool _gir() const { return _plano.dir == 'D' ? _in.gir_dir : _in.gir_esq; }
     bool _temGir() const { return _plano.dir == 'D' ? _cfg.tem_gir_dir : _cfg.tem_gir_esq; }
     bool _queda(bool ok, uint32_t& desde, uint32_t tol, uint32_t now);
+    bool _sup() const { return _cfg.perfil == PERFIL_SUPREMO; }
 
     Config   _cfg;
     Ouvinte* _ouv;
@@ -191,6 +208,9 @@ private:
     uint32_t _t_canhao_sem = 0;    // desde quando o canhao esta' ligado sem BI6 (0 = ok)
     // quedas (0 = ok)
     uint32_t _q_pressao = 0, _q_tensao = 0, _q_lado = 0;
+    // supremo: quando a parte aerea foi desligada pela ultima vez (tempo morto)
+    bool     _parou_ok = false;
+    uint32_t _t_parou = 0;
 };
 
 } // namespace pivo

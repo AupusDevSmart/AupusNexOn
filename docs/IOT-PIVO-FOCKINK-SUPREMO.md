@@ -341,7 +341,14 @@ Andar no passo 2 dentro de 3 min → T2, e o tempo anotado é a demora natural d
 - **Confirmar giro:** BI03/BI04 vindas de contatos do 2KA1/3KA1 só confirmam que a TON comandou. O giro real é confirmado pelo **encoder** (ângulo andando no sentido certo). A calibração já está em andamento: resolução 360 e anti-horário, porque indo para a direita a contagem cai.
 - **Segurança caindo com o pivô girando:** desliga na hora e alarma, como hoje.
 
-**Pendências antes de implementar:**
+**Implementado em 10/12/2026** (falta regravar a TON do Pivô 11 e testar em campo):
+- Firmware: perfil `PERFIL_SUPREMO` na lib `pivo_local` + glue (15º argumento do `pivo cfg` = 1; NVS "pf"). Testes no PC: lib 110/110, simulador do glue (AM subindo ~3 s depois da segurança, dente de 1,00 s, período 47,25 s a 100 %, esquerda 24,95/1,00 s a 52,9 %, tempo morto 16 s).
+- Sequência na TON: água (bomba + válvula, espera pressão) → BO07 (K5) + BO03/BO04 juntos → segurança e retorno do sentido em até 15 s → 3 s → AM. Segurança só é cobrada depois da liberação. Segurança que não sobe → desliga com motivo "seguranca"; sentido que não confirma → "nao_girou".
+- Backend: `pivo_config.parametros.painel_modelo = 'fockink_supremo'` manda o perfil; sem o ponto "Pivô ligado" em BO a partida recusa com mensagem clara.
+- Tela: Configuração do pivô → **Modelo do painel** (Padrão | Fockink Supremo).
+- Jumper MI3 da torre final: ninguém mexeu nem foi lá; o pivô anda normal pelo CLP, então não é pendência.
+
+**Pendências (originais):**
 1. ~~Ensaio `pulso 6`~~ **feito (§6.1/6.2)**: percentímetro e troca de sentido medidos.
 2. Confirmar o que cada BO da TON aciona no painel do Pivô 11 (a tabela acima é a ligação proposta).
 3. Confirmar o jumper MI3 da torre final retirado.

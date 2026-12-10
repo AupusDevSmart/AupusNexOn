@@ -7,8 +7,10 @@
 unsigned long g_millis = 100000; SerialT Serial;
 bool R[9] = {false}; bool forceBI1zero = false; int perder = 0;   // escritas a perder (glitch I2C)
 uint32_t diag_i2c_resets = 0;
-uint8_t inputs_get_state() { bool d1 = R[1] && !forceBI1zero; return (d1?1:0)|2|(R[3]?4:0)|(R[4]?8:0)|16|32; }   // BI5 seguranca = 1 (normal)
-uint8_t relays_get_state() { uint8_t s=0; for (int n=1;n<=6;n++) if (R[n]) s |= 1<<n; return s; }
+bool supremo = false;   // painel Fockink Supremo: seguranca (BI5) so' com K5 (R7) + sentido (R3/R4)
+uint8_t inputs_get_state() { bool d1 = R[1] && !forceBI1zero; bool seg = supremo ? (R[7] && (R[3] || R[4])) : true;
+  return (d1?1:0)|2|(R[3]?4:0)|(R[4]?8:0)|(seg?16:0)|32; }   // BI5 seguranca = 1 (normal)
+uint8_t relays_get_state() { uint8_t s=0; for (int n=1;n<=7;n++) if (R[n]) s |= 1<<n; return s; }
 void relay_set(uint8_t n, bool on) {
   if (perder > 0) { perder--; printf("   t=%6.1fs  R%u -> %s  ** ESCRITA PERDIDA (I2C) **\n", (g_millis-100000)/1000.0, n, on?"ON":"off"); return; }
   bool mudou = R[n] != on;
@@ -72,5 +74,33 @@ int main() {
   cmd("pivo canhao 1 f 400 10"); if (strcmp(g_resp, "pivo_faixa_invalida")) { puts("FALHOU: trecho fora de 0..359 aceito"); return 1; }
   cmd("pivo desligar"); ciclo(40);
   puts("OK: trechos sem canhao (ligar e ajuste)");
+  // ---- Fockink Supremo (10/12/2026): K5 = BO7, perfil 1 no "pivo cfg"
+  puts("-- SUPREMO");
+  cmd("pivo desligar"); ciclo(200);
+  for (int k = 1; k <= 7; k++) relay_set(k, false);
+  supremo = true;
+  cmd("pivo cfg 123456 123456 000000 60 30 5 0 0 0 30 600 60 0 7 1"); if (strncmp(g_resp, "pivo_cfg_ok", 11)) { puts("FALHOU: cfg supremo"); return 1; }
+  cmd("pivo ligar dddd4444 d 0 1000 0 t 3600"); ciclo(2);
+  if (!R[7] || !R[3] || R[5]) { puts("FALHOU: supremo sem agua deveria liberar K5 + direita na hora, AM desligado"); return 1; }
+  // AM: borda de subida ~3 s depois da seguranca; alto 1 s, periodo 47,25 s (100 %)
+  unsigned long t0 = g_millis, sobe1 = 0, desce1 = 0, sobe2 = 0; bool ant = R[5];
+  while (g_millis - t0 < 60000) { ciclo(1); if (R[5] != ant) { ant = R[5]; if (ant && !sobe1) sobe1 = g_millis; else if (!ant && !desce1) desce1 = g_millis; else if (ant && !sobe2) sobe2 = g_millis; } }
+  printf("   AM: 1a subida %.2f s apos ligar, alto %.2f s, periodo %.2f s\n", (sobe1-t0)/1000.0, (desce1-sobe1)/1000.0, (sobe2-sobe1)/1000.0);
+  if (!sobe1 || sobe1 - t0 < 2900 || sobe1 - t0 > 3400) { puts("FALHOU: AM deveria subir ~3 s depois da seguranca"); return 1; }
+  if (desce1 - sobe1 < 950 || desce1 - sobe1 > 1100) { puts("FALHOU: dente da direita deveria ser 1 s alto"); return 1; }
+  if (sobe2 - sobe1 < 47200 || sobe2 - sobe1 > 47350) { puts("FALHOU: periodo a 100 % deveria ser 47,25 s"); return 1; }
+  // Troca para a esquerda: tudo cai, 16 s de tempo morto, depois K5 + esquerda e AM alto quase o ciclo todo
+  cmd("pivo desligar"); ciclo(2);
+  if (R[7] || R[3] || R[5]) { puts("FALHOU: desligar supremo"); return 1; }
+  cmd("pivo ligar eeee5555 e 1 529 0 t 3600"); ciclo(15 * 20);
+  if (R[7] || R[4]) { puts("FALHOU: liberou dentro do tempo morto"); return 1; }
+  ciclo(2 * 20);
+  if (!R[7] || !R[4]) { puts("FALHOU: nao liberou depois do tempo morto"); return 1; }
+  t0 = g_millis; sobe1 = desce1 = sobe2 = 0; ant = R[5];
+  while (g_millis - t0 < 60000) { ciclo(1); if (R[5] != ant) { ant = R[5]; if (ant && !sobe1) sobe1 = g_millis; else if (!ant && !desce1) desce1 = g_millis; else if (ant && !sobe2) sobe2 = g_millis; } }
+  printf("   AM esquerda 52,9 %%: alto %.2f s, baixo %.2f s\n", (desce1-sobe1)/1000.0, (sobe2-desce1)/1000.0);
+  if (desce1 - sobe1 < 24800 || desce1 - sobe1 > 25000 || sobe2 - desce1 < 950 || sobe2 - desce1 > 1100) { puts("FALHOU: esquerda deveria ser alto ~24,9 s / baixo 1 s"); return 1; }
+  cmd("pivo desligar"); ciclo(2);
+  puts("OK: supremo (K5 + sentido, AM 3 s depois, pulso 1 s, tempo morto 16 s)");
   return 0;
 }

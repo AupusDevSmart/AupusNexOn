@@ -10,5 +10,6 @@ struct Preferences {
   uint16_t getUShort(const char*, uint16_t d) { return d; } void putUShort(const char*, uint16_t) {}
   size_t getString(const char*, char* b, size_t) { if (b) b[0] = 0; return 0; }
   void putBytes(const char*, const void*, size_t) {} void putUChar(const char*, uint8_t) {} void putUInt(const char*, uint32_t) {}
+  int8_t getChar(const char*, int8_t d) { return d; } void putChar(const char*, int8_t) {}
   void putBool(const char*, bool) {} void putFloat(const char*, float) {} void putString(const char*, const char*) {}
 };

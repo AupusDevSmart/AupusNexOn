@@ -297,6 +297,81 @@ int main() {
         CHECK(b.m.saidas().bomba && b.m.passo() == P_PRESSAO, "21 bomba no 1o tick");
     }
 
+    // ---- 30..36) Perfil FOCKINK SUPREMO (10/12/2026): seguranca so' com a parte aerea liberada,
+    // libera+sentido depois da agua, AM 3 s depois, tempo morto de 16 s, ciclo do AM medido no CLP.
+    {
+        CHECK(periodoSupremoMs(1000) == 47250 && periodoSupremoMs(50) == 4215, "30 T = 1,95 + 45,3 x fracao");
+        CHECK(amSupremo('D', 1000, 0) && amSupremo('D', 1000, 999) && !amSupremo('D', 1000, 1000) && !amSupremo('D', 1000, 47249), "30 direita: alto 1 s, baixo o resto");
+        CHECK(amSupremo('D', 1000, 47250), "30 direita: novo ciclo comeca em alto");
+        CHECK(amSupremo('E', 529, 0) && amSupremo('E', 529, 24910) && !amSupremo('E', 529, 24920) && !amSupremo('E', 529, 25910), "30 esquerda 52,9 %: alto 24,9 s, baixo 1 s (T 25,91)");
+    }
+    // Painel Supremo: seguranca = parte aerea liberada (libera e sentido) ha' 500 ms
+    auto segSup = [](Painel& b, uint32_t& desde) {
+        const Saidas& o = b.m.saidas();
+        bool lib = o.libera && (o.dir || o.esq);
+        if (!lib) desde = 0; else if (!desde) desde = b.t;
+        b.seguranca = lib && b.t - desde >= 500;
+    };
+    {
+        Config c; c.perfil = PERFIL_SUPREMO; c.espera_libera_ms = 15000; c.tem_valvula = true;
+        Painel b(c); b.seguranca = false; b.m.tick(b.t, b.in);
+        char mot[40] = "";
+        CHECK(b.ligar(plano('D', true, 500, 360), mot), "31 supremo: liga com a seguranca em 0 (parado)");
+        CHECK(b.m.saidas().bomba && !b.m.saidas().libera && !b.m.saidas().dir, "31 agua primeiro: libera e sentido ainda nao");
+        uint32_t desde = 0;
+        for (int i = 0; i < 25; i++) { segSup(b, desde); b.passo(); }
+        CHECK(b.m.estado() == PARTINDO, "31 seguranca em 0 esperando pressao NAO desliga");
+        for (int i = 0; i < 20 && !b.m.saidas().libera; i++) { segSup(b, desde); b.passo(); }
+        CHECK(b.m.saidas().libera && b.m.saidas().dir && b.m.passo() == P_LIBERA, "31 pressao ok -> libera + direita juntos");
+        CHECK(b.m.saidas().perc_pm == -1, "31 AM desligado durante a liberacao");
+        for (int i = 0; i < 12; i++) { segSup(b, desde); b.passo(); }
+        CHECK(b.m.passo() == P_AM, "31 seguranca e K2 ok -> espera do AM");
+        for (int i = 0; i < 25; i++) { segSup(b, desde); b.passo(); }
+        CHECK(b.m.estado() == PARTINDO && b.m.saidas().perc_pm == -1, "31 AM ainda nao (menos de 3 s)");
+        for (int i = 0; i < 10; i++) { segSup(b, desde); b.passo(); }
+        CHECK(b.m.estado() == GIRANDO && b.m.saidas().perc_pm == 500, "31 3 s depois: girando, AM com 50 %");
+        b.in.seguranca = false; b.m.tick(b.t + 100, b.in);
+        CHECK(b.m.estado() == PARADO && b.m.motivo() == M_SEGURANCA, "31 seguranca cai girando -> desliga");
+        CHECK(!b.m.saidas().libera && !b.m.saidas().dir && !b.m.saidas().bomba, "31 tudo desligado");
+    }
+    {
+        // Seguranca nao sobe depois de liberar -> desliga em 15 s (seguranca)
+        Config c; c.perfil = PERFIL_SUPREMO; c.espera_libera_ms = 15000;
+        Painel b(c); b.seguranca = false; b.m.tick(b.t, b.in);
+        CHECK(b.ligar(plano('E', false, 1000, 360)), "32 sem agua: aceito");
+        CHECK(b.m.saidas().libera && b.m.saidas().esq && !b.m.saidas().bomba, "32 sem agua: libera + esquerda na hora");
+        b.rodar(14000); CHECK(b.m.estado() == PARTINDO, "32 aguardando a seguranca ate' 15 s");
+        b.rodar(1200); CHECK(b.m.estado() == PARADO && b.m.motivo() == M_SEGURANCA, "32 seguranca nao subiu -> desliga (seguranca)");
+    }
+    {
+        // Tempo morto: parou com a parte aerea liberada -> religar so' depois de 16 s
+        Config c; c.perfil = PERFIL_SUPREMO; c.espera_libera_ms = 15000;
+        Painel b(c); b.seguranca = false; b.m.tick(b.t, b.in);
+        uint32_t desde = 0;
+        CHECK(b.ligar(plano('D', false, 1000, 360)), "33 liga direita sem agua");
+        for (int i = 0; i < 60; i++) { segSup(b, desde); b.passo(); }
+        CHECK(b.m.estado() == GIRANDO, "33 girando");
+        b.m.desligar(M_COMANDO, b.t);
+        segSup(b, desde); b.rodar(2000);
+        CHECK(b.ligar(plano('E', false, 1000, 360)), "33 troca para esquerda aceita");
+        CHECK(b.m.passo() == P_MORTO && !b.m.saidas().libera && !b.m.saidas().esq, "33 tempo morto: nada liberado");
+        for (int i = 0; i < 135; i++) { segSup(b, desde); b.passo(); }
+        CHECK(b.m.passo() == P_MORTO, "33 ainda no tempo morto (15,5 s)");
+        for (int i = 0; i < 10; i++) { segSup(b, desde); b.passo(); }
+        CHECK(b.m.saidas().libera && b.m.saidas().esq, "33 16 s depois: libera + esquerda");
+    }
+    {
+        // Tensao em 0 recusa na hora, mesmo no supremo
+        Config c; c.perfil = PERFIL_SUPREMO; c.espera_libera_ms = 15000;
+        Painel b(c); b.tensao = false; b.seguranca = false; b.rodar(200);
+        char mot[40] = "";
+        CHECK(!b.ligar(plano(), mot) && !strcmp(mot, "condicao_partida"), "34 sem tensao: recusa");
+    }
+    {
+        // Padrao intacto: perfil 0 nunca usa libera
+        Painel b; CHECK(b.ligar(plano('D', false, 1000, 360)) && !b.m.saidas().libera && b.m.passo() == P_GIRO, "35 padrao: sem libera, P_GIRO");
+    }
+
     printf("\n%d/%d ok\n", total - falhas, total);
     return falhas ? 1 : 0;
 }
