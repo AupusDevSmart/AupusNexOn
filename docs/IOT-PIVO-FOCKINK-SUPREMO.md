@@ -153,6 +153,51 @@ No teste foram mandados `r7 on`, `r3 on`, `r5 on` e depois `r3 off` / `r4 on`.
 
 O CLP, ao contrário, **desliga tudo e religa** na troca de sentido. Isso derruba o 1K1, os inversores das torres reiniciam e a torre final relê o sentido.
 
+## 7.1 Testes pela serial da TON (10/12) e teorias
+
+Neste documento, **"XC1 (r5)"** = fio amarelo AM = comando última torre. Na TON é a BO05 (`r5`).
+
+| Teste | Ordem dos comandos | Resultado |
+|---|---|---|
+| A | `r7 on`, `r4 on` (com `r3` dá no mesmo), **`r5 on` por último** | girou para a **esquerda** logo |
+| B | tudo desligado; `r7 on` + `r3 on`, **sem mexer no r5** | **demorou e não andou** |
+| B2 | (continuação do B) um pulso no `r5` | **depois de um tempo** girou para a **direita** |
+
+O teste A bate com o modo manual da folha 8: ESQUERDA energiza o Q7, ou seja, XC1 ligado = esquerda.
+
+O B/B2 tem três explicações possíveis. **Os projetos não decidem entre elas**: mostram a ligação (K1 → MI1, jumpers MI3/MI6), mas não a parametrização do inversor Delta da torre final.
+
+**T1: o inversor precisa de uma borda no MI1 depois de ligar.**
+- É comum um inversor ignorar um comando que já estava presente quando ele energizou (proteção contra partida inesperada).
+- No A, o r5 subiu **depois** da liberação e deu a borda.
+- No B, o XC1 ficou parado e não houve borda; o pulso do B2 seria a borda que faltava.
+- Explicaria também por que o CLP "desliga tudo e religa" na troca de sentido.
+- **Se for isso:** a partida para a direita precisa de um pulso no XC1 depois da liberação, e a esquerda precisa ligar o XC1 só depois da liberação.
+
+**T2: não tem relação com o pulso, só demorou.** Depois de liberar a parte aérea:
+1. o 1K1 do TTS fecha;
+2. os inversores das torres ligam;
+3. o laço de emergência fecha pelos relés de falha (RA-RC) de cada torre;
+4. a torre final parte com rampa;
+5. as intermediárias só andam quando o TPS vê o desalinhamento.
+
+Até se ver movimento, pode levar dezenas de segundos. No A pode ter parecido imediato porque o pivô já vinha de um movimento, ou porque houve mais tempo entre os comandos.
+
+**T3: o inversor só "conhece" uma partida a partir do MI1 ligado.** Por exemplo, o MI1 seria o "habilita/anda" e a direção viria de outro lugar, com o XC1 desligado como estado de repouso. Isso contradiz a direita andando com o XC1 desligado depois do pulso, então é menos provável. Fica anotado porque a parametrização não é conhecida.
+
+**Ensaio que separa as teorias**, pela serial, cronometrando:
+1. `r7 on` + `r3 on` com o r5 desligado. Esperar **3 min**.
+   - Se andar sozinho → **T2** (só demorou; anotar o tempo).
+   - Se não andar → `r5 pulse 1000` e cronometrar até andar.
+2. Desligar tudo e esperar 20 s. `r5 on` **primeiro**, depois `r7 on` + `r4 on`. Esperar 3 min.
+   - Se **não** andar e só andar depois de `r5 off`/`r5 on` → **T1** confirmado.
+   - Se andar para a esquerda sozinho → T1 descartado.
+3. Pelo CLP, com o `pulso 6` iniciado **antes** da partida (BI06 pelo relé auxiliar): ver se o CLP dá um pulso no Q7 logo depois da partida para a direita. Se der, reforça T1.
+
+**Outras coisas a conferir em campo:**
+- Jumper **MI3** da torre final ("C/ jump: torre parada ou modo alinhamento"): se ainda estiver lá, explica comportamento estranho.
+- Parametrização do Delta da torre final (grupo das entradas MI1/MI3/MI6 e da proteção de partida ao energizar): se der para ler no display do inversor, resolve a dúvida de vez.
+
 ## 8. Driver "Fockink Supremo" proposto para a TON
 
 É um perfil de painel escolhido no modal do pivô (**Padrão** ou **Fockink Supremo**). Os painéis antigos seguem com a lógica atual.
