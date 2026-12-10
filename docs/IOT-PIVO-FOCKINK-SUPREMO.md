@@ -1,0 +1,190 @@
+# Pivô Fockink Supremo Plus V2: como o painel funciona e o que muda na TON
+
+Estudo de 10/12/2026 para o **Pivô 11 (Fazenda Chimarrão)**, a partir de quatro projetos Fockink:
+
+| Documento | O que é |
+|---|---|
+| DE-000029-IR-PA rev 17, folhas 7 e 8 (`/var/www/_arquivo/DE-000029-IR-PA (1).pdf`) | Painel central "Supremo Plus V2": CLP, contatores, chaves |
+| 442663 rev 06 | Painel TTS 15 kVA (trafo da parte aérea, contator **1K1**) |
+| 445077 rev 02 | Caixa elétrica de torre **intermediária** Supremo 220 V |
+| 445080 rev 02 | Caixa elétrica da **torre final** Supremo 220 V |
+
+Os três últimos estão em `/var/www/service-nexon/arquivos/projeto pivo focking supreme/`.
+
+> **Segurança elétrica:** as saídas do CLP chaveiam a **fase F (220 Vca)**; a folha 7 diz "SAÍDAS DIGITAIS MÁX. 220Vca". Os bornes XC, XP e XA e o cabo para as torres estão todos em 220 Vca. **Nenhum deles vai direto numa BI da TON (24 Vcc)**: use um relé auxiliar com bobina de 220 Vca e leve os 24 V da TON pelo contato dele.
+
+---
+
+## 1. Visão geral
+
+```
+ Painel TTS (trafo)              Painel central (CLP)                    Torres
+ ┌──────────────┐  XP3 LIBERA   ┌─────────────────────┐  anel coletor  ┌──────────────────┐
+ │ 1K1 ── força │◄──────────────│ 5KA1 + (2KA1|3KA1)  │                │ intermediárias:  │
+ │ da parte     │  XP4 retorno  │                     │  XA6 = AM ────►│  inversor segue  │
+ │ aérea        │──────────────►│ (emergência, dir,   │  (última torre)│  o sensor TPS    │
+ └──────────────┘               │  esq, retorno)      │                │ final: K1 ← AM   │
+                                └─────────────────────┘                └──────────────────┘
+```
+
+- **Torres intermediárias:** o inversor (Delta VFD4A2MS43) recebe só a força. Ele **segue o sensor de ângulo TPS** (entrada AVI) e se alinha com a torre de fora. Não recebe comando de sentido nem de anda/para.
+- **Torre final:** o inversor tem um único comando. O fio **AM** ("comando última torre") energiza o relé **K1** (bobina 100–250 V CA/CC), e o contato 13-14 do K1 fecha a entrada **MI1**.
+  - A entrada MI6 fica no DCM por jumper fixo ("seleção torre final").
+  - A entrada MI3 fica no DCM por um jumper **provisório**: com ele, a torre fica "parada ou em modo alinhamento". Ele deve ser retirado na obra. **Confira em campo.**
+- **Os fios de direita (CZ) e esquerda (MR) chegam às caixas Supremo e não vão a lugar nenhum.** Os bornes XP6/XP7 (direita/esquerda) do TTS só servem para "ATTS analógico e caixas Essencial".
+
+**Conclusão:** no Supremo, **sentido e percentímetro saem por um único fio, o AM**. Os contatores 2KA1/3KA1 não definem o sentido das torres, mas **participam da liberação da parte aérea** (seção 3).
+
+## 2. Cabo de 8 vias para as torres
+
+A sigla de cada sinal é a cor do fio.
+
+| Borne XP (caixa da torre) | Fio | Sinal |
+|---|---|---|
+| 1.1 / 1 | PT / VM | retorno / fase da **emergência** (laço série) |
+| 2 | BR | retorno da linha de pressão (pressostato das torres) |
+| 3 | LJ | comando bomba reforço |
+| 4 | AZ | neutro |
+| 6 | **AM** | **comando última torre** |
+| 7 | CZ | comando direita (sem uso no Supremo) |
+| 8 | MR | comando esquerda (sem uso no Supremo) |
+
+**Laço de emergência:**
+- Começa na fase VM, que é a "saída emergência" XA5, alimentada pelo **retorno da parte aérea** (XP4 do TTS, depois do 1K1).
+- Em cada torre passa pela chave liga/desliga **DS**, pelo botão de emergência **S1** e pelo **relé de falha do inversor** (RA-RC).
+- Volta pelo PT, chega ao anel coletor XA1 e energiza o **7KA1**.
+
+## 3. Painel central: saídas do CLP (folha 7)
+
+| Saída | Contator / destino | Função |
+|---|---|---|
+| CQ1 | CLP-C | comum das saídas = **fase F** (só em AUTOMÁTICO, pela chave S1) |
+| Q0 | CLP-Q0 → XC2 | "comando última torre": é o que vai no AM nas caixas **Essencial** |
+| Q1 | 1KA1 | bombeamento: XL16, via 6KA1 13-14 e 1KA1 13-14 |
+| Q2 | 2KA1 | direita (XA7) |
+| Q3 | 3KA1 | esquerda (XA8) |
+| Q4 | 4KA1 | canhão (XA3), só com a válvula aberta (6KA1 43-44) |
+| Q5 | 5KA1 | **contator força** |
+| Q6 | 6KA1 | válvula on-off (XB19) |
+| Q7 | CLP-Q7 → XC3 | "última torre": é o que vai no AM nas caixas **Super/Supremo** |
+
+**Jumper de configuração XC:**
+- Supremo usa jumper **XC1–XC3**, ou seja, **AM = Q7**. Essencial usa XC1–XC2 (AM = Q0).
+- XC1 vai ao XA6 (anel coletor, "última torre").
+- Do XC1 ao neutro há o resistor **R2 de 2 kΩ / 25 W**, que descarrega o fio longo. Por isso o "baixo" mede uns 50 V e não 0 V.
+
+**Liberação da parte aérea (XP3 → bobina do 1K1 no TTS):**
+
+```
+CLP-C ── 5KA1 13-14 (NA) ──┐
+                            ├── ( 2KA1 43-44  OU  3KA1 43-44 ) ── XP3  LIBERA PARTE AÉREA
+CLP-Q0 ─ 5KA1 31-32 (NF) ──┘
+```
+
+- **Automático:** a parte aérea tem força quando **Q5 (5KA1) está ligado E (2KA1 OU 3KA1) está ligado**.
+- **Manual:** a liberação vem pelo barramento Q0 (com o 5KA1 desligado), que é alimentado pelo 7KA1 ou pelo bypass S4 (seção 4).
+- **Desligar 2KA1 e 3KA1 juntos, ou o 5KA1, corta a força de todas as torres.** É a parada geral verdadeira.
+
+## 4. Modo MANUAL (folha 8): confirma a lógica do AM
+
+**Chave S1:** manual = "desliga CLP", automático = "liga CLP".
+- Em manual, os relés **8KA1** e **9KA1** energizam e ligam as chaves frontais às linhas Q.
+- Essas linhas são alimentadas pelo **7KA1** (emergência OK) ou pelo **S4 "bypass emergência"**.
+
+| Chave S2 | O que energiza |
+|---|---|
+| DIREITA | Q2 → **2KA1** |
+| ESQUERDA | Q3 → **3KA1** **e** Q7 → **AM (última torre)** |
+
+**Ou seja, de fábrica: AM desligado = direita, AM ligado = esquerda.** Em manual não existe percentímetro: anda sempre a 100 %.
+
+**Partida em manual:** o 7KA1 depende do laço de emergência, que depende da parte aérea energizada. Por isso o operador segura o **S4 (bypass)** para dar a partida. Depois que o laço fecha, o 7KA1 sustenta.
+
+## 5. Entradas do CLP (folha 8) e a "segurança"
+
+| Entrada | Sinal |
+|---|---|
+| I10 | **Emergência**: 7KA1 43-44, laço das torres fechado |
+| I11 | pressostato do centro |
+| I12 | falha de energia: TTS XP5, relé de falta/sequência de fase |
+| I13 | linha de pressão: XA2, com o temporizador RT1 de 1,5 s |
+| I14 | emergência: S4 bypass |
+| COM2 (RS485) | **Encoder** (XE1–4: VCC, D−, D+, GND) |
+
+**Por que a "segurança" fica em 0 com o pivô parado:**
+1. O laço de emergência é alimentado pela própria parte aérea (fase VM = retorno do TTS depois do 1K1).
+2. Parado, a parte aérea está sem força, o 7KA1 cai e a segurança lê 0.
+3. Ela só fecha **alguns segundos depois de liberar a parte aérea**, quando os inversores das torres ligam e fecham o relé de falha (RA-RC).
+
+A TON já trata isso: com a saída "Pivo_ligado" (liberação), ela libera primeiro e espera a segurança e a tensão subirem. Hoje espera **5 s**; para o Supremo, sugiro **15 s**, porque os inversores precisam ligar.
+
+**O encoder é lido pelo CLP na COM2.** Se a TON ler o mesmo encoder no mesmo barramento RS485, são **dois mestres** no barramento. Isso segue pendente: separar o barramento por contato quando estiver em modo CLP, ou só a TON ler.
+
+## 6. Percentímetro: o que já foi medido e o que falta
+
+O que o usuário mediu no XC1/XC3 (= Q7) com o CLP:
+- Q7 alterna com o percentual. A 10 %, ia para 0 a cada ~6 s; a 50 %, ficava ~26–30 s em cada estado.
+- **Q0 é o complemento de Q7.**
+
+Modelo de trabalho, a partir da observação do usuário e coerente com o modo manual:
+
+| Sentido | AM (Q7) desligado | AM (Q7) ligado |
+|---|---|---|
+| **Direita** | anda | freia |
+| **Esquerda** | freia | anda |
+
+Ciclo de **60 s** (a confirmar). A fração "anda" do ciclo = %.
+
+**Dúvida ainda aberta:** um mesmo fio fazendo "esquerda" e "frear a direita" só funciona se, indo para a direita, o AM ligado **parar** a última torre, e não fizer ela andar para trás.
+- Como o inversor da torre final transforma o MI1 em sentido/parada depende da parametrização do Delta, que não está no projeto.
+- **O ensaio do `pulso 6` resolve isso:** CLP de 5 a 100 % nos dois sentidos, olhando a última torre no estado "freia".
+
+Fatos em aberto que o ensaio responde:
+- Período real do ciclo.
+- O % do CLP casa com o tempo no estado "anda"?
+- Com o pivô parado (5KA1 desligado), em que estado o CLP deixa o Q7?
+
+## 7. Por que a inversão pela TON falhou (teste de 10/12)
+
+No teste foram mandados `r7 on`, `r3 on`, `r5 on` e depois `r3 off` / `r4 on`.
+- A liberação (2KA1 **ou** 3KA1) nunca caiu, porque sempre havia um dos dois ligado.
+- O AM não mudou.
+- A parte aérea continuou energizada e com o mesmo comando no AM, então o pivô seguiu para o mesmo lado.
+
+O CLP, ao contrário, **desliga tudo e religa** na troca de sentido. Isso derruba o 1K1, os inversores das torres reiniciam e a torre final relê o sentido.
+
+## 8. Driver "Fockink Supremo" proposto para a TON
+
+É um perfil de painel escolhido no modal do pivô (**Padrão** ou **Fockink Supremo**). Os painéis antigos seguem com a lógica atual.
+
+| TON | Contator do painel (no lugar do CLP) | No perfil Supremo |
+|---|---|---|
+| Bombeamento (BO01 da TON4-3, por LoRa) | 1KA1 / partida da bomba | igual a hoje |
+| BO02 | 6KA1 (Q6, válvula) | igual |
+| BO03 | 2KA1 (Q2) | **ligada enquanto anda para a direita**: libera a parte aérea |
+| BO04 | 3KA1 (Q3) | **ligada enquanto anda para a esquerda**: libera a parte aérea. Mantém as indicações do painel iguais às do CLP e do manual |
+| BO05 | XC3/Q7 → AM | **sentido + percentímetro** (tabela da seção 6) |
+| BO06 | 4KA1 (Q4, canhão) | igual |
+| BO07 "Pivo_ligado" | 5KA1 (Q5, contator força) | ligada enquanto o pivô está ligado |
+
+**Sequências:**
+- **Ligar:**
+  1. Bomba e pressão, como hoje.
+  2. AM no estado "freia" do sentido pedido.
+  3. BO07 + BO03 ou BO04: libera a parte aérea.
+  4. Espera a **segurança (7KA1)** subir, **dentro da TON**, em até ~15 s.
+  5. Inicia o ciclo do percentímetro no AM.
+- **Trocar sentido:**
+  1. AM em "freia".
+  2. BO03 e BO04 desligadas: a parte aérea fica sem força.
+  3. **Tempo morto configurável**, ~10 s, para os inversores desligarem.
+  4. Libera de novo, com a BO do novo sentido e a nova polaridade do AM.
+- **Desligar:** BO03/BO04 e BO07 desligadas, AM desligado, depois bomba e válvula.
+- **Confirmar giro:** BI03/BI04 vindas de contatos do 2KA1/3KA1 só confirmam que a TON comandou. O giro real é confirmado pelo **encoder** (ângulo andando no sentido certo). A calibração já está em andamento: resolução 360 e anti-horário, porque indo para a direita a contagem cai.
+- **Segurança caindo com o pivô girando:** desliga na hora e alarma, como hoje.
+
+**Pendências antes de implementar:**
+1. Ensaio `pulso 6` (seção 6), com a BI06 ligada **por relé auxiliar** (220 Vca).
+2. Confirmar o que cada BO da TON aciona no painel do Pivô 11 (a tabela acima é a ligação proposta).
+3. Confirmar o jumper MI3 da torre final retirado.
+4. Decidir o barramento RS485 do encoder (CLP × TON).
