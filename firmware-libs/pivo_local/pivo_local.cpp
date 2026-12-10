@@ -257,7 +257,9 @@ bool Maquina::_canhaoNaFaixaOff() const {
 }
 
 void Maquina::_avaliarCanhao(uint32_t now) {
-    bool quer = _st == GIRANDO && _plano.com_agua && _plano.canhao && _cfg.tem_canhao && !_canhaoNaFaixaOff();
+    // Canhao so' com pressao OK (10/12/2026, Pivo 11): dentro da tolerancia de queda o pivo segue, o canhao nao.
+    bool quer = _st == GIRANDO && _plano.com_agua && _plano.canhao && _cfg.tem_canhao && !_canhaoNaFaixaOff()
+                && (!_cfg.tem_pressao || _in.pressao);
     if (_out.canhao != quer) {
         _out.canhao = quer;
         _t_canhao_sem = 0;
@@ -315,6 +317,7 @@ void Maquina::tick(uint32_t now, const Entradas& in) {
     // GIRANDO
     if (_plano.com_agua && _cfg.tem_pressao && _queda(in.pressao, _q_pressao, _cfg.tol_pressao_ms, now)) { desligar(M_QUEDA_PRESSAO, now); return; }
     if (_temGir() && _queda(_gir(), _q_lado, _cfg.tol_lado_ms, now)) { desligar(M_LADO_CAIU, now); return; }
+    if (_plano.canhao) _avaliarCanhao(now);                   // segue a pressao (BI01) a cada ciclo
     if (_plano.parada == POR_DURACAO && (now - _t_ligar) >= _plano.duracao_s * 1000UL) { desligar(M_CONCLUIDA, now); return; }
 
     // Encoder sem leitura: mantem a operacao e sinaliza (spec 6.4); o operador decide.

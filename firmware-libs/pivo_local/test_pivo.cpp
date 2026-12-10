@@ -372,6 +372,17 @@ int main() {
         Painel b; CHECK(b.ligar(plano('D', false, 1000, 360)) && !b.m.saidas().libera && b.m.passo() == P_GIRO, "35 padrao: sem libera, P_GIRO");
     }
 
+    {
+        // 36) Canhao so' com pressao: queda dentro da tolerancia apaga o canhao, o pivo segue; pressao volta -> religa
+        Config c; c.tol_pressao_ms = 20000; Painel b(c); Plano p = plano(); p.canhao = true;
+        b.ligar(p); b.ate(GIRANDO, 10000); b.rodar(500);
+        CHECK(b.m.saidas().canhao, "36 canhao ligado com pressao");
+        b.quebra_pressao = true; b.rodar(300);
+        CHECK(!b.m.saidas().canhao && b.m.estado() == GIRANDO, "36 sem pressao: canhao LOW, pivo segue");
+        b.quebra_pressao = false; b.rodar(300);
+        CHECK(b.m.saidas().canhao && b.m.estado() == GIRANDO, "36 pressao voltou: canhao religa");
+    }
+
     printf("\n%d/%d ok\n", total - falhas, total);
     return falhas ? 1 : 0;
 }
