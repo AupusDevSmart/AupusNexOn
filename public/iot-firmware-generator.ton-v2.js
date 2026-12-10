@@ -4718,7 +4718,10 @@ static void lora_send_envelope(const char* to_mac, const char* type, const char*
     if (msg && msg[0]) n += snprintf(buf + n, sizeof(buf) - n, ",\\"msg\\":\\"%s\\"", msg);
     if (subtopic && subtopic[0]) n += snprintf(buf + n, sizeof(buf) - n, ",\\"subtopic\\":\\"%s\\"", subtopic);
     if (payload_json && payload_json[0]) n += snprintf(buf + n, sizeof(buf) - n, ",\\"payload\\":%s", payload_json);
-    n += snprintf(buf + n, sizeof(buf) - n, ",\\"ttl\\":%d", LORA_DEFAULT_TTL);
+    // TTL de ORIGEM = padrao-1 (10/12/2026): TONs gravadas com o "par direto" (1.8.0 de 10/12 12:34) so'
+    // marcam o par ao ouvir resposta com ttl CHEIO e ai' param de repassar — com radio assimetrico (o
+    // gateway nao ouve esta TON) isso derrubava toda resposta. Com ttl 3 elas nunca marcam e repassam.
+    n += snprintf(buf + n, sizeof(buf) - n, ",\\"ttl\\":%d", LORA_DEFAULT_TTL - 1);
     if (_env_rr) n += snprintf(buf + n, sizeof(buf) - n, ",\\"rr\\":1");
     // "data" e "status" omitem o "ts" do envelope (o gateway republica so' o
     // payload e nao usa esse ts) — economiza ~13B pro MTU 200 (telemetria do pivo,
@@ -4797,36 +4800,6 @@ static void _lora_bin_repassar(const char* raw) {
 // Fica abaixo do retry do mestre (4 s) para nao bater na retransmissao dele.
 #define LORA_RELAY_MIN_MS 1500
 #define LORA_RELAY_JIT_MS 1500
-// PAR DIRETO (10/12/2026): ouvi o destino responder ao originador sem repasse nenhum -> os dois se
-// ouvem; nao repasso entre eles por LORA_DIRETO_MS (renova a cada resposta direta). Link caiu ->
-// expira e o repasse volta sozinho.
-#define LORA_DIRETO_SLOTS 8
-#define LORA_DIRETO_MS    180000UL
-struct LoraDireto { char a[18]; char b[18]; unsigned long t; };
-static LoraDireto _direto[LORA_DIRETO_SLOTS];
-static bool _direto_tem(const char* x, const char* y) {
-    const unsigned long now = millis();
-    for (int i = 0; i < LORA_DIRETO_SLOTS; i++) {
-        LoraDireto& d = _direto[i];
-        if (!d.t || now - d.t > LORA_DIRETO_MS) continue;
-        if ((_lora_mac_eq(d.a, x) && _lora_mac_eq(d.b, y)) || (_lora_mac_eq(d.a, y) && _lora_mac_eq(d.b, x))) return true;
-    }
-    return false;
-}
-static void _direto_marca(const char* x, const char* y) {
-    const unsigned long now = millis();
-    int s = -1, velho = 0;
-    for (int i = 0; i < LORA_DIRETO_SLOTS; i++) {
-        LoraDireto& d = _direto[i];
-        if (d.t && ((_lora_mac_eq(d.a, x) && _lora_mac_eq(d.b, y)) || (_lora_mac_eq(d.a, y) && _lora_mac_eq(d.b, x)))) { s = i; break; }
-        if (s < 0 && (!d.t || now - d.t > LORA_DIRETO_MS)) s = i;
-        if ((long)(d.t - _direto[velho].t) < 0) velho = i;
-    }
-    if (s < 0) s = velho;
-    LoraDireto& d = _direto[s];
-    if (!(d.t && now - d.t <= LORA_DIRETO_MS)) Serial.printf("[LORA-SAT] par direto: %s <-> %s (repasse dispensado)\\n", x, y);
-    snprintf(d.a, sizeof(d.a), "%s", x); snprintf(d.b, sizeof(d.b), "%s", y); d.t = now ? now : 1;
-}
 struct LoraRelay {
     bool on; unsigned long due;
     char from[18]; char to[18]; char key[44]; char type[10];
@@ -4853,7 +4826,7 @@ static void _relay_ouviu(const char* from, const char* to, const char* key, cons
         } else if (cmd_id && cmd_id[0] && strcmp(cmd_id, r.key) == 0 &&
                    _lora_mac_eq(from, r.to) && _lora_mac_eq(to, r.from)) {
             r.on = false;
-            if (ttl_cheio) _direto_marca(r.from, r.to);   // resposta DIRETA (ttl cheio) antes de qualquer repasse: os dois se ouvem
+            (void)ttl_cheio;
             Serial.printf("[LORA-SAT] repasse cancelado (destino %s respondeu) %s\\n", r.to, r.key);
         }
     }
@@ -4926,7 +4899,8 @@ static void lora_handle_rx(const char* raw) {
         if (ttl <= 0) return;       // esgotou TTL ou envelope antigo sem ttl
         const char* nh = _lora_next_hop(to);
         if (!nh || !nh[0] || _lora_mac_eq(nh, myMac.c_str())) return;  // sem rota
-        if (_direto_tem(from, to)) return;   // os dois se ouvem direto (par direto): nao poluo o canal
+        // (10/12/2026) SEM "par direto": o radio NAO e' simetrico (Pivo 11: a TON4v2 ouve o gateway, o gateway
+        // nao ouve a TON4v2). Pular o repasse por ter ouvido o destino responder derrubava TODA resposta.
         _relay_agenda(env, from, to, _rkey, env["type"] | "", ttl - 1);
         return;
     }
