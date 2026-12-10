@@ -185,7 +185,47 @@ Até se ver movimento, pode levar dezenas de segundos. No A pode ter parecido im
 
 **T3: o inversor só "conhece" uma partida a partir do MI1 ligado.** Por exemplo, o MI1 seria o "habilita/anda" e a direção viria de outro lugar, com o XC1 desligado como estado de repouso. Isso contradiz a direita andando com o XC1 desligado depois do pulso, então é menos provável. Fica anotado porque a parametrização não é conhecida.
 
-**Ensaio que separa as teorias**, pela serial, cronometrando:
+**Observação do usuário:** na troca da esquerda para a direita (B), ele desligou tudo e religou. Isso **não derruba a T1**:
+- Ao religar com r7 + r3 e o r5 desligado, o inversor da torre final energiza **já com o XC1 parado em desligado**, que é o comando de "direita".
+- Se o inversor tiver a proteção de partida, ele ignora esse comando até ver uma mudança no MI1. Desligar e religar não gera essa mudança; o pulso gerou.
+- Ressalva: se o tempo desligado foi curto, o inversor pode nem ter apagado (os capacitores seguram alguns segundos). Nos ensaios, **desligado ≥ 20 s**.
+
+### Ensaio 2 (decide a T1), passo a passo
+
+Objetivo: ver se o pivô parte para a **esquerda** quando o XC1 (r5) **já está ligado antes** de liberar a parte aérea, isto é, sem borda depois de o inversor ligar.
+
+Preparação:
+- Pivô parado, chave do painel em modo TON, bomba e pressão como no teste A. Se o teste A foi sem água, repetir sem água.
+- Serial aberta na TON do Pivô 11, com um relógio ou cronômetro à mão.
+- Se possível, alguém vendo a torre final (ou o display do inversor dela) por rádio ou telefone.
+
+| Passo | Comando / ação | Esperar | Anotar |
+|---|---|---|---|
+| 1 | `r3 off`, `r4 off`, `r5 off`, `r7 off` | **≥ 20 s** (display do inversor da torre final apagado, se visível) | hora |
+| 2 | `r5 on` (XC1 ligado ANTES de tudo) | 2 s | — |
+| 3 | `r7 on` | 2 s | — |
+| 4 | `r4 on`: a parte aérea é liberada nesse momento | **3 min**, olhando se a torre final anda | hora do `r4 on`; anda? quando? |
+| 5a | **Se andou para a esquerda sozinho** nos 3 min | — | tempo até andar → **T1 descartada** |
+| 5b | **Se NÃO andou:** `r5 off`, 2 s, `r5 on` | 3 min | tempo até andar depois do `r5 on` → se andar, **T1 confirmada** |
+| 6 | `r4 off`, `r5 off`, `r7 off` (desliga) | — | — |
+
+Leitura:
+- **5a:** o inversor aceita o comando presente na energização. O atraso da direita no teste B foi demora (**T2**), não falta de borda.
+- **5b, andando só depois da troca do r5:** o inversor exige uma mudança no MI1 depois de energizar (**T1**). O driver Supremo dá um pulso no XC1 na partida para a direita e só liga o XC1 depois da liberação na partida para a esquerda.
+- **5b sem andar nem depois da troca:** nenhuma das teorias. Verificar o jumper MI3 e o display do inversor.
+
+### Ensaio 1 (direita, mede a demora)
+
+| Passo | Comando / ação | Esperar | Anotar |
+|---|---|---|---|
+| 1 | tudo `off` | ≥ 20 s | — |
+| 2 | `r7 on`, depois `r3 on` (r5 desligado) | **3 min** | anda? em quanto tempo? |
+| 3 | se não andou: `r5 pulse 1000` | 3 min | tempo até andar depois do pulso |
+| 4 | tudo `off` | — | — |
+
+Andar no passo 2 dentro de 3 min → T2, e o tempo anotado é a demora natural da partida. Só andar depois do passo 3 → reforça T1.
+
+**Ensaio que separa as teorias**, resumo:
 1. `r7 on` + `r3 on` com o r5 desligado. Esperar **3 min**.
    - Se andar sozinho → **T2** (só demorou; anotar o tempo).
    - Se não andar → `r5 pulse 1000` e cronometrar até andar.
