@@ -164,9 +164,23 @@ O que o ensaio mostra:
 - Um pulso de 1 s não explica, sozinho, uma diferença de 20× de velocidade (2 % × 24 % de tempo em "freia"). Logo, **cada pulso deve disparar uma parada mais longa que o próprio pulso** (temporização no inversor da torre final ou parada até a torre realinhar). Isso só se confirma olhando a última torre.
 - A medição antiga (§6: "a 50 % ~26–30 s em cada estado") não bate com esta e deve ser descartada; esta é por cronômetro da TON.
 
+**Fórmula (unidade confirmada: lâmina em mm).** Com % = lâmina a 100 % ÷ lâmina = 3,79 ÷ lâmina, os seis pontos caem numa reta com erro < 0,5 %:
+
+> **intervalo entre pulsos ≈ 1,95 s + 45,3 s × %** (pulso de 1,0 s em cada intervalo)
+
+| Lâmina | % | Intervalo calculado | Medido |
+|---|---|---|---|
+| 3,79 | 100 % | 47,26 | 47,26 |
+| 4,48 | 84,6 % | 40,28 | 40,26 |
+| 5,95 | 63,7 % | 30,81 | 30,70 |
+| 8,95 | 42,3 % | 21,13 | 21,14 |
+| 14,32 | 26,5 % | 13,94 | 13,94 |
+| 75,8 | 5,0 % | 4,22 | 4,23 |
+
+Ou seja: o mínimo da IHM é 5 % e o "cerca de 80 %" era 84,6 %. Para a TON imitar o CLP na direita basta: **pulso de 1 s no XC1 a cada (1,95 + 45,3 × %) s**. Não se sabe o que a torre faz entre os pulsos, porque não dá para ver a última torre, mas também não é preciso: reproduzir o sinal do CLP reproduz o comportamento.
+
 Pendente:
-- Unidade do valor da IHM.
-- Quanto tempo a última torre fica parada depois de cada pulso, observado no campo no ajuste mais lento.
+- (Dispensado: observar a última torre. Não é visível do painel; a fórmula basta para imitar o CLP.)
 - O mesmo ensaio na **esquerda**.
 
 ## 7. Por que a inversão pela TON falhou (teste de 10/12)
