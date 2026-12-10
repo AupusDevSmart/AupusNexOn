@@ -79,7 +79,7 @@ interface Estado {
   bombeamento: null | Bombeamento;
   /** Sistema conjugado: este pivô usa a bomba de outro */
   bomba_de?: null | { id: string; nome: string | null };
-  sequencia_cfg: { pressurizacao_s: number; confirma_giro_s: number; confirma_bomba_s?: number; comandos_mantidos?: boolean };
+  sequencia_cfg: { pressurizacao_s: number; confirma_giro_s: number; confirma_bomba_s?: number; comandos_mantidos?: boolean; tol_pressao_s?: number; tol_tensao_s?: number };
   sequencia: null | { id: string; acao: string; status: string; passos: Passo[]; erro: string | null; created_at: string; finished_at: string | null; origem?: string };
   /** Reinício (NEXON-98) que não executou: as novas opções NÃO valeram. Ausente em API antiga. */
   reinicio_falhou?: null | { erro: string; em: string };
@@ -1340,7 +1340,7 @@ function ConfigPivo({ pivoId, estado, cfg, perfil, onSalvo, progs, onRemoverProg
   const [modelo, setModelo] = useState<'padrao' | 'fockink_supremo'>('padrao');
   useEffect(() => { setModelo(cfg?.parametros?.painel_modelo === 'fockink_supremo' ? 'fockink_supremo' : 'padrao'); }, [cfg]);
   const nomeModelo = (m?: string | null) => (m === 'fockink_supremo' ? 'Fockink Supremo' : 'Padrão');
-  const [seq, setSeq] = useState<Record<ChaveSeq, string>>({ pressurizacao_s: '120', confirma_giro_s: '30', confirma_bomba_s: '30' });
+  const [seq, setSeq] = useState<Record<ChaveSeq, string>>({ pressurizacao_s: '120', confirma_giro_s: '30', confirma_bomba_s: '30', tol_pressao_s: '0', tol_tensao_s: '0' });
   const [conj, setConj] = useState(false);
   const [conjPivo, setConjPivo] = useState('');
   const [ponta, setPonta] = useState<Janela | null>(null);
@@ -1385,12 +1385,12 @@ function ConfigPivo({ pivoId, estado, cfg, perfil, onSalvo, progs, onRemoverProg
   useEffect(() => {
     if (!estado || base) return;
     const sc = estado.sequencia_cfg;
-    const sq = { pressurizacao_s: sc.pressurizacao_s, confirma_giro_s: sc.confirma_giro_s, confirma_bomba_s: sc.confirma_bomba_s ?? 30 };
+    const sq = { pressurizacao_s: sc.pressurizacao_s, confirma_giro_s: sc.confirma_giro_s, confirma_bomba_s: sc.confirma_bomba_s ?? 30, tol_pressao_s: sc.tol_pressao_s ?? 0, tol_tensao_s: sc.tol_tensao_s ?? 0 };
     const de = estado.bomba_de?.id ?? '';
     setBase({ bombaDe: de, seq: sq, mantido: !!sc.comandos_mantidos });
     setMantido(!!sc.comandos_mantidos);
     setConj(!!de); setConjPivo(de);
-    setSeq({ pressurizacao_s: String(sq.pressurizacao_s), confirma_giro_s: String(sq.confirma_giro_s), confirma_bomba_s: String(sq.confirma_bomba_s) });
+    setSeq({ pressurizacao_s: String(sq.pressurizacao_s), confirma_giro_s: String(sq.confirma_giro_s), confirma_bomba_s: String(sq.confirma_bomba_s), tol_pressao_s: String(sq.tol_pressao_s), tol_tensao_s: String(sq.tol_tensao_s) });
   }, [estado, base]);
 
   const b = estado?.bombeamento ?? null;
@@ -1443,7 +1443,7 @@ function ConfigPivo({ pivoId, estado, cfg, perfil, onSalvo, progs, onRemoverProg
     try {
       const daConfig = new Set(['Bloquear no horário de ponta', 'Horário de ponta · início', 'Horário de ponta · fim', ROT_MODELO, ...PARAMS_PAR.map((p) => p.label), ...ROT_TROCA_ENCODER]);
       const bombaMudou = mudancas.some((m) => !daConfig.has(m.label));
-      const seqNum = { pressurizacao_s: Number(seq.pressurizacao_s), confirma_giro_s: Number(seq.confirma_giro_s), confirma_bomba_s: Number(seq.confirma_bomba_s) };
+      const seqNum = { pressurizacao_s: Number(seq.pressurizacao_s), confirma_giro_s: Number(seq.confirma_giro_s), confirma_bomba_s: Number(seq.confirma_bomba_s), tol_pressao_s: Number(seq.tol_pressao_s), tol_tensao_s: Number(seq.tol_tensao_s) };
       if (bombaMudou) {
         // bomba_de só vai quando mudou: pivô ainda na configuração antiga não perde a dele.
         const conjMudou = base!.bombaDe !== bombaDeAgora;

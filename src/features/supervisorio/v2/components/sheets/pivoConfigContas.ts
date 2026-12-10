@@ -17,6 +17,8 @@ export const PARAMS = [
   { key: 'pressurizacao_s', label: 'Tempo para pressurizar', hint: 'Com pressostato: espera máxima pela pressão; sem: espera fixa · faixa 10 a 600 s', unit: 's', min: 10, max: 600, real: true, d: 0 },
   { key: 'confirma_giro_s', label: 'Confirmação do giro', hint: 'Tempo para o status "Irrigando" aparecer · faixa 5 a 120 s', unit: 's', min: 5, max: 120, real: true, d: 0 },
   { key: 'confirma_bomba_s', label: 'Confirmação da bomba', hint: 'Tempo para o "Bomba ligada" aparecer · faixa 5 a 300 s', unit: 's', min: 5, max: 300, real: true, d: 0 },
+  { key: 'tol_pressao_s', label: 'Tolerância de queda de pressão', hint: 'Pressão (BI01) em falta por mais que isto desliga o pivô · 0 = na hora · faixa 0 a 60 s', unit: 's', min: 0, max: 60, real: true, d: 0 },
+  { key: 'tol_tensao_s', label: 'Tolerância de queda de tensão', hint: 'Tensão (BI02) em falta por mais que isto desliga o pivô · 0 = na hora · faixa 0 a 60 s', unit: 's', min: 0, max: 60, real: true, d: 0 },
   { key: 'pressao_minima', label: 'Pressão mínima', hint: 'Abaixo dela: falha de pressão · faixa 0,5 a 6,0 bar', unit: 'bar', min: 0.5, max: 6, real: true, d: 1 },
   { key: 'lamina_100', label: 'Lâmina d’água a 100%', hint: 'Faixa 2,00 a 20,00 mm', unit: 'mm', min: 2, max: 20, real: true, d: 2 },
   { key: 'tempo_volta_100', label: 'Tempo de volta a 100%', hint: 'Base da previsão de término · faixa 6 a 72 h', unit: 'h', min: 6, max: 72, real: true, d: 1 },
@@ -26,8 +28,8 @@ export const PARAMS = [
 ] as const;
 
 /** Tempos da sequência (PUT /bombeamento); o resto vai em pivo_config.parametros (PUT /config). */
-export type ChaveSeq = 'pressurizacao_s' | 'confirma_giro_s' | 'confirma_bomba_s';
-export const CHAVES_SEQ: readonly string[] = ['pressurizacao_s', 'confirma_giro_s', 'confirma_bomba_s'];
+export type ChaveSeq = 'pressurizacao_s' | 'confirma_giro_s' | 'confirma_bomba_s' | 'tol_pressao_s' | 'tol_tensao_s';
+export const CHAVES_SEQ: readonly string[] = ['pressurizacao_s', 'confirma_giro_s', 'confirma_bomba_s', 'tol_pressao_s', 'tol_tensao_s'];
 export const PARAMS_PAR = PARAMS.filter((p) => !CHAVES_SEQ.includes(p.key));
 
 /**
