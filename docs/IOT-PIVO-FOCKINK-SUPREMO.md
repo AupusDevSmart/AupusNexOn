@@ -144,6 +144,31 @@ Fatos em aberto que o ensaio responde:
 - O % do CLP casa com o tempo no estado "anda"?
 - Com o pivô parado (5KA1 desligado), em que estado o CLP deixa o Q7?
 
+### 6.1 Ensaio `pulso 6`, DIREITA (10/12, log `_arquivo/teste/log_teste_bi06_direita.txt`)
+
+XC1 lido na BI06 por relé auxiliar, CLP girando para a direita. O número anotado é o valor da IHM em cada ajuste. Pelo usuário, o 1º ajuste foi o máximo aceito (100 %) e o último o mínimo; a unidade ainda não foi confirmada (lâmina em mm? horas por volta?).
+
+| Ordem | Valor IHM | Alto (XC1 ligado) | Período | % alto | Valor × período |
+|---|---|---|---|---|---|
+| 1 (máximo, 100 %) | 3,79 | 1,01 s | 47,26 s | 2,1 % | 179 |
+| 5 | 4,48 | 1,01 s | 40,26 s | 2,5 % | 180 |
+| 4 | 5,95 | 1,01 s | 30,70 s | 3,3 % | 183 |
+| 3 | 8,95 | 1,01 s | 21,14 s | 4,8 % | 189 |
+| 2 | 14,32 | 1,01 s | 13,94 s | 7,2 % | 200 |
+| 6 (mínimo) | 75,8 | 1,01 s | 4,23 s | 23,9 % | 320 |
+
+O que o ensaio mostra:
+- **Não é um ciclo fixo de 60 s com fração variável.** O XC1 dá sempre um **pulso de 1,0 s**; o que muda é o **intervalo** entre os pulsos, de 4,2 s a 47 s. O tempo é muito estável (±0,02 s).
+- Quanto mais lento o ajuste, **mais frequentes** os pulsos. Na direita, o pulso é o evento de "frear/parar", coerente com AM ligado = freia.
+- O intervalo é ≈ inversamente proporcional ao valor da IHM (valor × período ≈ 180–200), exceto no mínimo (320), onde o pulso pode ter batido num limite mínimo de intervalo.
+- Um pulso de 1 s não explica, sozinho, uma diferença de 20× de velocidade (2 % × 24 % de tempo em "freia"). Logo, **cada pulso deve disparar uma parada mais longa que o próprio pulso** (temporização no inversor da torre final ou parada até a torre realinhar). Isso só se confirma olhando a última torre.
+- A medição antiga (§6: "a 50 % ~26–30 s em cada estado") não bate com esta e deve ser descartada; esta é por cronômetro da TON.
+
+Pendente:
+- Unidade do valor da IHM.
+- Quanto tempo a última torre fica parada depois de cada pulso, observado no campo no ajuste mais lento.
+- O mesmo ensaio na **esquerda**.
+
 ## 7. Por que a inversão pela TON falhou (teste de 10/12)
 
 No teste foram mandados `r7 on`, `r3 on`, `r5 on` e depois `r3 off` / `r4 on`.
