@@ -605,6 +605,9 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
     return { tone: 'warn', label: 'Alerta', texto: 'Status do pivô não lido da TON' };
   })();
 
+  // Texto curto na linha (o completo fica no title): corta a explicação depois de " — " e o detalhe entre parênteses.
+  const textoCurto = texto.split(' — ')[0].replace(/\s*\([^)]*\)/g, '').trim();
+  const aguardando = ligando || desligando || !!enviando;
   // "Término previsto hoje 22:10 · ângulo final 0°" (parada por ângulo da última irrigação).
   const eta = useMemo(() => {
     if (girando && irrSrv?.parar_em) {
@@ -741,8 +744,8 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
     { k: 'Horímetro', v: estado?.pivo.horimetro_mes_h != null ? horasTxt(estado.pivo.horimetro_mes_h) : num('horimetro') != null ? `${fmt(num('horimetro'), 0)} h` : '—',
       nota: estado?.pivo.horimetro_mes_h != null ? 'no mês' : null },
     // Tensão OK (BI02) do painel do pivô vale mais que a tensão do medidor (que é do bombeamento) — 11/12/2026.
-    { k: 'Tensão', v: estado?.pivo.entradas?.tensao != null ? okTxt(estado.pivo.entradas.tensao, 'Sem tensão') : tensao != null ? `${fmt(tensao, 0)} V` : '—',
-      nota: estado?.pivo.entradas?.tensao != null && tensao != null ? `medidor ${fmt(tensao, 0)} V` : null },
+    // Só a BI02 do painel: o medidor fica na casa de bombas, não no pivô (as tensões dele estão no Bombeamento).
+    { k: 'Tensão', v: okTxt(estado?.pivo.entradas?.tensao, 'Sem tensão') },
     // Alinhamento = BI05 Segurança (1 = alinhado). Com liberação da parte aérea (Supremo) a segurança só
     // existe com o pivô ligado: parado ela fica em 0 sem querer dizer desalinhado.
     estado?.pivo.comandos.libera && !girando && !ligando
@@ -947,15 +950,18 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
     >
       {aba === 'op' ? (
         <div style={{ padding: '20px 24px 28px 24px', ...col(16) }}>
-          <style>{'@keyframes nxPulso{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.25;transform:scale(.7)}}@media (prefers-reduced-motion:reduce){[style*="nxPulso"]{animation:none!important}}'}</style>
+          <style>{'@keyframes nxPulso{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.25;transform:scale(.7)}}@keyframes nxGira{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){[style*="nxPulso"],[style*="nxGira"]{animation:none!important}}'}</style>
           <div style={{ display: 'grid', gridTemplateColumns: estreito ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))', gap: 16, alignItems: 'start' }}>
             <div style={col(12)}>
               <MapaPivo angulo={angulo} aviso={avisoPosicao} semCalibracao={semCalibracao} bruto={brutoAtual} girando={girando && !irrigandoParado && !desligando} falha={falha} sentido={sentido} direcao={DIRECAO_LABEL[direcaoAtual]} faixas={ultima.canhao ? ultima.faixasCanhao : []} geo={semCalibracao ? null : pos?.calibracao?.geo ?? null} />
               <div style={{ ...s.card, padding: '12px 16px', ...col(4) }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ ...s.stDot(tone), ...(desligando ? { animation: 'nxPulso 1s ease-in-out infinite' } : {}) }} />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }} title={texto}>
+                  {/* Comando esperando confirmação (ack, BIs, status da TON): bolinha girando em vez do ponto. */}
+                  {aguardando
+                    ? <span role="progressbar" aria-label="Aguardando confirmação" style={{ width: 14, height: 14, flex: '0 0 auto', borderRadius: '50%', border: `2px solid ${NX.ok}`, borderTopColor: 'transparent', animation: 'nxGira .8s linear infinite' }} />
+                    : <span style={s.stDot(tone)} />}
                   <span style={s.stLabel(tone)}>{label}</span>
-                  <span style={{ fontSize: 14, color: NX.mudo }}>{texto}</span>
+                  <span style={{ fontSize: 14, color: NX.mudo, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{textoCurto}</span>
                 </div>
                 {rem?.tem && rem.valor !== 1 && (
                   // Chave Local/Remoto (BI07) em LOCAL (0): o pivô é operado à mão no painel e o NexON não liga.
