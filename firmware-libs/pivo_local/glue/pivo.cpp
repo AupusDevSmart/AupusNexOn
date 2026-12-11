@@ -78,6 +78,15 @@ static bool _rbAtiva() { return _rb_mac[0] && _rb_liga && (_rb_desl || _rb_pulso
 #define RB_VIDA_S     240     // 11/12/2026: era 90 — o radio perdia 3 renovacoes e a bomba caia (Pivo 11)
 #define RB_RENOVA_MS  15000UL // 11/12/2026: era 30 s
 static unsigned long _rb_renova_ms = 0;  // ultimo "on" (envio ou renovacao) da bomba mantida
+// Valvula fecha DEPOIS da bomba (11/12/2026, Pivo 11): fechar a valvula com a bomba ainda empurrando
+// agua estraga a adutora. Ao parar, a BO da valvula fica alta ate' a bomba confirmar que desligou
+// (bomba remota: ack do "rN off" da TON da bomba; local com BI de pressao: pressao em 0) + margem,
+// ou no maximo VALV_ESPERA_MAX_MS. Ligar de novo no meio cancela (a sequencia reassume a valvula).
+#define VALV_ESPERA_MAX_MS 180000UL
+#define VALV_POS_BOMBA_MS  10000UL
+static unsigned long _valv_seg = 0;      // segurando a valvula desde (0 = nao)
+static unsigned long _valv_bomba_off = 0; // bomba confirmada desligada em
+static bool _valv_ant = false, _bomba_ant = false, _valv_on = false;
 enum { BI_PRESSAO = 0, BI_TENSAO, BI_GIR_DIR, BI_GIR_ESQ, BI_SEGURANCA, BI_CANHAO };
 #define PIVO_IO_MAX 8
 
@@ -414,7 +423,7 @@ static void _publicarStatus(pivo_publish_fn pub) {
     //   pm = percentimetro em permil (-1 = desligado) · mo = motivo da ultima parada · at = alertas
     //   (bit0 erro de posicao, 1 falha no canhao, 2 reinicios repetidos) · bo = saidas (bit0 bomba .. 5 canhao, 6 girando)
     uint8_t bi = (in.pressao ? 1 : 0) | (in.tensao ? 2 : 0) | (in.gir_dir ? 4 : 0) | (in.gir_esq ? 8 : 0) | (in.seguranca ? 16 : 0) | (in.canhao ? 32 : 0);
-    uint8_t bo = (o.bomba ? 1 : 0) | (o.valvula ? 2 : 0) | (o.dir ? 4 : 0) | (o.esq ? 8 : 0) | (_perc_on ? 16 : 0) | (o.canhao ? 32 : 0);
+    uint8_t bo = (o.bomba ? 1 : 0) | (_valv_on ? 2 : 0) | (o.dir ? 4 : 0) | (o.esq ? 8 : 0) | (_perc_on ? 16 : 0) | (o.canhao ? 32 : 0);
     if (_m->girando(millis())) bo |= 64;
     char an[8] = "";                       // vazio = sem leitura do encoder
     if (_m->temPosicao()) snprintf(an, sizeof(an), "%ld", (long)lroundf(_m->angulo()));
@@ -588,10 +597,27 @@ void pivo_tick() {
     const Saidas& o = _m->saidas();
     bool qDir = o.dir, qEsq = o.esq;
     if (qDir && qEsq) { qDir = false; qEsq = false; Serial.println("[PIVO] BUG: dir e esq pedidos juntos - os dois em OFF"); }
+    // Valvula depois da bomba (ver VALV_ESPERA_MAX_MS)
+    bool qValv = o.valvula;
+    if (o.valvula || o.bomba) _valv_seg = 0;
+    else if (_valv_ant && _bomba_ant && _bo[BO_VALVULA]) {
+        _valv_seg = now ? now : 1; _valv_bomba_off = 0;
+        Serial.println("[PIVO] parada: valvula segue aberta ate' a bomba desligar (max 3 min)");
+    }
+    if (_valv_seg) {
+        bool parou = _rbAtiva() ? (_rb_conf == 0) : (_bi[BI_PRESSAO] ? !in.pressao : false);
+        if (parou && !_valv_bomba_off) _valv_bomba_off = now ? now : 1;
+        bool fim = (_valv_bomba_off && now - _valv_bomba_off >= VALV_POS_BOMBA_MS) || now - _valv_seg >= VALV_ESPERA_MAX_MS;
+        if (fim) {
+            Serial.printf("[PIVO] valvula fechada %s\n", _valv_bomba_off ? "(bomba confirmou que desligou)" : "(3 min sem confirmacao da bomba)");
+            _valv_seg = 0;
+        } else qValv = true;
+    }
+    _valv_ant = o.valvula; _bomba_ant = o.bomba; _valv_on = qValv;
     if (!qDir) _setBo(BO_DIR, false);
     if (!qEsq) _setBo(BO_ESQ, false);
     if (!o.bomba) _setBo(BO_BOMBA, false);
-    if (!o.valvula) _setBo(BO_VALVULA, false);
+    if (!qValv) _setBo(BO_VALVULA, false);
     if (!o.canhao) _setBo(BO_CANHAO, false);
     // BO "pivo ligado": padrao = alta da partida ate' parar; supremo = so' com a parte aerea liberada (K5 + sentido)
     const bool qLig = _perfil == PERFIL_SUPREMO ? o.libera : _m->estado() != PARADO;
@@ -599,7 +625,7 @@ void pivo_tick() {
     if (qDir) _setBo(BO_DIR, true);   // o oposto ja' foi para OFF acima (e e' reafirmado a cada 1 s)
     if (qEsq) _setBo(BO_ESQ, true);
     if (o.bomba) _setBo(BO_BOMBA, true);
-    if (o.valvula) _setBo(BO_VALVULA, true);
+    if (qValv) _setBo(BO_VALVULA, true);
     if (o.canhao) _setBo(BO_CANHAO, true);
     if (qLig) _setLig(true);
     // Bomba remota: a mesma decisao da sequencia (o.bomba). Esperando a retomada por watchdog,
@@ -774,9 +800,11 @@ int pivo_cmd(const String& cmd, char* msg, size_t sz) {
     if (!strcmp(verbo, "desligar")) {
         // Parar = desligar: SEMPRE desliga (spec 2.3/6.6), tudo LOW de uma vez.
         Estado e = _m->estado();
+        // Valvula com a bomba ligada (ou ja' esperando a bomba): fica para o pivo_tick fechar depois da bomba.
+        const bool segura = _bo[BO_VALVULA] && (_valv_seg || (_valv_ant && _bomba_ant));
         _m->desligar(M_COMANDO, millis());
         // Alem da sequencia: BOs do pivo ligadas por fora (rN on, percentimetro legado) tambem caem.
-        for (int k = 0; k < 6; k++) if (_bo[k]) { relay_set(_bo[k], false); _apl[k] = 0; }
+        for (int k = 0; k < 6; k++) if (_bo[k] && !(segura && k == BO_VALVULA)) { relay_set(_bo[k], false); _apl[k] = 0; }
         if (_ligValida()) { relay_set(_bo_lig, false); _apl_lig = 0; }
         if (_leg_bo) relay_set(_leg_bo, false);
         _leg_pm = -1; _leg_ini = 0; _leg_saida = -1; _perc_on = false;

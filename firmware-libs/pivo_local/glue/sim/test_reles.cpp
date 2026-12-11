@@ -5,10 +5,10 @@
 #include "Arduino.h"
 #include "pivo.h"   // g++ -std=c++17 -w -Isim/stub -I. -I.. -o /tmp/t sim/test_reles.cpp pivo.cpp ../pivo_local.cpp && /tmp/t
 unsigned long g_millis = 100000; SerialT Serial;
-bool R[9] = {false}; bool forceBI1zero = false; int perder = 0;   // escritas a perder (glitch I2C)
+bool R[9] = {false}; bool forceBI1zero = false; bool forceBI1one = false; int perder = 0;   // escritas a perder (glitch I2C)
 uint32_t diag_i2c_resets = 0;
 bool supremo = false;   // painel Fockink Supremo: seguranca (BI5) so' com K5 (R7) + sentido (R3/R4)
-uint8_t inputs_get_state() { bool d1 = R[1] && !forceBI1zero; bool seg = supremo ? (R[7] && (R[3] || R[4])) : true;
+uint8_t inputs_get_state() { bool d1 = (R[1] || forceBI1one) && !forceBI1zero; bool seg = supremo ? (R[7] && (R[3] || R[4])) : true;
   return (d1?1:0)|2|(R[3]?4:0)|(R[4]?8:0)|(seg?16:0)|32; }   // BI5 seguranca = 1 (normal)
 uint8_t relays_get_state() { uint8_t s=0; for (int n=1;n<=7;n++) if (R[n]) s |= 1<<n; return s; }
 void relay_set(uint8_t n, bool on) {
@@ -49,7 +49,7 @@ int main() {
   puts(ok ? "OK: so a direita ligada (esquerda desligada)" : "FALHOU: rele preso");
   if (!ok) return 1;
   // Parado: comando manual (rN on) fica; direita+esquerda juntas caem (bancada 12/11)
-  cmd("pivo desligar"); ciclo(200); rel("10 s depois de desligar");
+  cmd("pivo desligar"); ciclo(240); rel("12 s depois de desligar (valvula fecha 10 s apos a bomba)");
   if (R[1] || R[3] || R[6]) { puts("FALHOU: saida ligada depois de desligar"); return 1; }
   relay_set(2, true); relay_set(6, true); ciclo(200); rel("r2 on + r6 on, 10 s depois");
   if (!R[2] || !R[6]) { puts("FALHOU: comando manual com o pivo parado voltou a OFF"); return 1; }
@@ -74,6 +74,30 @@ int main() {
   cmd("pivo canhao 1 f 400 10"); if (strcmp(g_resp, "pivo_faixa_invalida")) { puts("FALHOU: trecho fora de 0..359 aceito"); return 1; }
   cmd("pivo desligar"); ciclo(40);
   puts("OK: trechos sem canhao (ligar e ajuste)");
+  // ---- Valvula fecha DEPOIS da bomba (11/12/2026): pressao (BI1) cai com a bomba -> +10 s
+  puts("-- VALVULA DEPOIS DA BOMBA");
+  for (int k = 1; k <= 6; k++) relay_set(k, false);
+  cmd("pivo ligar ffff6666 d 1 1000 0 t 3600"); ciclo(200); rel("irrigando");
+  if (!R[1] || !R[2]) { puts("FALHOU: bomba/valvula nao ligaram"); return 1; }
+  cmd("pivo desligar"); ciclo(20); rel("1 s depois do desligar");
+  if (R[1] || !R[2] || R[3]) { puts("FALHOU: a valvula deveria seguir aberta com a bomba recem-desligada"); return 1; }
+  ciclo(240); rel("13 s depois");
+  if (R[2]) { puts("FALHOU: a valvula deveria fechar 10 s depois da pressao cair"); return 1; }
+  // Sem confirmacao (pressao presa em 1): fecha em 3 min
+  cmd("pivo ligar gggg7777 d 1 1000 0 t 3600"); ciclo(200);
+  forceBI1one = true;
+  cmd("pivo desligar"); ciclo(20 * 170); rel("170 s depois (pressao presa)");
+  if (!R[2]) { puts("FALHOU: valvula fechou antes de 3 min sem a bomba confirmar"); return 1; }
+  ciclo(20 * 15); rel("185 s depois");
+  if (R[2]) { puts("FALHOU: valvula deveria fechar em 3 min"); return 1; }
+  forceBI1one = false;
+  // Ligar de novo durante a espera: a sequencia reassume a valvula (nao fecha no meio)
+  cmd("pivo ligar hhhh8888 d 1 1000 0 t 3600"); ciclo(200);
+  forceBI1one = true; cmd("pivo desligar"); ciclo(40);
+  cmd("pivo ligar iiii9999 d 1 1000 0 t 3600"); forceBI1one = false; ciclo(20 * 200); rel("religou na espera, 200 s");
+  if (!R[1] || !R[2]) { puts("FALHOU: religar durante a espera deveria manter bomba+valvula"); return 1; }
+  cmd("pivo desligar"); ciclo(20 * 15);
+  puts("OK: valvula fecha depois da bomba (pressao + 10 s, max 3 min, religar cancela)");
   // ---- Fockink Supremo (10/12/2026): K5 = BO7, perfil 1 no "pivo cfg"
   puts("-- SUPREMO");
   cmd("pivo desligar"); ciclo(200);
