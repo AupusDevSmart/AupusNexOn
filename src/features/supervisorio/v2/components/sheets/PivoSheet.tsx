@@ -285,10 +285,10 @@ const SETA_NORTE = 'M12 2 L20 21 L12 17 L4 21 Z';
  * `angulo` graus no sentido horário: girando branco (texto do tema no ilustrativo), parado cinza;
  * girando, o braço anda até a nova leitura em 1,2 s. Sem leitura válida ou sem calibração: braço
  * padrão no norte, tracejado e apagado (nunca o último valor), e o motivo na faixa de baixo.
- * Girando: setor verde de 47° à frente do braço e seta na ponta (para onde anda); o selo mostra
- * ângulo e sentido ("91,5° · Esquerda"), como nos apps (NEXON-201).
+ * Girando: setor verde de 47° à frente do braço e seta na ponta (para onde anda). Sem selo de
+ * ângulo/sentido no canto (tirado a pedido do Lucas, NEXON-201).
  */
-export function MapaPivo({ angulo: anguloLido, aviso, girando, comAgua = false, falha = false, sentido, direcao, faixas, semCalibracao = false, bruto = null, geo = null }: {
+export function MapaPivo({ angulo: anguloLido, aviso, girando, comAgua = false, falha = false, sentido, faixas, semCalibracao = false, bruto = null, geo = null }: {
   /** Centro e ponta pelo GPS da calibração: com eles o fundo vira a imagem de satélite do pivô. */
   geo?: GeoPivo | null;
   angulo: number | null; aviso?: string | null; girando: boolean;
@@ -354,11 +354,6 @@ export function MapaPivo({ angulo: anguloLido, aviso, girando, comAgua = false, 
         {seta && <path data-seta={lado > 0 ? 'direita' : 'esquerda'} d={`M${seta[0][0]} ${seta[0][1]} L${seta[1][0]} ${seta[1][1]} L${seta[2][0]} ${seta[2][1]} Z`} fill={sobre} stroke={sobre} strokeWidth="1.5" strokeLinejoin="round" />}
         <circle cx={cx} cy={cy} r="4" fill={sobre} />
       </svg>
-      {angulo != null && direcao && (
-        <span data-sentido style={{ position: 'absolute', top: 12, left: 12, padding: '6px 10px', borderRadius: 999, background: 'rgba(22,22,51,0.7)', color: '#FFFFFF', fontSize: 13, fontWeight: 600, lineHeight: 1.2 }}>
-          {`${fmt(angulo, 1)}° · ${direcao}`}
-        </span>
-      )}
       {/* Norte do pivô: a seta aponta o 0° e o "N" diz o que ela é (NEXON-103) */}
       <div aria-hidden="true" style={{ position: 'absolute', top: 8, left: 0, right: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', color: sobre, pointerEvents: 'none' }}>
         <svg width="12" height="12" viewBox="0 0 24 24"><path d={SETA_NORTE} fill="currentColor" /></svg>

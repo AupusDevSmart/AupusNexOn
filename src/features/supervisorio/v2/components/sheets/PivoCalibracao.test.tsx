@@ -447,8 +447,8 @@ describe('desenho do pivô', () => {
     // ilustrativo (sem GPS): girando, o braço tem a cor do texto do tema
     expect(b.getAttribute('data-braco')).toBe('girando');
     expect(b.getAttribute('stroke')).toBe('var(--nx-texto)');
-    // o selo mostra ângulo e sentido
-    expect(container.querySelector('[data-sentido]')?.textContent).toMatch(/^90(,0)?° · Direita$/);
+    // sem selo de ângulo/sentido no canto (NEXON-201)
+    expect(container.querySelector('[data-sentido]')).toBeNull();
   });
 
   it('parado: braço cinza; sem ângulo: braço padrão e o motivo na faixa de baixo', () => {
