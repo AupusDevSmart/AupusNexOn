@@ -250,7 +250,8 @@ function useBracoAnimado(angulo: number | null, emMovimento: boolean, sentido: '
     st.raf = requestAnimationFrame(quadro);
     return () => cancelAnimationFrame(st.raf);
   }, [angulo, emMovimento, sentido]);
-  return angulo == null ? null : desenhado ?? angulo;
+  // Parado: a leitura direto, sem esperar o efeito (nada se move).
+  return angulo == null ? null : emMovimento ? desenhado ?? angulo : angulo;
 }
 
 /** Largura real da caixa do mapa: o desenho usa a área inteira, sem cortar nem esticar (como o iOS). */

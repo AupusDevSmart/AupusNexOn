@@ -26,6 +26,9 @@ describe('fundo de satélite do pivô', () => {
     expect(tilesDoPivo(null)).toBeNull();
     expect(tilesDoPivo({ centro: LAB.centro, ponta: LAB.centro })).toBeNull();
     expect(tilesDoPivo({ centro: LAB.centro, ponta: { lat: -10, lon: -47 } })).toBeNull();
+    // GPS sem fixo (0,0) ou fora do mapa: ilustrativo
+    expect(tilesDoPivo({ centro: { lat: 0, lon: 0 }, ponta: { lat: 0.004, lon: 0 } })).toBeNull();
+    expect(tilesDoPivo({ centro: { lat: -89, lon: -47 }, ponta: { lat: -89.004, lon: -47 } })).toBeNull();
   });
 
   it('geometria igual ao iOS: centro 6 abaixo do meio, raio = metade do lado menor − 22', () => {
