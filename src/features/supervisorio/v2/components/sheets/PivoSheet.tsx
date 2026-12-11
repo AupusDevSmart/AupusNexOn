@@ -312,12 +312,17 @@ export function MapaPivo({ angulo: anguloLido, aviso, girando, comAgua = false, 
   const arm = pt(cx, cy, r, desenhado ?? 0);
   const lado = emGiro ? (sentido === 'direita' ? 1 : sentido === 'esquerda' ? -1 : 0) : 0;
   // Para onde o pivô anda (NEXON-201, pedido do Lucas): setor de 47° à frente do braço no sentido do
-  // giro (vermelho na falha) e a seta na ponta, 13° à frente, tangente ao círculo.
+  // giro (vermelho na falha) e a seta: arco fino por FORA do círculo, junto da ponta do braço, 22° no
+  // sentido do giro, com a pontinha no fim — azul irrigando com água, branca sem (pedido do Lucas).
   const ad = desenhado ?? 0;
   const setor = (emGiro || (falha && angulo != null))
     ? (sentido === 'esquerda' ? setorD(cx, cy, r, ad - 47, ad) : setorD(cx, cy, r, ad, ad + 47)) : null;
   const k = r / 118;
-  const seta = lado ? [pt(cx, cy, r - 8 * k, ad + lado * 13), pt(cx, cy, r, ad + lado * 3), pt(cx, cy, r - 16 * k, ad + lado * 3)] : null;
+  const rs = r + 9 * k, a0 = ad + lado * 2, a1 = ad + lado * 24;
+  const seta = lado ? {
+    arco: `M${pt(cx, cy, rs, a0).join(' ')} A${rs} ${rs} 0 0 ${lado > 0 ? 1 : 0} ${pt(cx, cy, rs, a1).join(' ')}`,
+    ponta: `M${pt(cx, cy, rs + 4.5 * k, a1 - lado * 5).join(' ')} L${pt(cx, cy, rs, a1).join(' ')} L${pt(cx, cy, rs - 4.5 * k, a1 - lado * 5).join(' ')}`,
+  } : null;
   const sat = useMemo(() => tilesDoPivo(geo, g), [geo?.centro.lat, geo?.centro.lon, geo?.ponta.lat, geo?.ponta.lon, w]); // eslint-disable-line react-hooks/exhaustive-deps
   const avisoTxt = semCalibracao
     ? bruto != null ? `Sem calibração · leitura bruta ${bruto}` : `Sem calibração · ${aviso && !/^sem calibra/i.test(aviso) ? aviso : 'sem leitura atual do encoder'}`
@@ -351,7 +356,7 @@ export function MapaPivo({ angulo: anguloLido, aviso, girando, comAgua = false, 
         {angulo != null
           ? <line data-braco={comAgua ? 'agua' : emGiro ? 'girando' : 'parado'} x1={cx} y1={cy} x2={arm[0]} y2={arm[1]} stroke={comAgua ? '#3DA5F5' : emGiro ? sobre : '#A9ADBC'} strokeWidth={comAgua ? 4 : 3} strokeLinecap="round" />
           : <line data-braco="padrao" x1={cx} y1={cy} x2={arm[0]} y2={arm[1]} stroke="#A9ADBC" strokeOpacity="0.75" strokeWidth="3" strokeDasharray="7 7" strokeLinecap="round" />}
-        {seta && <path data-seta={lado > 0 ? 'direita' : 'esquerda'} d={`M${seta[0][0]} ${seta[0][1]} L${seta[1][0]} ${seta[1][1]} L${seta[2][0]} ${seta[2][1]} Z`} fill={sobre} stroke={sobre} strokeWidth="1.5" strokeLinejoin="round" />}
+        {seta && <g data-seta={lado > 0 ? 'direita' : 'esquerda'} fill="none" stroke={comAgua ? '#3DA5F5' : sobre} strokeWidth={2 * Math.max(k, 0.8)} strokeLinecap="round" strokeLinejoin="round"><path d={seta.arco} /><path d={seta.ponta} /></g>}
         <circle cx={cx} cy={cy} r="4" fill={sobre} />
       </svg>
       {/* Norte do pivô: a seta aponta o 0° e o "N" diz o que ela é (NEXON-103) */}
