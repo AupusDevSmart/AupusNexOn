@@ -28,7 +28,7 @@ import {
   type ConfigIrrigacao, type EnvioIrrigacao, type FaixaCanhao, type Parada, type Programacao, type NovaProgramacao, type AbaIrrigacao,
   DIRECAO_LABEL, fmtPct, paradaValida, complementoFaixas, textoZonas,
 } from './PivoIrrigacao';
-import { tilesDoPivo, ATRIBUICAO_SATELITE, type GeoPivo } from './pivoSatelite';
+import { tilesDoPivo, ATRIBUICAO_SATELITE, ALTURA_MAPA, geometriaMapa, passoBraco, normalizado, type GeoPivo } from './pivoSatelite';
 import type { AgendaItem, ItemPlanilha } from './pivoAgendaPlanilha';
 import { rascunhoDe, mudancas, mesmaParada } from './PivoRapido';
 import { corpo, erroMsg, col, secao, Linha } from './pivoPartes';
@@ -224,88 +224,135 @@ const pt = (cx: number, cy: number, r: number, a: number) => {
   const t = (a * Math.PI) / 180;
   return [Math.round((cx + r * Math.sin(t)) * 10) / 10, Math.round((cy - r * Math.cos(t)) * 10) / 10];
 };
-const setorD = (cx: number, cy: number, r: number, a0: number, a1: number) => {
-  const span = (((a1 - a0) % 360) + 360) % 360;
-  const p0 = pt(cx, cy, r, a0), p1 = pt(cx, cy, r, a0 + span);
-  return `M${cx} ${cy} L${p0[0]} ${p0[1]} A${r} ${r} 0 ${span > 180 ? 1 : 0} 1 ${p1[0]} ${p1[1]} Z`;
-};
+/** Braço indo do ângulo anterior ao da nova leitura em 1,2 s (easeInOut), como no iOS (TransicaoBraco). */
+const DURACAO_BRACO = 1200;
+function useBracoAnimado(angulo: number | null, emMovimento: boolean, sentido: 'direita' | 'esquerda' | null) {
+  const [desenhado, setDesenhado] = useState(angulo);
+  const ref = useRef<{ atual: number | null; raf: number }>({ atual: angulo, raf: 0 });
+  useEffect(() => {
+    const st = ref.current;
+    // Leitura nova no meio da transição: segue de onde o braço está, sem voltar.
+    const de = st.atual;
+    const pular = () => { st.atual = angulo; setDesenhado(angulo); };
+    const reduzir = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (angulo == null || de == null || !emMovimento || reduzir || typeof requestAnimationFrame !== 'function') { pular(); return; }
+    const delta = passoBraco(de, angulo, sentido);
+    // Salto grande (reposicionamento, leitura atrasada) não é movimento: vai direto.
+    if (!(Math.abs(delta) > 0.01 && Math.abs(delta) <= 45)) { pular(); return; }
+    const inicio = performance.now();
+    const quadro = (t: number) => {
+      const x = Math.min(1, Math.max(0, (t - inicio) / DURACAO_BRACO));
+      const suave = x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2;
+      st.atual = normalizado(de + delta * suave);
+      setDesenhado(st.atual);
+      if (x < 1) st.raf = requestAnimationFrame(quadro);
+    };
+    st.raf = requestAnimationFrame(quadro);
+    return () => cancelAnimationFrame(st.raf);
+  }, [angulo, emMovimento, sentido]);
+  return angulo == null ? null : desenhado ?? angulo;
+}
+
+/** Largura real da caixa do mapa: o desenho usa a área inteira, sem cortar nem esticar (como o iOS). */
+function useLargura(inicial = 358) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(inicial);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(([e]) => { const x = Math.round(e.contentRect.width); if (x > 0) setW(x); });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, w] as const;
+}
+
+/** Seta de navegação do norte (o "location.north.fill" do iOS). */
+const SETA_NORTE = 'M12 2 L20 21 L12 17 L4 21 Z';
 
 /**
- * Desenho do pivô (NEXON-103, seção 4.4): norte fixo no topo, braço girado `angulo` graus no
- * sentido horário. Girando: braço branco com a seta do sentido na ponta (tangente ao círculo,
- * para onde o braço vai). Parado: braço cinza, sem seta. Sem leitura válida: "—°" e sem braço
- * (nunca o último valor). Sem calibração: sem braço, só a leitura bruta com aviso.
- * O braço é desenhado por coordenada, sem animação: a virada 359° → 0° não dá a volta.
+ * Mapa do pivô, igual ao do app iOS (MapaPivo.swift, NEXON-201): 250 px de altura, cantos de 24 px,
+ * círculo no meio da área real (centro 6 px abaixo do meio, raio = metade do lado menor − 22).
+ * Com o GPS da calibração, fundo de satélite (Esri) na mesma escala, escurecido fora do círculo;
+ * sem ele, o desenho ilustrativo nas cores do tema. Norte fixo no topo (seta + "N"), braço girado
+ * `angulo` graus no sentido horário: girando branco (texto do tema no ilustrativo), parado cinza;
+ * girando, o braço anda até a nova leitura em 1,2 s. Sem leitura válida ou sem calibração: braço
+ * padrão no norte, tracejado e apagado (nunca o último valor), e o motivo na faixa de baixo.
+ * O ângulo fica no quadro "Ângulo" (NEXON-199 no iOS); o selo do mapa mostra só o sentido.
  */
-export function MapaPivo({ angulo: anguloLido, aviso, girando, falha, sentido, direcao, faixas, semCalibracao = false, bruto = null, geo = null }: {
+export function MapaPivo({ angulo: anguloLido, aviso, girando, sentido, direcao, faixas, semCalibracao = false, bruto = null, geo = null }: {
   /** Centro e ponta pelo GPS da calibração: com eles o fundo vira a imagem de satélite do pivô. */
   geo?: GeoPivo | null;
-  angulo: number | null; aviso?: string | null; girando: boolean; falha: boolean; sentido: 'direita' | 'esquerda' | null; direcao: string; faixas: FaixaCanhao[];
+  angulo: number | null; aviso?: string | null; girando: boolean;
+  /** Falha do pivô (no iOS só pinta o setor da volta, que o web não recebe da API). */
+  falha?: boolean;
+  sentido: 'direita' | 'esquerda' | null; direcao: string; faixas: FaixaCanhao[];
   /** Pivô com encoder e sem calibração ativa: não há ângulo, só a contagem do encoder. */
   semCalibracao?: boolean;
   /** Leitura bruta ATUAL do encoder (null se velha ou ausente), para o aviso de sem calibração. */
   bruto?: number | null;
 }) {
   const angulo = semCalibracao ? null : anguloLido;
-  const a = angulo ?? 0;
-  const arm = pt(179, 150, 118, a);
-  const setor = sentido === 'esquerda' ? setorD(179, 150, 118, a - 47, a) : setorD(179, 150, 118, a, a + 47);
-  // Seta só com o comando de giro ativo: ponta 13° à frente do braço, no sentido do movimento.
-  // (a cor do braço segue `girando`; o lado só decide a seta — pivô sem BI de sentido gira sem seta)
   const emGiro = girando && angulo != null;
+  const desenhado = useBracoAnimado(angulo, emGiro, sentido);
+  const [caixa, w] = useLargura();
+  const h = ALTURA_MAPA;
+  const g = geometriaMapa(w, h);
+  const { cx, cy, r } = g;
+  const arm = pt(cx, cy, r, desenhado ?? 0);
   const lado = emGiro ? (sentido === 'direita' ? 1 : sentido === 'esquerda' ? -1 : 0) : 0;
-  const seta = lado ? [pt(179, 150, 110, a + lado * 13), pt(179, 150, 118, a + lado * 3), pt(179, 150, 102, a + lado * 3)] : null;
-  const sat = useMemo(() => tilesDoPivo(geo), [geo?.centro.lat, geo?.centro.lon, geo?.ponta.lat, geo?.ponta.lon]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sat = useMemo(() => tilesDoPivo(geo, g), [geo?.centro.lat, geo?.centro.lon, geo?.ponta.lat, geo?.ponta.lon, w]); // eslint-disable-line react-hooks/exhaustive-deps
   const avisoTxt = semCalibracao
     ? bruto != null ? `Sem calibração · leitura bruta ${bruto}` : `Sem calibração · ${aviso && !/^sem calibra/i.test(aviso) ? aviso : 'sem leitura atual do encoder'}`
     : aviso ? (/^última leitura/.test(aviso) ? `Posição da ${aviso}` : `Posição indisponível: ${aviso}`) : null;
+  const sobre = sat ? '#FFFFFF' : NX.texto;
   return (
-    <div style={{ borderRadius: 16, overflow: 'hidden', position: 'relative', height: 300, background: '#26301F' }}>
-      <svg viewBox="0 0 358 300" width="100%" height="300" preserveAspectRatio="xMidYMid slice" style={{ display: 'block' }} role="img"
+    <div ref={caixa} style={{ borderRadius: 24, overflow: 'hidden', position: 'relative', height: h, background: sat ? '#2B3523' : NX.linha2 }}>
+      <svg viewBox={`0 0 ${w} ${h}`} width="100%" height={h} preserveAspectRatio="xMidYMid slice" style={{ display: 'block' }} role="img"
         aria-label={angulo != null
-          ? `Mapa do pivô, ângulo atual ${fmt(angulo, 1)} graus, ${lado ? `girando no sentido ${lado > 0 ? 'horário' : 'anti-horário'}` : emGiro ? 'girando' : 'parado'}`
-          : semCalibracao ? 'Mapa do pivô, sem calibração do ângulo' : 'Mapa do pivô, ângulo não informado'}>
-        <rect x="0" y="0" width="358" height="300" fill="#2B3523" />
+          ? `Mapa do pivô, ângulo atual ${fmt(angulo, 1)} graus, ${lado ? `girando no sentido ${lado > 0 ? 'horário' : 'anti-horário'}` : emGiro ? 'girando' : 'parado'}${avisoTxt ? `. ${avisoTxt}` : ''}`
+          : `${semCalibracao ? 'Mapa do pivô, sem calibração do ângulo' : 'Mapa do pivô, ângulo não informado'}${avisoTxt ? `. ${avisoTxt}` : ''}`}>
         {sat ? (
           <g data-satelite={sat.z}>
+            {/* verde escuro do campo enquanto os tiles chegam */}
+            <rect x="0" y="0" width={w} height={h} fill="#2B3523" />
             {sat.tiles.map((t) => <image key={t.url} href={t.url} x={t.x} y={t.y} width={t.size + 0.5} height={t.size + 0.5} preserveAspectRatio="none" />)}
-            {/* escurece em volta do pivô para o desenho e os rótulos lerem bem sobre a imagem */}
-            <path d="M0 0 H358 V300 H0 Z M179 32 A118 118 0 1 0 179.01 32 Z" fillRule="evenodd" fill="rgba(10,14,8,0.38)" />
-            <circle cx="179" cy="150" r="118" fill="rgba(10,14,8,0.08)" stroke="rgba(255,255,255,0.7)" strokeWidth="1.5" />
+            {/* fora do círculo o satélite fica escurecido, para o desenho e os rótulos lerem bem */}
+            <path d={`M0 0 H${w} V${h} H0 Z M${cx} ${cy - r} A${r} ${r} 0 1 0 ${cx + 0.01} ${cy - r} Z`} fillRule="evenodd" fill="rgba(10,14,8,0.38)" />
           </g>
         ) : (
-          <>
-            <path d="M0 230 C60 210 90 270 150 300 L0 300 Z" fill="#1F2A1A" />
-            <path d="M250 0 C270 40 320 50 358 40 L358 0 Z" fill="#5A4E35" opacity="0.6" />
-            <circle cx="-10" cy="50" r="90" fill="#3A4730" />
-            <circle cx="365" cy="230" r="100" fill="#3E4B33" />
-            <circle cx="179" cy="150" r="118" fill="#5B5A3C" stroke="rgba(255,255,255,0.35)" strokeWidth="1.5" />
-          </>
+          <g data-ilustrativo>
+            <rect x="0" y="0" width={w} height={h} fill={NX.linha2} />
+            <circle cx={cx} cy={cy} r={r} fill={NX.ok} fillOpacity="0.10" />
+          </g>
         )}
-        <path d={(girando || falha) && angulo != null ? setor : 'M0 0'} fill={falha ? 'rgba(229,88,79,0.45)' : 'rgba(114,191,74,0.5)'} />
-        {faixas.map((f) => <path key={f.id} d={arco(179, 150, 125, f.liga, ((f.desliga - f.liga) % 360 + 360) % 360)} fill="none" stroke="#70C04B" strokeWidth="3" strokeLinecap="round" />)}
+        <circle cx={cx} cy={cy} r={r} fill="none" stroke={sat ? '#FFFFFF' : NX.texto} strokeOpacity={sat ? 0.7 : 0.35} strokeWidth="2" />
+        {faixas.map((f) => <path key={f.id} d={arco(cx, cy, r + 7, f.liga, ((f.desliga - f.liga) % 360 + 360) % 360)} fill="none" stroke="#70C04B" strokeWidth="3" strokeLinecap="round" />)}
         {/* Sem posição (sem encoder, sem leitura, sem calibração): o braço fica no norte, TRACEJADO e
-            apagado — é a posição padrão, não uma leitura (pedido do Lucas, NEXON-103). O rótulo segue "—°". */}
+            apagado — é a posição padrão, não uma leitura (pedido do Lucas, NEXON-103). */}
         {angulo != null
-          ? <line data-braco={emGiro ? 'girando' : 'parado'} x1="179" y1="150" x2={arm[0]} y2={arm[1]} stroke={emGiro ? '#FFFFFF' : '#A9ADBC'} strokeWidth="3" strokeLinecap="round" />
-          : <line data-braco="padrao" x1="179" y1="150" x2={arm[0]} y2={arm[1]} stroke="#A9ADBC" strokeOpacity="0.75" strokeWidth="3" strokeDasharray="7 7" strokeLinecap="round" />}
-        {seta && <path data-seta={lado > 0 ? 'direita' : 'esquerda'} d={`M${seta[0][0]} ${seta[0][1]} L${seta[1][0]} ${seta[1][1]} L${seta[2][0]} ${seta[2][1]} Z`} fill="#FFFFFF" stroke="#FFFFFF" strokeWidth="1.5" strokeLinejoin="round" />}
-        <circle cx="179" cy="150" r="4" fill="#FFFFFF" />
-        {/* Norte do pivô: a seta aponta o 0° e o "N" diz o que ela é (pedido do Lucas, NEXON-103) */}
-        <path d="M173 22 L185 22 L179 32 Z" fill="#FFFFFF" />
-        <text data-norte x="190" y="30" fill="#FFFFFF" fontSize="13" fontWeight="800" fontFamily="inherit">N</text>
+          ? <line data-braco={emGiro ? 'girando' : 'parado'} x1={cx} y1={cy} x2={arm[0]} y2={arm[1]} stroke={emGiro ? sobre : '#A9ADBC'} strokeWidth="3" strokeLinecap="round" />
+          : <line data-braco="padrao" x1={cx} y1={cy} x2={arm[0]} y2={arm[1]} stroke="#A9ADBC" strokeOpacity="0.75" strokeWidth="3" strokeDasharray="7 7" strokeLinecap="round" />}
+        <circle cx={cx} cy={cy} r="4" fill={sobre} />
       </svg>
-      <div style={{ position: 'absolute', top: 12, left: 12, height: 30, padding: '0 12px', borderRadius: 15, background: 'rgba(14,14,34,0.75)', color: '#FFFFFF', display: 'flex', alignItems: 'center', fontSize: 13, fontWeight: 700 }}>
-        {angulo != null ? `${fmt(angulo, 1)}°` : '—°'} · {direcao}
+      {angulo != null && direcao && (
+        <span data-sentido style={{ position: 'absolute', top: 12, left: 12, padding: '6px 10px', borderRadius: 999, background: 'rgba(22,22,51,0.7)', color: '#FFFFFF', fontSize: 13, fontWeight: 600, lineHeight: 1.2 }}>
+          {direcao}
+        </span>
+      )}
+      {/* Norte do pivô: a seta aponta o 0° e o "N" diz o que ela é (NEXON-103) */}
+      <div aria-hidden="true" style={{ position: 'absolute', top: 8, left: 0, right: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', color: sobre, pointerEvents: 'none' }}>
+        <svg width="12" height="12" viewBox="0 0 24 24"><path d={SETA_NORTE} fill="currentColor" /></svg>
+        <span data-norte style={{ fontSize: 11, fontWeight: 800, lineHeight: 1.1 }}>N</span>
       </div>
-      {sat && (
-        // Atribuição exigida pela Esri: discreta no rodapé, longe do N e do rótulo do ângulo
-        <span style={{ position: 'absolute', right: 6, bottom: avisoTxt ? 56 : 4, fontSize: 8, color: 'rgba(255,255,255,0.55)', textShadow: '0 1px 2px rgba(0,0,0,0.8)', pointerEvents: 'none' }}>
-          {ATRIBUICAO_SATELITE.replace('Imagem: ', '© ')}
+      {sat && !avisoTxt && (
+        // Atribuição exigida pela Esri: discreta no canto de baixo
+        <span style={{ position: 'absolute', right: 0, bottom: 0, padding: '3px 6px', fontSize: 8, color: 'rgba(255,255,255,0.7)', pointerEvents: 'none' }}>
+          © {ATRIBUICAO_SATELITE}
         </span>
       )}
       {avisoTxt && (
-        <div role="status" style={{ position: 'absolute', left: 12, right: 12, bottom: 12, padding: '8px 12px', borderRadius: 10, background: 'rgba(14,14,34,0.75)', color: '#FFFFFF', fontSize: 12, fontWeight: 600 }}>
+        <div role="status" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '8px 12px', background: 'rgba(0,0,0,0.55)', color: '#FFFFFF', fontSize: 13, fontWeight: 500, textAlign: 'center' }}>
           {avisoTxt}
         </div>
       )}
