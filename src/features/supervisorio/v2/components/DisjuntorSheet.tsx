@@ -6,7 +6,8 @@ import { useUserStore } from '@/store/useUserStore';
 import type { CustosEnergiaResponseDto } from '@/types/dtos/custos-energia-dto';
 import { SsuOperacao } from './sheets/MedidorSheet';
 import { NX, s, NxShell, NxDialog, NxDialogHead, NxDialogButtons, type NxTone } from './sheets/nxMock';
-import { Registros, linhasPosto, brl, type RegistroExtra } from './sheets/equipUi';
+import { linhasPosto, brl } from './sheets/equipUi';
+import { HistoricoEventosCard } from '@/features/historico-eventos/HistoricoEventosCard';
 import { Bloco, Rotulo, RotulosUnifilar, StatusNx, Exclama, LinhasNx, FasesNx, Duas, Coluna, GraficoNx, type GrupoGrandezaNx, type LinhaNx } from './sheets/InversorSheet';
 
 /**
@@ -220,6 +221,9 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
   const [confirmando, setConfirmando] = useState<Acao | null>(null);
   const [enviando, setEnviando] = useState<Acao | null>(null);
   const [ultimo, setUltimo] = useState<{ ok: boolean; texto: string; t: number; acao: Acao } | null>(null);
+  // Histórico de eventos relê depois do comando e de novo quando o relé já deve ter mudado de posição.
+  const [recargaHist, setRecargaHist] = useState(0);
+  const recarregarHist = () => setRecargaHist((n) => n + 1);
 
   const executar = async (acao: Acao) => {
     const cmd = acao === 'Abrir' ? cmdAbrir : acao === 'Reset' ? cmdReset : cmdFechar;
@@ -228,26 +232,28 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
     setUltimo(null);
     try {
       const r = await acionarPontoApi.acionar(equipamentoId, cmd.ponto_id);
-      setUltimo({ ok: true, texto: `${acao} confirmado pela TON · ack ${r.latency_ms} ms · ${r.comando_tecnico}`, t: Date.now(), acao });
+      setUltimo({ ok: true, texto: `${acao}: comando recebido pelo equipamento`, t: Date.now(), acao });
       toast.success(`${nome}: ${acao.toUpperCase()} executado`, {
-        description: `${r.comando_semantico} · pulso ${r.pulso_ms} ms · ack ${r.latency_ms} ms`,
+        description: "A posição do disjuntor é conferida no Histórico de eventos.",
       });
       // O relé publica a posição nova logo após a manobra — relê fora do polling.
       [1200, 3000, 6000].forEach((ms) => setTimeout(reloadRele, ms));
+      setTimeout(recarregarHist, 6000);
     } catch (err) {
       const e = err as { response?: { status?: number; data?: { message?: string; error?: { message?: string } } }; message?: string };
       const status = e?.response?.status;
       const apiMsg = e?.response?.data?.error?.message ?? e?.response?.data?.message;
       let titulo = `Falha ao ${acao.toLowerCase()}`;
       let desc: string = apiMsg ?? e?.message ?? 'Erro desconhecido';
-      if (status === 504) { titulo = 'TON não respondeu'; desc = 'Timeout — TON offline ou sem rede.'; }
-      else if (status === 502) titulo = 'TON recusou o comando';
-      else if (status === 503) titulo = 'Broker MQTT desconectado';
+      if (status === 504) { titulo = 'O equipamento não respondeu'; desc = 'Sem comunicação com a instalação. Tente de novo em instantes.'; }
+      else if (status === 502) titulo = 'O equipamento recusou o comando';
+      else if (status === 503) titulo = 'NexON sem conexão com os equipamentos';
       else if (status === 400) titulo = 'Configuração incompleta';
       else if (status === 403) titulo = 'Sem permissão para comandar';
       setUltimo({ ok: false, texto: `${titulo}: ${desc}`, t: Date.now(), acao });
       toast.error(titulo, { description: desc });
     } finally {
+      recarregarHist();
       setEnviando(null);
       setConfirmando(null);
     }
@@ -375,15 +381,6 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
   const consumo = custosHoje?.consumo;
   const custoOk = !!(custosHoje?.consumo && custosHoje?.custos);
   const demandaMax = consumo?.demanda_maxima_kw ?? bundle?.pm_hoje?.pt_max_kw ?? null;
-
-  // Registros: eventos do equipamento + última manobra do bundle + resultado do comando desta sessão.
-  const extras: RegistroExtra[] = [];
-  const ultimaEm = dataUtc(bundle?.manobras?.ultima_em);
-  if (ultimaEm) extras.push({ t: ultimaEm.getTime(), txt: bundle?.manobras?.ultima_msg ?? 'Comando', quem: 'Comando' });
-  if (ultimo) extras.push({ t: ultimo.t, txt: ultimo.texto, quem: 'Você', ok: ultimo.ok, ruim: !ultimo.ok });
-  const manobrasTxt = !temComando
-    ? 'Sem pontos de comando declarados'
-    : `${bundle?.manobras?.hoje ?? 0} ${(bundle?.manobras?.hoje ?? 0) === 1 ? 'manobra' : 'manobras'} hoje${!temStatus ? ' · só comandos enviados, sem confirmação de posição' : ''}`;
 
   const subtitulo = [bundle?.status_fonte?.rele_nome && `via ${bundle.status_fonte.rele_nome}`, bundle?.pm?.nome && `PM ${bundle.pm.nome}`].filter(Boolean).join(' · ') || (ehSoft ? 'Soft-starter' : 'Disjuntor');
 
@@ -601,17 +598,14 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
                 + (mostraFF && !temFF ? ' · FF calculada pelas tensões FN' : '') + (velha && temPm ? ` · última leitura ${velha.quando}` : '')} />
           ) : null}
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <Registros equipamentoId={equipamentoId} extra={extras} />
-            <span style={{ fontSize: 12, color: NX.mudo, padding: '0 4px' }}>Histórico de manobras · {manobrasTxt}</span>
-          </div>
+          <HistoricoEventosCard equipamentoId={equipamentoId} recarga={recargaHist} />
         </div>
       )}
 
       <NxDialog open={!!confirmando} onClose={() => { if (!enviando) setConfirmando(null); }} label="Confirmar comando">
         <span style={{ fontSize: 18, fontWeight: 800 }}>{confirmando} {nome}?</span>
         <span style={{ fontSize: 14, color: NX.mudo }}>{nota}</span>
-        <span style={{ fontSize: 13, color: NX.mudo }}>O comando vai para o equipamento real pela TON.</span>
+        <span style={{ fontSize: 13, color: NX.mudo }}>O comando vai para o equipamento real.</span>
         <NxDialogButtons onCancel={() => setConfirmando(null)} busy={!!enviando} onConfirm={() => { if (confirmando) void executar(confirmando); }} />
       </NxDialog>
 

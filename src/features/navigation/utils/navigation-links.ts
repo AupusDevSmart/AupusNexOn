@@ -2,7 +2,6 @@ import { featureFlags, type FeatureFlags } from "@/config/feature-flags";
 import {
   type LucideIcon,
   Activity,
-  Bell,
   Box,
   Briefcase,
   CalendarCheck,
@@ -11,6 +10,7 @@ import {
   FileChartColumn,
   Wrench,
   Gauge,
+  History,
   Layers,
   ListFilter,
   MapPin,
@@ -107,9 +107,9 @@ export const navigationLinks: Array<NavigationLink> = [
         key: "supervisorio-eventos-protecao",
         featureKey: "supervisorio.iot_view",
         path: "/supervisorio/eventos-protecao",
-        icon: Bell,
-        label: "Alarmes e eventos",
-        hint: "SOE — trips e atuações com a hora do próprio relé",
+        icon: History,
+        label: "Histórico de eventos",
+        hint: "Comandos, paradas e alarmes dos equipamentos",
       },
       {
         key: "supervisorio-bdo-ufvs",

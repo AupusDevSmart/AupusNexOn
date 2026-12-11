@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
 import { ChevronDown, LineChart } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { api } from '@/config/api';
 import { equipamentosDadosService } from '@/services/equipamentos-dados.service';
 import type { CustosEnergiaResponseDto } from '@/types/dtos/custos-energia-dto';
 
@@ -10,7 +8,7 @@ import type { CustosEnergiaResponseDto } from '@/types/dtos/custos-energia-dto';
  * Peças do layout novo das telas de equipamento no web (NEXON-5, mockup
  * "NexON - Equipamentos da instalação": Web — Modal do Pivô / Carregador / Medidor).
  * Casca larga com abas Operação/Configuração, cartões brancos, pílula de status,
- * gráfico recolhível, registros do equipamento e custos por posto tarifário.
+ * gráfico recolhível e custos por posto tarifário.
  * Cores por token do tema (claro/escuro); verde de ação = #177A3C da marca.
  */
 
@@ -418,56 +416,6 @@ export function CollapsibleChart({ equipamentoId, title, summary, series, unit =
           )}
         </div>
       )}
-    </Card>
-  );
-}
-
-interface LogMqtt { id: string; mensagem?: string | null; severidade?: string | null; created_at?: string; regra?: { nome?: string | null } | null }
-
-export interface RegistroExtra { t: number; txt: string; quem: string; ok?: boolean; ruim?: boolean }
-
-/** Registros do equipamento: eventos das regras de log MQTT + extras (ex.: passos do comando). */
-export function Registros({ equipamentoId, limite = 6, extra = [] }: { equipamentoId: string; limite?: number; extra?: RegistroExtra[] }) {
-  const [rows, setRows] = useState<LogMqtt[] | null>(null);
-  useEffect(() => {
-    let vivo = true;
-    api.get('/logs-mqtt', { params: { equipamentoId: equipamentoId.trim(), limit: limite, page: 1 } })
-      .then((r) => { if (vivo) { const d = unwrap<LogMqtt[] | { data?: LogMqtt[] }>(r); setRows(Array.isArray(d) ? d : d?.data ?? []); } })
-      .catch(() => { if (vivo) setRows([]); });
-    return () => { vivo = false; };
-  }, [equipamentoId, limite]);
-  const todos: RegistroExtra[] = useMemo(() => [
-    ...extra,
-    ...(rows ?? []).map((l) => {
-      const sev = String(l.severidade ?? '').toUpperCase();
-      return { t: l.created_at ? new Date(l.created_at).getTime() : 0, txt: l.mensagem ?? l.regra?.nome ?? 'Evento', quem: l.regra?.nome ?? 'Sistema', ruim: sev === 'CRITICA' || sev === 'CRÍTICA' || sev === 'ALTA' };
-    }),
-  ].sort((x, y) => y.t - x.t).slice(0, Math.max(limite, extra.length)), [rows, extra, limite]);
-  return (
-    <Card className="overflow-hidden">
-      <div className="flex justify-between items-center px-4 py-3">
-        <span className="text-[15px] font-extrabold">Registros</span>
-        <Link to={`/eventos?equipamentoId=${encodeURIComponent(equipamentoId.trim())}`} className="text-[13px] font-bold text-[#177A3C] dark:text-emerald-400 no-underline">Ver todos ›</Link>
-      </div>
-      <div className="grid grid-cols-[120px_1fr_160px_28px] gap-3 px-4 py-2 text-[11px] font-bold text-muted-foreground tracking-[0.4px] border-t">
-        <span>DATA/HORA</span><span>EVENTO</span><span>ORIGEM</span><span />
-      </div>
-      {rows == null && !extra.length ? (
-        <div className="px-4 py-3 border-t text-sm text-muted-foreground">Carregando…</div>
-      ) : todos.length === 0 ? (
-        <div className="px-4 py-3 border-t text-sm text-muted-foreground">Nenhum registro deste equipamento.</div>
-      ) : todos.map((l, i) => (
-        <div key={i} className={`grid grid-cols-[120px_1fr_160px_28px] gap-3 items-center px-4 py-2.5 border-t ${l.ruim ? 'bg-red-500/[0.06]' : ''}`}>
-          <span className="text-[13px] text-muted-foreground tabular-nums">{l.t ? new Date(l.t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '—'}</span>
-          <span className={`text-sm ${l.ruim ? 'text-red-600 dark:text-red-400 font-bold' : ''}`}>{l.txt}</span>
-          <span className="text-[13px] text-muted-foreground truncate">{l.quem}</span>
-          <span className="flex justify-center">
-            {l.ok && (
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1F7A43" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label="Confirmado pelo equipamento"><path d="M2 13l4 4 8-9" /><path d="M10 15l2 2 8-9" /></svg>
-            )}
-          </span>
-        </div>
-      ))}
     </Card>
   );
 }

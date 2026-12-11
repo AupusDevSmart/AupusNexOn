@@ -55,7 +55,7 @@ export function RegrasNotificacaoPage() {
             title="Notificações"
             icon={BellRing}
             count={!erro ? total : undefined}
-            description="Quem é avisado, de quê e por qual canal. Os avisos aparecem em Alarmes e eventos."
+            description="Quem é avisado, de quê e por qual canal. Os avisos aparecem em Histórico de eventos."
           />
 
           <div className="flex flex-col lg:flex-row gap-3 mb-6 lg:items-start">

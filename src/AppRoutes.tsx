@@ -120,10 +120,10 @@ const SelecionarUnidadePage = lazy(() =>
   }))
 );
 
-// ✅ SOE — eventos de proteção de relé (timestamp da fonte)
-const ReleEventosPage = lazy(() =>
-  import("@/features/rele-eventos/ReleEventosPage").then((module) => ({
-    default: module.ReleEventosPage,
+// Histórico de eventos (NEXON-203): comandos, paradas e alarmes de todos os equipamentos
+const HistoricoEventosPage = lazy(() =>
+  import("@/features/historico-eventos/HistoricoEventosPage").then((module) => ({
+    default: module.HistoricoEventosPage,
   }))
 );
 
@@ -468,7 +468,7 @@ export const appRoutes = createBrowserRouter(comErroDeRota([
         element: (
           <RequirePermission permission="supervisorio.iot_view">
             <Suspense fallback={<PaginaSkeleton />}>
-              <ReleEventosPage />
+              <HistoricoEventosPage />
             </Suspense>
           </RequirePermission>
         ),
