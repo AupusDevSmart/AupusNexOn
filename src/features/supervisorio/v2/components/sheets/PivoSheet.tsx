@@ -481,12 +481,11 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
   // Medição elétrica: o medidor do IoT vinculado a este pivô (Vínculos → Medições; ex.: PM da
   // bomba na TON4 do pivô, fora do unifilar). Sem vínculo, a telemetria do próprio pivô.
   const [fonteMedicao, setFonteMedicao] = useState<string | null>(null);
-  const [nomeMedicao, setNomeMedicao] = useState<string | null>(null);
   useEffect(() => {
     let vivo = true;
-    setFonteMedicao(null); setNomeMedicao(null);
+    setFonteMedicao(null);
     iotApiService.powerMeterByDisjuntor(id)
-      .then((r) => { if (vivo && r?.equipamento_id) { setFonteMedicao(r.equipamento_id.trim()); setNomeMedicao(r.nome ?? null); } })
+      .then((r) => { if (vivo && r?.equipamento_id) setFonteMedicao(r.equipamento_id.trim()); })
       .catch(() => undefined);
     return () => { vivo = false; };
   }, [id]);
@@ -785,12 +784,11 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
   const tensao = media('Vab', 'Vbc', 'Vca') ?? media('Va', 'Vb', 'Vc');
   const corrente = media('Ia', 'Ib', 'Ic');
   const kpis: Array<{ k: string; v: string; nota?: string | null }> = [
-    { k: 'Ângulo', v: angTxt, nota: semCalibracao ? (brutoAtual != null ? `Sem calibração · bruto ${brutoAtual}` : 'Sem calibração') : anguloUltimo != null ? `última leitura ${ultimoHora ?? '—'}` : angulo != null && pos?.lido_em ? `lido ${new Date(pos.lido_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : null },
+    { k: 'Ângulo', v: angTxt, nota: semCalibracao ? (brutoAtual != null ? `Sem calibração · bruto ${brutoAtual}` : 'Sem calibração') : anguloUltimo != null ? `última leitura ${ultimoHora ?? '—'}` : null },
     // Sem transdutor (bar), vale o pressostato da TON (BI01 Pressão OK).
     { k: 'Pressão', v: num('pressao') != null ? `${fmt(num('pressao'), 1)} bar` : okTxt(estado?.pivo.entradas?.pressao, 'Sem pressão') },
     // Horímetro do mês (horas com o pivô ligado, pelo NexON); sem isso, o do painel, se houver (12/11)
-    { k: 'Horímetro', v: estado?.pivo.horimetro_mes_h != null ? horasTxt(estado.pivo.horimetro_mes_h) : num('horimetro') != null ? `${fmt(num('horimetro'), 0)} h` : '—',
-      nota: estado?.pivo.horimetro_mes_h != null ? 'no mês' : null },
+    { k: 'Horímetro', v: estado?.pivo.horimetro_mes_h != null ? horasTxt(estado.pivo.horimetro_mes_h) : num('horimetro') != null ? `${fmt(num('horimetro'), 0)} h` : '—' },
     // Tensão OK (BI02) do painel do pivô vale mais que a tensão do medidor (que é do bombeamento) — 11/12/2026.
     // Só a BI02 do painel: o medidor fica na casa de bombas, não no pivô (as tensões dele estão no Bombeamento).
     { k: 'Tensão', v: okTxt(estado?.pivo.entradas?.tensao, 'Sem tensão') },
@@ -798,11 +796,11 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
     // existe com o pivô ligado: parado ela fica em 0 sem querer dizer desalinhado.
     // Vale só com o PIVÔ girando (11/12/2026): na partida, com a bomba ligando e esperando água, ainda não.
     !girando
-      ? { k: 'Alinhamento', v: '—', nota: 'só com o pivô girando' }
+      ? { k: 'Alinhamento', v: '—' }
       : { k: 'Alinhamento', v: okTxt(estado?.pivo.entradas?.alinhamento, 'Desalinhado') },
     // Horas da irrigação em curso, ou da última
     { k: 'Irrigação', v: estado?.pivo.irrigacao_h ? horasTxt(estado.pivo.irrigacao_h.horas) : '—',
-      nota: estado?.pivo.irrigacao_h ? (estado.pivo.irrigacao_h.em_curso ? 'em curso' : 'última') : null },
+      nota: estado?.pivo.irrigacao_h ? (estado.pivo.irrigacao_h.em_curso ? 'em curso' : null) : null },
   ];
   const bNum = (...ks: string[]) => numE(...ks.map((k) => `bomba.${k}`), ...ks.map((k) => `bomba_${k}`));
   // Sem medição própria da bomba (bomba.*), vale o PM vinculado ao pivô (mesmo das tensões).
@@ -829,11 +827,12 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
   const bStatus = !b ? '—' : falhaPressao ? 'Desligada · falha de pressão' : emUsoPor ? `Em uso pelo ${emUsoPor}` : b.ligada === 1 ? 'Ligada'
     : b.ligada === 0 ? 'Desligada' : girando && !cfgGiro.semAgua ? 'Ligada' : girando ? 'Desligada · girando sem água' : 'Sem retorno';
   const bCor = !b ? NX.neutro : falhaPressao ? NX.bad : emUsoPor || b.ligada === 1 || (b.ligada == null && girando && !cfgGiro.semAgua) ? NX.ok : NX.neutro;
-  const bSub = (!b ? (fonteMedicao ? 'Comando não configurado' : 'Não configurado')
-    : `${b.dono_nome ? `bomba do ${b.dono_nome} · ` : ''}${b.ton_nome ?? 'TON'}${b.ton_removida ? ' (removida!)' : ''} · ${b.compartilhada_com.length ? `compartilhada com ${b.compartilhada_com.join(', ')}` : 'ligada junto com o pivô'}`)
-    + (nomeMedicao && bNum('Pt', 'potencia') == null ? ` · medição ${nomeMedicao.replace(/_/g, ' ')}` : '')
-    + (medAntesDaBomba ? ' · medição atualizando…' : '')
-    + (medVelha && !medAntesDaBomba && tsMed ? ` · medição sem leitura desde ${new Date(tsMed).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : '');
+  // Só avisos: TON, bomba compartilhada e nome do medidor saíram do cartão (NEXON-202).
+  const bSub = [
+    !b ? (fonteMedicao ? 'Comando não configurado' : 'Não configurado') : b.ton_removida ? `${b.ton_nome ?? 'TON'} (removida!)` : null,
+    medAntesDaBomba ? 'medição atualizando…' : null,
+    medVelha && !medAntesDaBomba && tsMed ? `medição sem leitura desde ${new Date(tsMed).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : null,
+  ].filter(Boolean).join(' · ');
 
   // Passos da última sequência entram em Registros (✓✓ = confirmado pelo equipamento).
   const regSeq: Reg[] = useMemo(() => (seq?.passos ?? []).map((p) => ({
@@ -843,7 +842,6 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
   // Energia e custo medidos pelo PM da bomba (compartilhado: pivô 3 e 11 mostram o mesmo).
   const { res: custoDia } = useCustos(idMedicao, 'dia');
   const { res: custoSel } = useCustos(idMedicao, custoPer, undefined, modal === 'cost');
-  const rotuloEnergia = fonteMedicao ? (b?.compartilhada_com.length ? 'Energia do bombeamento (compartilhado)' : 'Energia do bombeamento') : 'Energia do pivô';
 
   // Botão principal
   const desligarOff = !estado?.pivo.comandos.desligar && !b;
@@ -1100,7 +1098,7 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderBottom: `1px solid ${NX.linha2}`, gap: 12 }}>
                   <span style={{ ...col(2), minWidth: 0 }}>
                     <span style={{ fontSize: 15, fontWeight: 800 }}>Bombeamento</span>
-                    <span style={{ fontSize: 12, color: NX.mudo }}>{bSub}</span>
+                    {bSub && <span style={{ fontSize: 12, color: NX.mudo }}>{bSub}</span>}
                   </span>
                   <span style={{ fontSize: 13, fontWeight: 800, color: bCor, textAlign: 'right' }}>{bStatus}</span>
                 </div>
@@ -1135,7 +1133,7 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
               <span style={{ fontSize: 22, fontWeight: 800, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{brl(custoDia?.custos.custo_total)}</span>
             </span>
             <span style={{ ...col(2), padding: '0 20px', borderLeft: `1px solid ${NX.linha}`, minWidth: 0 }}>
-              <span style={{ fontSize: 13, color: NX.mudo, whiteSpace: 'nowrap' }}>{rotuloEnergia}</span>
+              <span style={{ fontSize: 13, color: NX.mudo, whiteSpace: 'nowrap' }}>Energia</span>
               <span style={{ fontSize: 22, fontWeight: 800, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{custoDia ? `${fmt(custoDia.consumo.energia_total_kwh, 0)} kWh` : '—'}</span>
             </span>
             <span style={{
