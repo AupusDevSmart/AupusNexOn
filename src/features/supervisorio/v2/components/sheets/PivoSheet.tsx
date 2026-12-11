@@ -596,8 +596,10 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
       const porque = motivoFalha || (falhaPressao ? 'falha de pressão' : falhaPermissivo ? 'sem permissivo para ligar' : 'falha na partida');
       return { tone: 'warn', label: 'Parado', texto: `Última partida falhou às ${quando} · ${porque}` };
     }
-    if (girando) return { tone: 'ok', label: 'Normal', texto: cfgGiro.semAgua ? `Girando · ${DIRECAO_LABEL[direcaoAtual]} · Seco`
-      : ehParado(cfgGiro) && (irrigandoParado || estado?.pivo.comandos.percentimetro) ? 'Irrigando parado · no lugar · Molhado' : `Irrigando · ${fmtPct(cfgGiro.percentual)}% · ${DIRECAO_LABEL[direcaoAtual]} · Molhado` };
+    // Status presumido (11/12/2026): a TON aceitou a partida, mas nada dela chegou depois (rádio).
+    const semRetorno = (estado?.pivo as any)?.status_presumido ? ' · sem retorno da TON' : '';
+    if (girando) return { tone: 'ok', label: 'Normal', texto: (cfgGiro.semAgua ? `Girando · ${DIRECAO_LABEL[direcaoAtual]} · Seco`
+      : ehParado(cfgGiro) && (irrigandoParado || estado?.pivo.comandos.percentimetro) ? 'Irrigando parado · no lugar · Molhado' : `Irrigando · ${fmtPct(cfgGiro.percentual)}% · ${DIRECAO_LABEL[direcaoAtual]} · Molhado`) + semRetorno };
     if (pausaPonta) return { tone: 'ok', label: 'Normal', texto: `Pausado pelo horário de ponta · retoma às ${pausaPonta.retoma_as}` };
     if (emUsoPor) return { tone: 'ok', label: 'Normal', texto: `Parado · Bomba em uso pelo ${emUsoPor}` };
     if (st?.desligado === 1 || st?.direita === 0 || st?.esquerda === 0) return { tone: 'ok', label: 'Normal', texto: `Parado · Painel energizado${b?.ligada === 1 ? ' · Bomba ligada' : ''}` };
