@@ -585,7 +585,8 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
     // Mostra o passo em que a partida está (ex.: "Aguardando pressurização (120s)").
     // + estado da bomba pela BI de confirmação (11/12/2026): mostra a água chegando mesmo sem o ack do rádio.
     const bombaTxt = b?.ligada === 1 ? ' · Bomba ligada' : b?.ligada === 0 && !cfgGiro?.semAgua ? ' · Bomba ainda desligada' : '';
-    if (ligando) return { tone: 'ok', label: 'Normal', texto: `${seq?.passos?.at(-1)?.msg ?? 'Ligando…'}${bombaTxt}` };
+    const passoTxt = seq?.passos?.at(-1)?.msg ?? 'Ligando…';
+    if (ligando) return { tone: 'ok', label: 'Normal', texto: `${passoTxt}${/bomba/i.test(passoTxt) ? '' : bombaTxt}` };
     // O motivo real da última partida/parada (vem da TON ou do servidor), sem o prefixo técnico.
     // Falha de verdade = o painel sinaliza ERRO. Partida que não deu certo é histórico (11/12/2026): aviso
     // amarelo com a hora, não "Falha" vermelho por horas — parecia que o pivô estava indisponível.
@@ -748,8 +749,9 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
     { k: 'Tensão', v: okTxt(estado?.pivo.entradas?.tensao, 'Sem tensão') },
     // Alinhamento = BI05 Segurança (1 = alinhado). Com liberação da parte aérea (Supremo) a segurança só
     // existe com o pivô ligado: parado ela fica em 0 sem querer dizer desalinhado.
-    estado?.pivo.comandos.libera && !girando && !ligando
-      ? { k: 'Alinhamento', v: '—', nota: 'só com o pivô ligado' }
+    // Vale só com o PIVÔ girando (11/12/2026): na partida, com a bomba ligando e esperando água, ainda não.
+    !girando
+      ? { k: 'Alinhamento', v: '—', nota: 'só com o pivô girando' }
       : { k: 'Alinhamento', v: okTxt(estado?.pivo.entradas?.alinhamento, 'Desalinhado') },
     // Horas da irrigação em curso, ou da última
     { k: 'Irrigação', v: estado?.pivo.irrigacao_h ? horasTxt(estado.pivo.irrigacao_h.horas) : '—',
