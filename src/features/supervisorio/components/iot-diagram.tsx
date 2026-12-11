@@ -1696,17 +1696,21 @@ export function IoTDiagram({ unidadeId, unidadeNome }: IoTDiagramProps) {
     setFirmwareModal(prev => prev ? { ...prev, status: 'compiling', log: ['Enviando para compilacao...'] } : null);
 
     try {
-      const resp = await fetch('/iot-compile/compile', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ files: proj.files, name: proj.name }),
-      });
-      const data = await resp.json();
-
-      if (!resp.ok) {
+      // Compila pela API (login + permissão + auditoria). O compilador não aceita mais chamada direta (NEXON-204).
+      const eqId = (proj?.spec?.equipamentoId || '').trim();
+      let data: any;
+      try {
+        const r: any = await api.post('/firmware/compilar',
+          { files: proj.files, name: proj.name, ...(eqId ? { equipamento_id: eqId } : {}) },
+          { timeout: 180000 });
+        data = r?.data?.data ?? r?.data ?? {};
+      } catch (err: any) {
+        const body = err?.response?.data ?? {};
+        const erro = body?.message ?? body?.error ?? (err instanceof Error ? err.message : 'Compilacao falhou');
+        const details = body?.details ?? body?.data?.details;
         setFirmwareModal(prev => prev ? {
           ...prev, status: 'error',
-          log: [...prev.log, 'ERRO: ' + (data.error || 'Compilacao falhou'), ...(data.details ? [data.details] : [])],
+          log: [...prev.log, 'ERRO: ' + (Array.isArray(erro) ? erro.join('; ') : String(erro)), ...(details ? [String(details)] : [])],
         } : null);
         return;
       }

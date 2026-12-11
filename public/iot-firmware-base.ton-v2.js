@@ -753,6 +753,29 @@ static bool _ota_mac_matches(const char* target_mac) {
     return ai == 12 && bi == 12 && strcmp(a, b) == 0;
 }
 
+// NEXON-204: o broker ainda aceita qualquer cliente, entao o comando de OTA nao prova
+// quem mandou. A TON so grava firmware dos artefatos do NexON e com MD5 (32 hex).
+static bool _ota_url_permitida(const char* url) {
+    static const char* const PREFIXOS[] = {
+        "https://aupus-nexon-api.aupusenergia.com.br/iot-compile/artifacts/",
+        "http://aupus-nexon-api.aupusenergia.com.br/iot-compile/artifacts/",
+        "https://staging-nexon.aupusenergia.com.br/iot-compile/artifacts/",
+        "http://staging-nexon.aupusenergia.com.br/iot-compile/artifacts/",
+    };
+    if (!url || strstr(url, "..") || strchr(url, '@') || strchr(url, '?') || strchr(url, '#')) return false;
+    for (size_t i = 0; i < sizeof(PREFIXOS) / sizeof(PREFIXOS[0]); i++) {
+        size_t n = strlen(PREFIXOS[i]);
+        if (strncmp(url, PREFIXOS[i], n) == 0 && url[n]) return true;
+    }
+    return false;
+}
+
+static bool _ota_md5_valido(const char* md5) {
+    if (!md5 || strlen(md5) != 32) return false;
+    for (const char* p = md5; *p; p++) if (!isxdigit((unsigned char)*p)) return false;
+    return true;
+}
+
 void ota_handle_command(const char* payload) {
     if (_inProgress) {
         _publishStatus("error", 0, "already_in_progress");
@@ -770,6 +793,8 @@ void ota_handle_command(const char* payload) {
     const char* target_mac     = doc["target_mac"] | "";
 
     if (!url) { _publishStatus("error", 0, "missing_url"); return; }
+    if (!_ota_url_permitida(url)) { _publishStatus("error", 0, "url_not_allowed"); return; }
+    if (!_ota_md5_valido(md5)) { _publishStatus("error", 0, "md5_required"); return; }
     // V2: dupla checagem de destino — ignora OTA retained/residual de outro board
     if (!_ota_mac_matches(target_mac)) {
         Serial.printf("[OTA] Ignorado: target_mac=%s nao e' este device\\n", target_mac);
