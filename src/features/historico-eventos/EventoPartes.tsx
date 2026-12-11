@@ -57,7 +57,7 @@ export function EtiquetaEvento({ evento, className }: { evento: EventoHistorico;
 
 /**
  * Selo de confirmação. Confirmado no tempo é o caso comum e fica só no ícone (texto na dica e
- * para leitor de tela); atrasado e sem confirmação mostram o texto, que é o que pede atenção.
+ * para leitor de tela); sem confirmação mostra o texto, que é o que pede atenção.
  */
 export function SeloConfirmacao({ evento, className }: { evento: EventoHistorico; className?: string }) {
   const selo = seloDe(evento.confirmacao);

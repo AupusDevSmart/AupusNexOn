@@ -28,7 +28,7 @@ describe('histórico de eventos: desenho', () => {
 
   it('confirmado no tempo vira só ícone; exceções mostram texto', () => {
     expect(seloDe('confirmado')?.soIcone).toBe(true);
-    expect(seloDe('confirmado_atrasado')?.soIcone).toBe(false);
+    expect(seloDe('confirmado_atrasado')).toEqual(seloDe('confirmado'));
     expect(seloDe('sem_confirmacao')?.texto).toBe('Sem confirmação');
   });
 });

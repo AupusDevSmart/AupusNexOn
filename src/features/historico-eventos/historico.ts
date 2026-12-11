@@ -46,10 +46,10 @@ export interface Selo {
 /** Selo de confirmação; `null` = não mostra nada. */
 export function seloDe(c: ConfirmacaoEvento | null | undefined): Selo | null {
   switch (c) {
+    // Confirmou depois de um "sem resposta" conta como confirmado; o atraso aparece na linha do tempo.
     case 'confirmado':
-      return { texto: 'Confirmado', tom: 'sucesso', icone: 'confirmado', soIcone: true };
     case 'confirmado_atrasado':
-      return { texto: 'Confirmado (atrasado)', tom: 'sucesso', icone: 'confirmado', soIcone: false };
+      return { texto: 'Confirmado', tom: 'sucesso', icone: 'confirmado', soIcone: true };
     case 'sem_confirmacao':
       return { texto: 'Sem confirmação', tom: 'aviso', icone: 'alerta', soIcone: false };
     default:
