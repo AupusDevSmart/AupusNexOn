@@ -430,58 +430,55 @@ describe('encoder na lista e rascunho da calibração', () => {
 describe('desenho do pivô', () => {
   const base = { aviso: null, falha: false, direcao: 'Direita', faixas: [] };
   const braco = (c: HTMLElement) => c.querySelector('[data-braco]');
-  const seta = (c: HTMLElement) => c.querySelector('[data-seta]');
 
-  it('girando para a direita: braço branco e seta no sentido horário', () => {
+  it('igual ao iOS: 250 px, cantos de 24 px, círculo no meio da área real, sem seta nem setor fixo', () => {
     const { container } = render(<MapaPivo {...base} angulo={90} girando sentido="direita" />);
-    expect(braco(container)?.getAttribute('stroke')).toBe('#FFFFFF');
-    expect(seta(container)?.getAttribute('data-seta')).toBe('direita');
-    // Braço a 90° aponta para a direita; a seta do horário fica abaixo dele (y maior que o do centro).
-    const d = seta(container)!.getAttribute('d')!;
-    expect(Number(d.split(' ')[1])).toBeGreaterThan(150);
+    const caixa = container.firstElementChild as HTMLElement;
+    expect(caixa.style.height).toBe('250px');
+    expect(caixa.style.borderRadius).toBe('24px');
+    // largura padrão 358 (sem ResizeObserver): centro (179, 131), raio 103; braço a 90° aponta para a direita
+    const b = braco(container)!;
+    expect(Number(b.getAttribute('x1'))).toBeCloseTo(179, 5);
+    expect(Number(b.getAttribute('y1'))).toBeCloseTo(131, 5);
+    expect(Number(b.getAttribute('x2'))).toBeCloseTo(282, 5);
+    expect(container.querySelector('[data-seta]')).toBeNull();
+    // ilustrativo (sem GPS): girando, o braço tem a cor do texto do tema
+    expect(b.getAttribute('data-braco')).toBe('girando');
+    expect(b.getAttribute('stroke')).toBe('var(--nx-texto)');
+    // o selo mostra só o sentido; o ângulo fica no quadro "Ângulo"
+    expect(container.querySelector('[data-sentido]')?.textContent).toBe('Direita');
   });
 
-  it('girando para a esquerda: seta no anti-horário', () => {
-    const { container } = render(<MapaPivo {...base} angulo={90} girando sentido="esquerda" />);
-    expect(seta(container)?.getAttribute('data-seta')).toBe('esquerda');
-    expect(Number(seta(container)!.getAttribute('d')!.split(' ')[1])).toBeLessThan(150);
-  });
-
-  it('parado: braço cinza e sem seta', () => {
+  it('parado: braço cinza; sem ângulo: braço padrão e o motivo na faixa de baixo', () => {
     const { container } = render(<MapaPivo {...base} angulo={90} girando={false} sentido={null} />);
-    // sem ângulo: braço padrão no norte (tracejado), "—°" e o motivo escrito no mapa
     const semPos = render(<MapaPivo {...base} angulo={null} girando={false} sentido={null} aviso="pivô sem encoder. Escolha e salve o encoder em Configuração → Posição do pivô" />);
     expect(semPos.container.querySelector('[data-braco]')?.getAttribute('data-braco')).toBe('padrao');
     expect(semPos.getByRole('status').textContent).toBe('Posição indisponível: pivô sem encoder. Escolha e salve o encoder em Configuração → Posição do pivô');
+    expect(semPos.container.querySelector('[data-sentido]')).toBeNull();
     semPos.unmount();
-    // o norte do pivô vem identificado: seta no topo com o "N" ao lado
+    // o norte do pivô vem identificado: seta no topo com o "N" embaixo
     expect(container.querySelector('[data-norte]')?.textContent).toBe('N');
     expect(braco(container)?.getAttribute('stroke')).toBe('#A9ADBC');
-    expect(seta(container)).toBeNull();
-    expect(screen.getByText(/90,0°/)).toBeTruthy();
   });
 
-  // Braço padrão: do centro (179,150) reto para cima (norte), tracejado — não é leitura.
+  // Braço padrão: do centro (179,131) reto para cima (norte, y = 131 − 103), tracejado — não é leitura.
   const noNorteTracejado = (b: Element | null) => {
     expect(b?.getAttribute('data-braco')).toBe('padrao');
     expect(Number(b?.getAttribute('x2'))).toBeCloseTo(179, 5);
-    expect(Number(b?.getAttribute('y2'))).toBeCloseTo(32, 5);
+    expect(Number(b?.getAttribute('y2'))).toBeCloseTo(28, 5);
     expect(b?.getAttribute('stroke-dasharray')).toBeTruthy();
   };
 
-  it('sem leitura válida: "—°" e o braço padrão no norte, tracejado (nunca o último valor)', () => {
+  it('sem leitura válida: braço padrão no norte, tracejado (nunca o último valor)', () => {
     const { container } = render(<MapaPivo {...base} angulo={null} aviso="Encoder sem leitura há mais de 15 min" girando sentido="direita" />);
     noNorteTracejado(braco(container));
-    expect(seta(container)).toBeNull();
-    expect(screen.getByText(/—°/)).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe('Posição indisponível: Encoder sem leitura há mais de 15 min');
   });
 
   it('sem calibração: braço padrão no norte, só a leitura bruta com aviso (mesmo se vier um ângulo)', () => {
     const { container } = render(<MapaPivo {...base} angulo={12} semCalibracao bruto={147} aviso="Sem calibração: mostrando só a leitura bruta do encoder" girando sentido="direita" />);
     noNorteTracejado(braco(container));
-    expect(seta(container)).toBeNull();
-    expect(screen.getByText(/—°/)).toBeTruthy();
+    expect(container.querySelector('[data-sentido]')).toBeNull();
     expect(screen.getByRole('status').textContent).toBe('Sem calibração · leitura bruta 147');
   });
 

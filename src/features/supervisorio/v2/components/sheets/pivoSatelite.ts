@@ -15,6 +15,31 @@ const URL = (z: number, x: number, y: number) =>
 
 const rad = (g: number) => (g * Math.PI) / 180;
 
+/** Altura do mapa do pivô, igual ao app iOS (MapaPivo.swift, NEXON-201). */
+export const ALTURA_MAPA = 250;
+
+/**
+ * Centro e raio do círculo numa área `w`×`h`, como no iOS: centro 6 px abaixo do meio (folga para o
+ * norte no topo) e raio = metade do lado menor − 22. Os mesmos no fundo de satélite e no desenho.
+ */
+export function geometriaMapa(w: number, h = ALTURA_MAPA) {
+  return { cx: w / 2, cy: h / 2 + 6, r: Math.max(1, Math.min(w, h) / 2 - 22), w, h };
+}
+
+/**
+ * Passo do braço de `de` até `para` pelo caminho curto (−180…180), atravessando 359° → 0°; no empate
+ * (180°) vale o sentido: direita (Avanço) cresce, esquerda (Reverso) decresce. Igual ao iOS (PrevisaoPivo.passo).
+ */
+export function passoBraco(de: number, para: number, sentido: 'direita' | 'esquerda' | null): number {
+  let d = (para - de) % 360;
+  if (d > 180) d -= 360; else if (d < -180) d += 360;
+  if (Math.abs(Math.abs(d) - 180) < 0.001) d = sentido === 'esquerda' ? -180 : 180;
+  return d;
+}
+
+/** Ângulo em 0…360. */
+export const normalizado = (g: number) => ((g % 360) + 360) % 360;
+
 /** Raio do pivô em metros (centro → ponta, haversine). */
 export function raioDoPivoM(g: GeoPivo): number {
   const dLat = rad(g.ponta.lat - g.centro.lat), dLon = rad(g.ponta.lon - g.centro.lon);
@@ -33,7 +58,7 @@ function pixel(lat: number, lon: number, z: number) {
  * Tiles que cobrem o viewBox `w`×`h`, com o centro do pivô em (cx, cy) e o raio dele valendo `r`
  * unidades. null = sem geo válido (raio < 20 m ou > 5 km: GPS ruim, não é um pivô).
  */
-export function tilesDoPivo(g: GeoPivo | null | undefined, vb = { cx: 179, cy: 150, r: 118, w: 358, h: 300 }): { z: number; tiles: TileSatelite[] } | null {
+export function tilesDoPivo(g: GeoPivo | null | undefined, vb = geometriaMapa(358)): { z: number; tiles: TileSatelite[] } | null {
   if (!g) return null;
   const raio = raioDoPivoM(g);
   if (!(raio >= 20 && raio <= 5000)) return null;
