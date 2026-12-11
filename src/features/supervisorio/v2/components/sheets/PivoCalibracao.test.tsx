@@ -431,7 +431,7 @@ describe('desenho do pivô', () => {
   const base = { aviso: null, falha: false, direcao: 'Direita', faixas: [] };
   const braco = (c: HTMLElement) => c.querySelector('[data-braco]');
 
-  it('igual ao iOS: 250 px, cantos de 24 px, círculo no meio da área real, sem seta nem setor fixo', () => {
+  it('igual ao iOS: 250 px, cantos de 24 px, círculo no meio da área real, seta e setor no sentido do giro', () => {
     const { container } = render(<MapaPivo {...base} angulo={90} girando sentido="direita" />);
     const caixa = container.firstElementChild as HTMLElement;
     expect(caixa.style.height).toBe('250px');
@@ -441,12 +441,14 @@ describe('desenho do pivô', () => {
     expect(Number(b.getAttribute('x1'))).toBeCloseTo(179, 5);
     expect(Number(b.getAttribute('y1'))).toBeCloseTo(131, 5);
     expect(Number(b.getAttribute('x2'))).toBeCloseTo(282, 5);
-    expect(container.querySelector('[data-seta]')).toBeNull();
+    // para onde anda (NEXON-201): seta na ponta e setor verde à frente do braço
+    expect(container.querySelector('[data-seta]')?.getAttribute('data-seta')).toBe('direita');
+    expect(container.querySelector('[data-setor]')).not.toBeNull();
     // ilustrativo (sem GPS): girando, o braço tem a cor do texto do tema
     expect(b.getAttribute('data-braco')).toBe('girando');
     expect(b.getAttribute('stroke')).toBe('var(--nx-texto)');
-    // o selo mostra só o sentido; o ângulo fica no quadro "Ângulo"
-    expect(container.querySelector('[data-sentido]')?.textContent).toBe('Direita');
+    // o selo mostra ângulo e sentido
+    expect(container.querySelector('[data-sentido]')?.textContent).toMatch(/^90(,0)?° · Direita$/);
   });
 
   it('parado: braço cinza; sem ângulo: braço padrão e o motivo na faixa de baixo', () => {
