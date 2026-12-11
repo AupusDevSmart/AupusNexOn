@@ -4519,6 +4519,10 @@ void lora_loop_tick() {
             Serial.printf("[LORA-GW] FALHA cmd_id=%s -> %s apos %d tentativas\\n",
                           p.cmd_id, p.target_mac, p.attempts);
             _publish_error_ack(p.target_mac, p.cmd_id, "lora_no_ack", p.attempts);
+            // Sem ACK nao quer dizer que nao executou (o ack pode ter se perdido no caminho de volta):
+            // pergunta o estado ja' (POLL de confirmacao) em vez de esperar o ciclo — o servidor
+            // confere por ele antes de dar falha. O POLL marca a cadencia: o proximo so' no ciclo.
+            _poll_pedir_confirmacao(p.target_mac);
             _pending_release(i);
         } else {
             p.attempts++;

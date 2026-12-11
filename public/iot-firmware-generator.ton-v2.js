@@ -5287,6 +5287,7 @@ void lora_loop_tick() {
             Serial.printf("[LORA-GW] FALHA cmd_id=%s -> %s apos %d tentativas\\n",
                           p.cmd_id, p.target_mac, p.attempts);
             _publish_error_ack(p.target_mac, p.cmd_id, "lora_no_ack", p.attempts);
+            _poll_pedir_confirmacao(p.target_mac);  // sem ACK: pergunta o estado ja' (ver V1)
             _pending_release(i);
         } else {
             p.attempts++;
