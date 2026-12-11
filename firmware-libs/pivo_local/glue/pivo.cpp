@@ -13,7 +13,7 @@
 //   pivo ligar <id> <d|e> <agua 0|1> <permil> <canhao 0|1> <g|t> <valor> [f <de> <ate> ...]
 //        g = graus a percorrer (voltas = 360 x n, no NexON) · t = segundos (provisorio, pivo sem encoder)
 //        f = trechos sem canhao (graus do encoder 0..359, ate' 4 pares): dentro de [de, ate] o canhao fica OFF
-//   pivo cfg <BOs 6 dig> <BIs 6 dig> <inv 6 dig> <9 tempos> <resolucao> [<bo_ligado> [<perfil>]]   (tudo de uma vez; o ack do status traz k<CRC16>)
+//   pivo cfg <BOs 6 dig> <BIs 6 dig> <inv 6 dig> <9 tempos> <resolucao> [<bo_ligado> [<perfil> [<agua_min_s>]]]   (tudo de uma vez; o ack do status traz k<CRC16>)
 //        perfil (10/12/2026): 0 = padrao, 1 = Fockink Supremo (BO "pivo ligado" = K5, sobe JUNTO com o sentido
 //        depois da agua; seguranca so' com a parte aerea liberada; AM/percentimetro = pulso de 1 s com
 //        intervalo 1,95 + 45,3 x fracao; 16 s de tempo morto ao religar). docs/IOT-PIVO-FOCKINK-SUPREMO.md
@@ -92,6 +92,7 @@ static uint8_t  _bi[6] = {1, 2, 3, 4, 5, 6};
 static uint8_t  _bo_lig = 0;
 static int8_t   _apl_lig = -1;
 static uint8_t  _perfil = PERFIL_PADRAO;   // 15o arg do "pivo cfg" (NVS "pf"); supremo exige BO "pivo ligado"
+static uint16_t _agua_min = 0;             // 16o arg do "pivo cfg" (NVS "am", s): agua minima antes de girar; 0 = sem
 static uint8_t  _inv = 0;                // bit k = BI do papel k ativa em baixo
 // s: espera_pressao, confirma_giro, confirma_canhao, tol_pressao, tol_tensao, tol_lado, sem_posicao, janela_giro, ciclo_perc
 #define PIVO_NTP 9
@@ -225,6 +226,7 @@ static Config _montarConfig() {
     // Com BO "pivo ligado": ela sobe no ligar SEM conferir tensao/seguranca; a lib espera as duas ate' 5 s.
     c.espera_libera_ms = _ligValida() ? PIVO_ESPERA_LIBERA_MS : 0;
     c.perfil = _perfil;
+    c.agua_min_ms = (uint32_t)_agua_min * 1000UL;
     if (_perfil == PERFIL_SUPREMO) c.espera_libera_ms = PIVO_SUP_ESPERA_SEG_MS;
     c.tem_valvula   = _bo[BO_VALVULA] != 0;
     c.tem_canhao    = _bo[BO_CANHAO] != 0;
@@ -253,6 +255,7 @@ static void _salvarCfg() {
     pr.putUChar("inv", _inv);
     pr.putUChar("bl", _bo_lig);
     pr.putUChar("pf", _perfil);
+    pr.putUShort("am", _agua_min);
     pr.putBytes("tp2", _tp, sizeof(_tp));   // "tp2": formato de 12/11 (o "tp" antigo e' ignorado)
     pr.putUInt("er", _enc_res);
     pr.putBool("ei", _enc_inv);
@@ -276,6 +279,7 @@ void pivo_init() {
         _inv = pr.getUChar("inv", 0);
         _bo_lig = pr.getUChar("bl", 0);
         _perfil = pr.getUChar("pf", PERFIL_PADRAO);
+        _agua_min = pr.getUShort("am", 0);
         pr.getString("rbm", _rb_mac, sizeof(_rb_mac));
         _rb_liga = pr.getUChar("rbl", 0);
         _rb_desl = pr.getUChar("rbd", 0);
@@ -294,6 +298,7 @@ void pivo_init() {
     for (int k = 0; k < 6; k++) { if (_bo[k] > PIVO_IO_MAX) _bo[k] = 0; if (_bi[k] > PIVO_IO_MAX) _bi[k] = 0; }
     if (_bo_lig > PIVO_IO_MAX) _bo_lig = 0;
     if (_perfil > PERFIL_SUPREMO) _perfil = PERFIL_PADRAO;
+    if (_agua_min > 600) _agua_min = 0;
     static Maquina m(_montarConfig(), &_ouv);
     _m = &m;
     // Reles do pivo ja' saem desligados (RELAYS_RESTORE_ON_SW_RESET = 0): reinicio = pivo parado.
@@ -904,10 +909,10 @@ int pivo_cmd(const String& cmd, char* msg, size_t sz) {
         //   tempos = os 9 do "pivo tempos"; resolucao do encoder (0 = sem encoder; angulo BRUTO).
         // Guarda o CRC16 do texto: o "pivo status" devolve "k<crc>" e o NexON so' reenvia se mudou.
         char bs[8] = "", is[8] = "", inv[8] = "";
-        unsigned long t[PIVO_NTP], res = 0, blig = 0, pf = 0;
-        int nargs = resto ? sscanf(resto, "%7s %7s %7s %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu", bs, is, inv,
-                &t[0], &t[1], &t[2], &t[3], &t[4], &t[5], &t[6], &t[7], &t[8], &res, &blig, &pf) : 0;
-        if ((nargs < 13 || nargs > 15) || blig > PIVO_IO_MAX || pf > PERFIL_SUPREMO
+        unsigned long t[PIVO_NTP], res = 0, blig = 0, pf = 0, am = 0;
+        int nargs = resto ? sscanf(resto, "%7s %7s %7s %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu", bs, is, inv,
+                &t[0], &t[1], &t[2], &t[3], &t[4], &t[5], &t[6], &t[7], &t[8], &res, &blig, &pf, &am) : 0;
+        if ((nargs < 13 || nargs > 16) || blig > PIVO_IO_MAX || pf > PERFIL_SUPREMO || am > 600
             || strlen(bs) != 6 || strlen(is) != 6 || strlen(inv) != 6)
             return _erro(msg, sz, "pivo_cfg_invalido");
         static const unsigned long lo[PIVO_NTP] = {5,    5,   1,   0,  0,  0,  10,   30,   5};
@@ -928,6 +933,7 @@ int pivo_cmd(const String& cmd, char* msg, size_t sz) {
         if (_ligValida() && _bo_lig != (uint8_t)blig) relay_set(_bo_lig, false);
         _bo_lig = (uint8_t)blig; _apl_lig = -1;
         _perfil = (uint8_t)pf;   // ausente = 0 = padrao
+        _agua_min = (uint16_t)am; // ausente = 0 = sem minimo (11/12/2026, Pivo 11: BI01 no RT1 sobe com a valvula)
         _inv = m;
         for (int k = 0; k < PIVO_NTP; k++) _tp[k] = (uint32_t)t[k];
         _enc_res = (uint32_t)res; _enc_inv = false; _enc_zero = 0;

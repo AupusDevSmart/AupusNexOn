@@ -47,6 +47,8 @@ import { PARAMS, PARAMS_PAR, CHAVES_SEQ, parametrosEmJogo, corpoParametros, type
 
 type Bin = 0 | 1 | null;
 /** Depois do Desligar, quanto tempo a ficha espera as entradas confirmarem o pivô parado (rádio). */
+/** Medição elétrica sem leitura há mais que isto: os valores somem do card (não são "agora"). */
+const MEDICAO_VELHA_MS = 5 * 60 * 1000;
 const DESLIGANDO_MS = 90_000;
 type Acao = 'girar_direita' | 'girar_esquerda' | 'desligar';
 interface Passo { t: string; etapa: string; msg: string; ok: boolean | null }
@@ -79,7 +81,7 @@ interface Estado {
   bombeamento: null | Bombeamento;
   /** Sistema conjugado: este pivô usa a bomba de outro */
   bomba_de?: null | { id: string; nome: string | null };
-  sequencia_cfg: { pressurizacao_s: number; confirma_giro_s: number; confirma_bomba_s?: number; comandos_mantidos?: boolean; tol_pressao_s?: number; tol_tensao_s?: number };
+  sequencia_cfg: { pressurizacao_s: number; confirma_giro_s: number; confirma_bomba_s?: number; comandos_mantidos?: boolean; tol_pressao_s?: number; tol_tensao_s?: number; agua_min_s?: number };
   sequencia: null | { id: string; acao: string; status: string; passos: Passo[]; erro: string | null; created_at: string; finished_at: string | null; origem?: string };
   /** Reinício (NEXON-98) que não executou: as novas opções NÃO valeram. Ausente em API antiga. */
   reinicio_falhou?: null | { erro: string; em: string };
@@ -99,6 +101,8 @@ interface Estado {
     encoder: { equipamento_id: string; resolucao: number | null; invertido: boolean; zero: number } | null;
     /** Pivô com encoder e nenhuma calibração ativa: `angulo` vem null e só o `bruto` vale (NEXON-103). Ausente em API antiga. */
     sem_calibracao?: boolean;
+    /** Leitura com mais de 15 min: `angulo` vem null e este é o último ângulo conhecido (só para exibir, com `lido_em`). */
+    angulo_ultimo?: number | null;
     /** Calibração vigente (Calibração do ângulo, na Configuração): zero e sentido do encoder vêm dela. Ausente em API antiga. */
     calibracao?: { id: string; az_cal: number; bruto_cal: number; sentido: 1 | -1; criado_em: string; geo?: GeoPivo | null } | null;
   };
@@ -244,7 +248,7 @@ export function MapaPivo({ angulo: anguloLido, aviso, girando, falha, sentido, d
   const sat = useMemo(() => tilesDoPivo(geo), [geo?.centro.lat, geo?.centro.lon, geo?.ponta.lat, geo?.ponta.lon]); // eslint-disable-line react-hooks/exhaustive-deps
   const avisoTxt = semCalibracao
     ? bruto != null ? `Sem calibração · leitura bruta ${bruto}` : `Sem calibração · ${aviso && !/^sem calibra/i.test(aviso) ? aviso : 'sem leitura atual do encoder'}`
-    : aviso ? `Posição indisponível: ${aviso}` : null;
+    : aviso ? (/^última leitura/.test(aviso) ? `Posição da ${aviso}` : `Posição indisponível: ${aviso}`) : null;
   return (
     <div style={{ borderRadius: 16, overflow: 'hidden', position: 'relative', height: 300, background: '#26301F' }}>
       <svg viewBox="0 0 358 300" width="100%" height="300" preserveAspectRatio="xMidYMid slice" style={{ display: 'block' }} role="img"
@@ -526,7 +530,11 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
   const g = (p: string) => getPath(dados, p);
   const num = (...ps: string[]) => { for (const p of ps) { const v = g(p); if (v != null && v !== '' && !Number.isNaN(Number(v))) return Number(v); } return null; };
   // Elétrica: do PM da bomba quando vinculado; senão da telemetria do pivô.
-  const ge = (p: string) => getPath(fonteMedicao ? dadosPm : dados, p);
+  // Medição velha (11/12/2026: bomba desligada mostrando corrente de horas antes) não vale como "agora":
+  // passa de 5 min sem leitura, os valores elétricos viram "—" e o card diz desde quando.
+  const tsMed = fonteMedicao ? tsPm : ts;
+  const medVelha = !!tsMed && Date.now() - new Date(tsMed).getTime() > MEDICAO_VELHA_MS;
+  const ge = (p: string) => (medVelha ? null : getPath(fonteMedicao ? dadosPm : dados, p));
   const numE = (...ps: string[]) => { for (const p of ps) { const v = ge(p); if (v != null && v !== '' && !Number.isNaN(Number(v))) return Number(v); } return null; };
   const maisRecente = [ts, tsPm].filter((x): x is string => !!x).sort((a, c) => new Date(a).getTime() - new Date(c).getTime()).pop() ?? null;
   const info = tsInfo(maisRecente);
@@ -558,13 +566,18 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
   const angulo = semCalibracao ? null : pos ? pos.angulo : num('angulo', 'posicao');
   // Sem ângulo o mapa fica sem braço: sempre com o motivo, para ninguém achar que o desenho quebrou.
   // Com encoder, o motivo vem do servidor; sem encoder gravado, o pivô não tem de onde tirar a posição.
+  // Rádio perdeu as leituras (11/12/2026, Pivô 11): mostra o último ângulo conhecido, sempre com o horário.
+  const anguloUltimo = !semCalibracao && angulo == null && pos?.angulo_ultimo != null ? pos.angulo_ultimo : null;
+  const ultimoHora = anguloUltimo != null && pos?.lido_em
+    ? new Date(pos.lido_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : null;
   const avisoPosicao = angulo != null || !pos ? null
+    : anguloUltimo != null ? `última leitura do encoder às ${ultimoHora ?? '—'}`
     : pos.fonte === 'encoder' ? pos.motivo
     : 'pivô sem encoder. Escolha e salve o encoder em Configuração → Posição do pivô';
   // (idade pela diferença simples: relógio do aparelho atrasado não pode esconder leitura fresca)
   const brutoFresco = !!pos?.lido_em && Date.now() - new Date(pos.lido_em).getTime() < 15 * 60 * 1000;
   const brutoAtual = semCalibracao && pos?.bruto != null && brutoFresco ? pos.bruto : null;
-  const angTxt = angulo != null ? `${fmt(angulo, 1)}°` : '—°';
+  const angTxt = angulo != null ? `${fmt(angulo, 1)}°` : anguloUltimo != null ? `${fmt(anguloUltimo, 1)}°` : '—°';
   const ligando = executando && seq?.acao !== 'desligar';
   // Desligar enviado e a TON confirmou, mas as entradas ainda dizem "girando" (chegam no próximo POLL
   // do rádio): mostra "Desligando…" animado em vez de voltar para "Irrigando" (até 90 s).
@@ -602,7 +615,7 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
       : ehParado(cfgGiro) && (irrigandoParado || estado?.pivo.comandos.percentimetro) ? 'Irrigando parado · no lugar · Molhado' : `Irrigando · ${fmtPct(cfgGiro.percentual)}% · ${DIRECAO_LABEL[direcaoAtual]} · Molhado`) + semRetorno };
     if (pausaPonta) return { tone: 'ok', label: 'Normal', texto: `Pausado pelo horário de ponta · retoma às ${pausaPonta.retoma_as}` };
     if (emUsoPor) return { tone: 'ok', label: 'Normal', texto: `Parado · Bomba em uso pelo ${emUsoPor}` };
-    if (st?.desligado === 1 || st?.direita === 0 || st?.esquerda === 0) return { tone: 'ok', label: 'Normal', texto: `Parado · Painel energizado${b?.ligada === 1 ? ' · Bomba ligada' : ''}` };
+    if (st?.desligado === 1 || st?.direita === 0 || st?.esquerda === 0) return { tone: 'ok', label: 'Normal', texto: `Parado · Painel energizado${b?.ligada === 1 ? ' · Bomba ligada' : ''}${semRetorno}` };
     if (semStatus && estado) return { tone: 'ok', label: 'Normal', texto: 'Parado' };
     if (!estado && !info.online) return { tone: 'off', label: 'Sem comunicação', texto: info.hasTs ? `Última leitura ${info.idade}` : 'Sem leitura' };
     return { tone: 'warn', label: 'Alerta', texto: 'Status do pivô não lido da TON' };
@@ -740,7 +753,7 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
   const tensao = media('Vab', 'Vbc', 'Vca') ?? media('Va', 'Vb', 'Vc');
   const corrente = media('Ia', 'Ib', 'Ic');
   const kpis: Array<{ k: string; v: string; nota?: string | null }> = [
-    { k: 'Ângulo', v: angTxt, nota: semCalibracao ? (brutoAtual != null ? `Sem calibração · bruto ${brutoAtual}` : 'Sem calibração') : null },
+    { k: 'Ângulo', v: angTxt, nota: semCalibracao ? (brutoAtual != null ? `Sem calibração · bruto ${brutoAtual}` : 'Sem calibração') : anguloUltimo != null ? `última leitura ${ultimoHora ?? '—'}` : null },
     // Sem transdutor (bar), vale o pressostato da TON (BI01 Pressão OK).
     { k: 'Pressão', v: num('pressao') != null ? `${fmt(num('pressao'), 1)} bar` : okTxt(estado?.pivo.entradas?.pressao, 'Sem pressão') },
     // Horímetro do mês (horas com o pivô ligado, pelo NexON); sem isso, o do painel, se houver (12/11)
@@ -786,7 +799,8 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
   const bCor = !b ? NX.neutro : falhaPressao ? NX.bad : emUsoPor || b.ligada === 1 || (b.ligada == null && girando && !cfgGiro.semAgua) ? NX.ok : NX.neutro;
   const bSub = (!b ? (fonteMedicao ? 'Comando não configurado' : 'Não configurado')
     : `${b.dono_nome ? `bomba do ${b.dono_nome} · ` : ''}${b.ton_nome ?? 'TON'}${b.ton_removida ? ' (removida!)' : ''} · ${b.compartilhada_com.length ? `compartilhada com ${b.compartilhada_com.join(', ')}` : 'ligada junto com o pivô'}`)
-    + (nomeMedicao && bNum('Pt', 'potencia') == null ? ` · medição ${nomeMedicao.replace(/_/g, ' ')}` : '');
+    + (nomeMedicao && bNum('Pt', 'potencia') == null ? ` · medição ${nomeMedicao.replace(/_/g, ' ')}` : '')
+    + (medVelha && tsMed ? ` · medição sem leitura desde ${new Date(tsMed).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : '');
 
   // Passos da última sequência entram em Registros (✓✓ = confirmado pelo equipamento).
   const regSeq: Reg[] = useMemo(() => (seq?.passos ?? []).map((p) => ({
@@ -957,7 +971,7 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
           <style>{'@keyframes nxPulso{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.25;transform:scale(.7)}}@keyframes nxGira{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){[style*="nxPulso"],[style*="nxGira"]{animation:none!important}}'}</style>
           <div style={{ display: 'grid', gridTemplateColumns: estreito ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))', gap: 16, alignItems: 'start' }}>
             <div style={col(12)}>
-              <MapaPivo angulo={angulo} aviso={avisoPosicao} semCalibracao={semCalibracao} bruto={brutoAtual} girando={girando && !irrigandoParado && !desligando} falha={falha} sentido={sentido} direcao={DIRECAO_LABEL[direcaoAtual]} faixas={ultima.canhao ? ultima.faixasCanhao : []} geo={semCalibracao ? null : pos?.calibracao?.geo ?? null} />
+              <MapaPivo angulo={angulo ?? anguloUltimo} aviso={avisoPosicao} semCalibracao={semCalibracao} bruto={brutoAtual} girando={girando && !irrigandoParado && !desligando} falha={falha} sentido={sentido} direcao={DIRECAO_LABEL[direcaoAtual]} faixas={ultima.canhao ? ultima.faixasCanhao : []} geo={semCalibracao ? null : pos?.calibracao?.geo ?? null} />
               <div style={{ ...s.card, padding: '12px 16px', ...col(4) }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }} title={texto}>
                   {/* Comando esperando confirmação (ack, BIs, status da TON): bolinha girando em vez do ponto. */}
@@ -1362,7 +1376,7 @@ function ConfigPivo({ pivoId, estado, cfg, perfil, onSalvo, progs, onRemoverProg
   const [modelo, setModelo] = useState<'padrao' | 'fockink_supremo'>('padrao');
   useEffect(() => { setModelo(cfg?.parametros?.painel_modelo === 'fockink_supremo' ? 'fockink_supremo' : 'padrao'); }, [cfg]);
   const nomeModelo = (m?: string | null) => (m === 'fockink_supremo' ? 'Fockink Supremo' : 'Padrão');
-  const [seq, setSeq] = useState<Record<ChaveSeq, string>>({ pressurizacao_s: '120', confirma_giro_s: '30', confirma_bomba_s: '30', tol_pressao_s: '0', tol_tensao_s: '0' });
+  const [seq, setSeq] = useState<Record<ChaveSeq, string>>({ pressurizacao_s: '120', agua_min_s: '0', confirma_giro_s: '30', confirma_bomba_s: '30', tol_pressao_s: '0', tol_tensao_s: '0' });
   const [conj, setConj] = useState(false);
   const [conjPivo, setConjPivo] = useState('');
   const [ponta, setPonta] = useState<Janela | null>(null);
@@ -1407,12 +1421,12 @@ function ConfigPivo({ pivoId, estado, cfg, perfil, onSalvo, progs, onRemoverProg
   useEffect(() => {
     if (!estado || base) return;
     const sc = estado.sequencia_cfg;
-    const sq = { pressurizacao_s: sc.pressurizacao_s, confirma_giro_s: sc.confirma_giro_s, confirma_bomba_s: sc.confirma_bomba_s ?? 30, tol_pressao_s: sc.tol_pressao_s ?? 0, tol_tensao_s: sc.tol_tensao_s ?? 0 };
+    const sq = { pressurizacao_s: sc.pressurizacao_s, agua_min_s: sc.agua_min_s ?? 0, confirma_giro_s: sc.confirma_giro_s, confirma_bomba_s: sc.confirma_bomba_s ?? 30, tol_pressao_s: sc.tol_pressao_s ?? 0, tol_tensao_s: sc.tol_tensao_s ?? 0 };
     const de = estado.bomba_de?.id ?? '';
     setBase({ bombaDe: de, seq: sq, mantido: !!sc.comandos_mantidos });
     setMantido(!!sc.comandos_mantidos);
     setConj(!!de); setConjPivo(de);
-    setSeq({ pressurizacao_s: String(sq.pressurizacao_s), confirma_giro_s: String(sq.confirma_giro_s), confirma_bomba_s: String(sq.confirma_bomba_s), tol_pressao_s: String(sq.tol_pressao_s), tol_tensao_s: String(sq.tol_tensao_s) });
+    setSeq({ pressurizacao_s: String(sq.pressurizacao_s), agua_min_s: String(sq.agua_min_s), confirma_giro_s: String(sq.confirma_giro_s), confirma_bomba_s: String(sq.confirma_bomba_s), tol_pressao_s: String(sq.tol_pressao_s), tol_tensao_s: String(sq.tol_tensao_s) });
   }, [estado, base]);
 
   const b = estado?.bombeamento ?? null;
@@ -1465,7 +1479,7 @@ function ConfigPivo({ pivoId, estado, cfg, perfil, onSalvo, progs, onRemoverProg
     try {
       const daConfig = new Set(['Bloquear no horário de ponta', 'Horário de ponta · início', 'Horário de ponta · fim', ROT_MODELO, ...PARAMS_PAR.map((p) => p.label), ...ROT_TROCA_ENCODER]);
       const bombaMudou = mudancas.some((m) => !daConfig.has(m.label));
-      const seqNum = { pressurizacao_s: Number(seq.pressurizacao_s), confirma_giro_s: Number(seq.confirma_giro_s), confirma_bomba_s: Number(seq.confirma_bomba_s), tol_pressao_s: Number(seq.tol_pressao_s), tol_tensao_s: Number(seq.tol_tensao_s) };
+      const seqNum = { pressurizacao_s: Number(seq.pressurizacao_s), agua_min_s: Number(seq.agua_min_s), confirma_giro_s: Number(seq.confirma_giro_s), confirma_bomba_s: Number(seq.confirma_bomba_s), tol_pressao_s: Number(seq.tol_pressao_s), tol_tensao_s: Number(seq.tol_tensao_s) };
       if (bombaMudou) {
         // bomba_de só vai quando mudou: pivô ainda na configuração antiga não perde a dele.
         const conjMudou = base!.bombaDe !== bombaDeAgora;

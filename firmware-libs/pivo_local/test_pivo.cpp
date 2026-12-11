@@ -383,6 +383,29 @@ int main() {
         CHECK(b.m.saidas().canhao && b.m.estado() == GIRANDO, "36 pressao voltou: canhao religa");
     }
 
+    {
+        // 37) Agua minima (11/12/2026, Pivo 11): pressao sobe em 3 s, mas so' gira aos 10 s de agua
+        Config c; c.agua_min_ms = 10000; Painel b(c);
+        b.ligar(plano()); b.rodar(5000);
+        CHECK(b.m.estado() == PARTINDO && !b.m.saidas().dir, "37 pressao ok aos 3 s, ainda esperando a agua minima");
+        b.rodar(5200);
+        CHECK(b.m.saidas().dir, "37 10 s de agua -> direita");
+    }
+    {
+        // 38) Agua minima maior que a espera da pressao: com pressao ok NAO da' pressao_nao_subiu
+        Config c; c.agua_min_ms = 90000; c.espera_pressao_ms = 60000; Painel b(c);
+        b.ligar(plano()); b.rodar(70000);
+        CHECK(b.m.estado() == PARTINDO && !b.m.saidas().dir, "38 aos 70 s segue partindo (pressao ok)");
+        b.rodar(21000);
+        CHECK(b.m.saidas().dir, "38 aos 90 s gira");
+    }
+    {
+        // 39) Agua minima sem pressao: a espera da pressao continua valendo
+        Config c; c.agua_min_ms = 10000; Painel b(c); b.quebra_pressao = true;
+        b.ligar(plano());
+        CHECK(b.ate(PARADO, 70000) && b.m.motivo() == M_PRESSAO_NAO_SUBIU, "39 sem pressao: pressao_nao_subiu aos 60 s");
+    }
+
     printf("\n%d/%d ok\n", total - falhas, total);
     return falhas ? 1 : 0;
 }

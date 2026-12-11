@@ -15,6 +15,7 @@ export interface ParametrosPivo {
 
 export const PARAMS = [
   { key: 'pressurizacao_s', label: 'Tempo para pressurizar', hint: 'Com pressostato: espera máxima pela pressão; sem: espera fixa · faixa 10 a 600 s', unit: 's', min: 10, max: 600, real: true, d: 0 },
+  { key: 'agua_min_s', label: 'Água mínima antes de girar', hint: 'Com água: o pivô só gira depois de bomba e válvula ligadas por este tempo, mesmo com a pressão já ok · 0 = gira quando a pressão sobe · precisa regravar a TON (11/12/2026) · faixa 0 a 600 s', unit: 's', min: 0, max: 600, real: true, d: 0 },
   { key: 'confirma_giro_s', label: 'Confirmação do giro', hint: 'Tempo para o status "Irrigando" aparecer · faixa 5 a 120 s', unit: 's', min: 5, max: 120, real: true, d: 0 },
   { key: 'confirma_bomba_s', label: 'Confirmação da bomba', hint: 'Tempo para o "Bomba ligada" aparecer · faixa 5 a 300 s', unit: 's', min: 5, max: 300, real: true, d: 0 },
   { key: 'tol_pressao_s', label: 'Tolerância de queda de pressão', hint: 'Pressão (BI01) em falta por mais que isto desliga o pivô · 0 = na hora · faixa 0 a 60 s', unit: 's', min: 0, max: 60, real: true, d: 0 },
@@ -28,8 +29,8 @@ export const PARAMS = [
 ] as const;
 
 /** Tempos da sequência (PUT /bombeamento); o resto vai em pivo_config.parametros (PUT /config). */
-export type ChaveSeq = 'pressurizacao_s' | 'confirma_giro_s' | 'confirma_bomba_s' | 'tol_pressao_s' | 'tol_tensao_s';
-export const CHAVES_SEQ: readonly string[] = ['pressurizacao_s', 'confirma_giro_s', 'confirma_bomba_s', 'tol_pressao_s', 'tol_tensao_s'];
+export type ChaveSeq = 'pressurizacao_s' | 'agua_min_s' | 'confirma_giro_s' | 'confirma_bomba_s' | 'tol_pressao_s' | 'tol_tensao_s';
+export const CHAVES_SEQ: readonly string[] = ['pressurizacao_s', 'agua_min_s', 'confirma_giro_s', 'confirma_bomba_s', 'tol_pressao_s', 'tol_tensao_s'];
 export const PARAMS_PAR = PARAMS.filter((p) => !CHAVES_SEQ.includes(p.key));
 
 /**

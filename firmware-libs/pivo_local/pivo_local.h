@@ -88,6 +88,10 @@ struct Config {
     uint8_t  perfil       = PERFIL_PADRAO;
     uint32_t morto_ms     = 16000;     // supremo: parte aerea desligada por isto antes de religar (o CLP espera 16 s)
     uint32_t atraso_am_ms = 3000;      // supremo: seguranca ok -> espera isto -> percentimetro (o CLP espera ~3 s)
+    // Agua minima (11/12/2026, Pivo 11): com agua, so' gira depois de a bomba/valvula ficarem ligadas por
+    // isto, MESMO com a pressao (BI1) ja' em 1 — paliativo para BI1 que sobe junto com a valvula (RT1).
+    // A pressao continua tendo de estar ok ao fim. 0 = gira assim que a pressao sobe (como antes).
+    uint32_t agua_min_ms  = 0;
 };
 
 static const int MAX_FAIXAS = 4;   // trechos sem canhao por ordem

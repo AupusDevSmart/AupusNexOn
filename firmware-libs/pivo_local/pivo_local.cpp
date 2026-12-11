@@ -296,8 +296,9 @@ void Maquina::tick(uint32_t now, const Entradas& in) {
 
     if (_st == PARTINDO) {
         if (_passo == P_PRESSAO) {
-            if (_cfg.tem_pressao ? in.pressao : dt >= _cfg.espera_pressao_ms) _acionarLado(now);
-            else if (_cfg.tem_pressao && dt >= _cfg.espera_pressao_ms) desligar(M_PRESSAO_NAO_SUBIU, now);
+            bool pressOk = _cfg.tem_pressao ? in.pressao : dt >= _cfg.espera_pressao_ms;
+            if (pressOk && dt >= _cfg.agua_min_ms) _acionarLado(now);
+            else if (_cfg.tem_pressao && !in.pressao && dt >= _cfg.espera_pressao_ms) desligar(M_PRESSAO_NAO_SUBIU, now);
         } else if (_passo == P_LIBERA) {
             // Supremo: seguranca e retorno do sentido (contato do K2/K3) sobem em ate' espera_libera_ms
             bool segOk = !_cfg.tem_seguranca || in.seguranca;
