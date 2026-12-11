@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   historicoEventosService, type EventoHistorico, type ResumoEventos,
 } from '@/services/historico-eventos.services';
+import { reaproveitar } from './historico';
 
 /** Recarga automática enquanto o modal/tela está aberto. */
 export const INTERVALO_HISTORICO_MS = 30_000;
@@ -36,9 +37,11 @@ export function useHistoricoEventos({ equipamentoId, porPagina, recarga = 0, int
   const lista = useRef<{ eventos: EventoHistorico[]; proximo: string | null }>({ eventos: [], proximo: null });
 
   const aplicar = useCallback((evs: EventoHistorico[], prox: string | null) => {
-    lista.current = { eventos: evs, proximo: prox };
-    qtd.current = evs.length;
-    setEventos(evs);
+    // Mesmos objetos para o que não mudou: linha memorizada não redesenha; nada mudou = sem render.
+    const final = reaproveitar(lista.current.eventos, evs);
+    lista.current = { eventos: final, proximo: prox };
+    qtd.current = final.length;
+    setEventos(final);
     setProximo(prox);
   }, []);
   /** Cada recarga ganha um número; resposta de recarga/página velha é descartada. */

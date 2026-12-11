@@ -7,7 +7,8 @@ import { BaseTable } from '@/core/components/common/base-table/BaseTable';
 import { Kpi, KpiFaixa } from '@/core/components/common/padrao';
 import type { TableColumn } from '@/core/types/base';
 import type { EventoHistorico } from '@/services/historico-eventos.services';
-import { DetalheEvento, EtiquetaEvento, HoraEvento, SeloConfirmacao } from './EventoPartes';
+import { DetalheEvento, EtiquetaEvento, IconeEvento, SeloConfirmacao } from './EventoPartes';
+import { dataHoraCurta } from './historico';
 import { useHistoricoEventos, useResumoEventos } from './useHistoricoEventos';
 
 /** Eventos por leitura ("Carregar mais" traz mais esse tanto). */
@@ -17,8 +18,10 @@ const colunas: TableColumn<EventoHistorico>[] = [
   {
     key: 'em',
     label: 'Data/hora',
-    className: 'w-[110px]',
-    render: (e) => <HoraEvento evento={e} className="text-sm" />,
+    className: 'w-[120px]',
+    render: (e) => (
+      <time dateTime={e.em} className="whitespace-nowrap text-sm tabular-nums text-muted-foreground">{dataHoraCurta(e.em)}</time>
+    ),
   },
   {
     key: 'equipamento',
@@ -26,7 +29,7 @@ const colunas: TableColumn<EventoHistorico>[] = [
     render: (e) => (
       <div className="min-w-0">
         <div className="font-medium text-foreground">{e.equipamento.nome}</div>
-        {e.equipamento.local && <div className="text-xs text-muted-foreground">{e.equipamento.local}</div>}
+        {e.equipamento.local && <div className="truncate text-xs text-muted-foreground">{e.equipamento.local}</div>}
       </div>
     ),
   },
@@ -35,9 +38,12 @@ const colunas: TableColumn<EventoHistorico>[] = [
     label: 'Evento',
     primaryOnMobile: true,
     render: (e) => (
-      <div className="flex min-w-0 flex-col items-start gap-1">
-        <span className="font-semibold text-foreground">{e.titulo}</span>
-        <EtiquetaEvento evento={e} />
+      <div className="flex min-w-0 items-center gap-3">
+        <IconeEvento evento={e} />
+        <div className="flex min-w-0 flex-col items-start gap-1">
+          <span className="font-semibold leading-snug text-foreground">{e.titulo}</span>
+          <EtiquetaEvento evento={e} />
+        </div>
       </div>
     ),
   },
@@ -49,7 +55,7 @@ const colunas: TableColumn<EventoHistorico>[] = [
   {
     key: 'confirmacao',
     label: 'Confirmação',
-    className: 'w-[190px]',
+    className: 'w-[170px]',
     render: (e) => <SeloConfirmacao evento={e} />,
   },
 ];
@@ -115,7 +121,7 @@ export function HistoricoEventosPage() {
                 loading={eventos == null && !erro}
                 error={eventos == null && erro ? 'Não foi possível carregar o histórico.' : undefined}
                 onRetry={() => void carregar()}
-                renderExpandedRow={(e) => <DetalheEvento evento={e} className="px-4 py-3" />}
+                renderExpandedRow={(e) => <DetalheEvento evento={e} className="max-w-3xl px-4 py-3" />}
                 expandedRowId={aberto}
                 onRowToggle={(e) => setAberto((atual) => (atual === e.id ? null : e.id))}
                 expandIconAtEnd

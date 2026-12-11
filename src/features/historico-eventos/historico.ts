@@ -1,6 +1,6 @@
 import type { Tom } from '@/core/components/common/padrao';
 import type {
-  ConfirmacaoEvento, CriticidadeEvento, TomEtiqueta, TomPasso,
+  ConfirmacaoEvento, CriticidadeEvento, EventoHistorico, TomEtiqueta, TomPasso,
 } from '@/services/historico-eventos.services';
 
 /**
@@ -23,22 +23,35 @@ export const tomDaEtiqueta = (tom: TomEtiqueta | null | undefined): Tom => (tom 
 export const tomDoPasso = (tom: TomPasso | null | undefined): Tom | null =>
   tom === 'ok' ? 'sucesso' : tom === 'alerta' ? 'aviso' : tom === 'erro' ? 'perigo' : null;
 
+/**
+ * Cor do ícone da linha: a da etiqueta (o resultado); sem etiqueta, a da criticidade;
+ * sem nenhuma das duas, neutra.
+ */
+export function tomDoEvento(e: Pick<EventoHistorico, 'etiqueta' | 'criticidade'>): Tom {
+  if (e.etiqueta) return tomDaEtiqueta(e.etiqueta.tom);
+  if (e.criticidade === 'alta') return 'perigo';
+  if (e.criticidade === 'media') return 'aviso';
+  return 'neutro';
+}
+
 export interface Selo {
   texto: string;
   tom: Tom;
   /** `confirmado` = dois tiques; `alerta` = triângulo. */
   icone: 'confirmado' | 'alerta';
+  /** Confirmado no tempo é o caso comum: só o ícone, o texto fica para leitor de tela e dica. */
+  soIcone: boolean;
 }
 
 /** Selo de confirmação; `null` = não mostra nada. */
 export function seloDe(c: ConfirmacaoEvento | null | undefined): Selo | null {
   switch (c) {
     case 'confirmado':
-      return { texto: 'Confirmado', tom: 'sucesso', icone: 'confirmado' };
+      return { texto: 'Confirmado', tom: 'sucesso', icone: 'confirmado', soIcone: true };
     case 'confirmado_atrasado':
-      return { texto: 'Confirmado (atrasado)', tom: 'sucesso', icone: 'confirmado' };
+      return { texto: 'Confirmado (atrasado)', tom: 'sucesso', icone: 'confirmado', soIcone: false };
     case 'sem_confirmacao':
-      return { texto: 'Sem confirmação', tom: 'aviso', icone: 'alerta' };
+      return { texto: 'Sem confirmação', tom: 'aviso', icone: 'alerta', soIcone: false };
     default:
       return null;
   }
@@ -51,36 +64,96 @@ export function criticidadeDe(c: CriticidadeEvento | null | undefined): { texto:
   return null;
 }
 
+// Um formatador por formato, criado uma vez (montar Intl.DateTimeFormat a cada linha pesa).
 const FUSO = 'America/Sao_Paulo';
+const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('pt-BR', { timeZone: FUSO, hourCycle: 'h23', ...o });
+const F_DIA = fmt({ year: 'numeric', month: '2-digit', day: '2-digit' });
+const F_HORA = fmt({ hour: '2-digit', minute: '2-digit' });
+const F_HORA_SEG = fmt({ hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const F_SEMANA = fmt({ weekday: 'short' });
 
-function partes(iso: string, opcoes: Intl.DateTimeFormatOptions): Record<string, string> | null {
+function partes(f: Intl.DateTimeFormat, iso: string | null | undefined): Record<string, string> | null {
+  if (!iso) return null;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
   const out: Record<string, string> = {};
-  for (const p of new Intl.DateTimeFormat('pt-BR', { timeZone: FUSO, hourCycle: 'h23', ...opcoes }).formatToParts(d)) {
-    out[p.type] = p.value;
-  }
+  for (const p of f.formatToParts(d)) out[p.type] = p.value;
   return out;
 }
 
-/** "11/12 15:44" no horário de Brasília. */
-export function dataHoraBrasilia(iso: string | null | undefined): string {
-  const p = iso ? partes(iso, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : null;
-  return p ? `${p.day}/${p.month} ${p.hour}:${p.minute}` : '—';
+/** Chave do dia em Brasília ("2026-12-11"), para agrupar e comparar dias. */
+export function chaveDia(iso: string | null | undefined): string {
+  const p = partes(F_DIA, iso);
+  return p ? `${p.year}-${p.month}-${p.day}` : '';
+}
+
+/** "15:44" no horário de Brasília. */
+export function horaCurta(iso: string | null | undefined): string {
+  const p = partes(F_HORA, iso);
+  return p ? `${p.hour}:${p.minute}` : '—';
 }
 
 /** "15:44:28" no horário de Brasília (passos da linha do tempo ficam a segundos um do outro). */
 export function horaBrasilia(iso: string | null | undefined): string {
-  const p = iso ? partes(iso, { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : null;
+  const p = partes(F_HORA_SEG, iso);
   return p ? `${p.hour}:${p.minute}:${p.second}` : '—';
 }
 
-/** Dia (dd/MM) em Brasília, para saber se um passo caiu em outro dia que o início do evento. */
+/** "11/12" em Brasília. */
 export function diaBrasilia(iso: string | null | undefined): string {
-  const p = iso ? partes(iso, { day: '2-digit', month: '2-digit' }) : null;
+  const p = partes(F_DIA, iso);
   return p ? `${p.day}/${p.month}` : '';
+}
+
+/** "Hoje", "Ontem" ou "qua., 09/12" — cabeçalho do grupo de dia. */
+export function rotuloDia(iso: string | null | undefined, agora = Date.now()): string {
+  const dia = chaveDia(iso);
+  if (!dia) return '—';
+  if (dia === chaveDia(new Date(agora).toISOString())) return 'Hoje';
+  if (dia === chaveDia(new Date(agora - 86_400_000).toISOString())) return 'Ontem';
+  const semana = F_SEMANA.format(new Date(iso!));
+  return `${semana.charAt(0).toUpperCase()}${semana.slice(1)} ${diaBrasilia(iso)}`;
+}
+
+/** "Hoje 15:44", "Ontem 15:44" ou "09/12 15:44" — coluna Data/hora da tela geral. */
+export function dataHoraCurta(iso: string | null | undefined, agora = Date.now()): string {
+  const dia = rotuloDia(iso, agora);
+  if (dia === '—') return '—';
+  const curto = dia === 'Hoje' || dia === 'Ontem' ? dia : diaBrasilia(iso);
+  return `${curto} ${horaCurta(iso)}`;
+}
+
+/** Eventos agrupados por dia, na ordem em que vieram (mais recente primeiro). */
+export function agruparPorDia<T extends { em: string }>(eventos: readonly T[]): { dia: string; rotulo: string; eventos: T[] }[] {
+  const grupos: { dia: string; rotulo: string; eventos: T[] }[] = [];
+  const agora = Date.now();
+  for (const e of eventos) {
+    const dia = chaveDia(e.em);
+    const ultimo = grupos[grupos.length - 1];
+    if (ultimo && ultimo.dia === dia) ultimo.eventos.push(e);
+    else grupos.push({ dia, rotulo: rotuloDia(e.em, agora), eventos: [e] });
+  }
+  return grupos;
 }
 
 /** Texto do chamado ligado ao evento. */
 export const textoChamado = (numero: number | null | undefined) =>
   numero != null ? `Chamado nº ${numero}` : 'Chamado aberto';
+
+/**
+ * Reaproveita os objetos que não mudaram entre duas leituras (mesmo id e mesmo conteúdo),
+ * para as linhas memorizadas não redesenharem a cada recarga de 30 s. Devolve a lista antiga
+ * inteira quando nada mudou.
+ */
+export function reaproveitar<T extends { id: string }>(antes: readonly T[] | null, depois: T[]): T[] {
+  if (!antes?.length) return depois;
+  const velhos = new Map(antes.map((e) => [e.id, e]));
+  let mudou = antes.length !== depois.length;
+  const out = depois.map((e, i) => {
+    const v = velhos.get(e.id);
+    const igual = v !== undefined && (v === e || JSON.stringify(v) === JSON.stringify(e));
+    if (!igual || antes[i] !== v) mudou = true;
+    return igual ? v! : e;
+  });
+  return mudou ? out : (antes as T[]);
+}
