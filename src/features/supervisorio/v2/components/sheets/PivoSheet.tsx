@@ -56,6 +56,14 @@ const DESLIGANDO_MS = 90_000;
  * (11/12/2026, Pivô 11). Uma parada da TON (falta de pressão…) vira Desligar e encerra antes.
  */
 const LIGANDO_MS = 4 * 60_000;
+/**
+ * Depois do Desligar, a bomba (outra TON, pelo rádio) pode seguir com corrente por alguns minutos (Pivô 11,
+ * 11/12/2026: ~2 min). Até isto a ficha diz "Desligando… aguardando a bomba desligar"; depois, aviso
+ * "Bomba ligada — confira no painel". Nunca "Parado" seco com a bomba rodando (NEXON-201).
+ */
+const BOMBA_PARANDO_MS = 5 * 60_000;
+/** Corrente média acima disto = motor da bomba girando (o PM em vazio lê ~0 A). */
+const CORRENTE_BOMBA_A = 5;
 type Acao = 'girar_direita' | 'girar_esquerda' | 'desligar';
 interface Passo { t: string; etapa: string; msg: string; ok: boolean | null }
 /** Onde está um sinal da bomba/válvula: "TON4v2 · 46:A8" + "BO5" (Topologia IoT). */
@@ -622,7 +630,12 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
   const ligando = (executando && seq?.acao !== 'desligar') || aguardandoGiro;
   // Desligar enviado e a TON confirmou, mas as entradas ainda dizem "girando" (chegam no próximo POLL
   // do rádio): mostra "Desligando…" animado em vez de voltar para "Irrigando" (até 90 s).
-  const desligando = (executando && seq?.acao === 'desligar')
+  // Bomba rodando de fato: BI de confirmação ou corrente no medidor da bomba (NEXON-201).
+  const correnteBomba = (() => { const v = ['Ia', 'Ib', 'Ic'].map((k) => numE(`bomba.${k}`, `bomba_${k}`, k)).filter((x): x is number => x != null); return v.length ? v.reduce((a, c) => a + c, 0) / v.length : null; })();
+  const bombaRodando = !!b && !emUsoPor && (b.ligada === 1 || (correnteBomba ?? 0) > CORRENTE_BOMBA_A);
+  const bombaParando = !girando && bombaRodando && seq?.acao === 'desligar' && seq.status === 'concluida'
+    && Date.now() - new Date(seq.finished_at ?? seq.created_at).getTime() < BOMBA_PARANDO_MS;
+  const desligando = (executando && seq?.acao === 'desligar') || bombaParando
     || (seq?.acao === 'desligar' && seq.status === 'concluida' && girando
       && Date.now() - new Date(seq.finished_at ?? seq.created_at).getTime() < DESLIGANDO_MS);
   const on = girando || ligando;
@@ -635,7 +648,7 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
   const motivoFalha = (seq?.erro ?? '').replace(/^(A TON não ligou|Falha na TON|TON não aplicou "[^"]*"):\s*/i, '').trim();
 
   const { tone, label, texto } = ((): { tone: NxTone; label: string; texto: string } => {
-    if (desligando) return { tone: 'ok', label: 'Normal', texto: executando ? 'Desligando…' : 'Desligando… aguardando o pivô confirmar' };
+    if (desligando) return { tone: 'ok', label: 'Normal', texto: executando ? 'Desligando…' : bombaParando ? 'Desligando… aguardando a bomba desligar' : 'Desligando… aguardando o pivô confirmar' };
     // Mostra o passo em que a partida está (ex.: "Aguardando pressurização (120s)").
     // + estado da bomba pela BI de confirmação (11/12/2026): mostra a água chegando mesmo sem o ack do rádio.
     const bombaTxt = b?.ligada === 1 ? ' · Bomba ligada' : b?.ligada === 0 && !cfgGiro?.semAgua ? ' · Bomba ainda desligada' : '';
@@ -656,7 +669,9 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
       : ehParado(cfgGiro) && (irrigandoParado || estado?.pivo.comandos.percentimetro) ? 'Irrigando parado · no lugar · Molhado' : `Irrigando · ${fmtPct(cfgGiro.percentual)}% · ${DIRECAO_LABEL[direcaoAtual]} · Molhado`) + semRetorno };
     if (pausaPonta) return { tone: 'ok', label: 'Normal', texto: `Pausado pelo horário de ponta · retoma às ${pausaPonta.retoma_as}` };
     if (emUsoPor) return { tone: 'ok', label: 'Normal', texto: `Parado · Bomba em uso pelo ${emUsoPor}` };
-    if (st?.desligado === 1 || st?.direita === 0 || st?.esquerda === 0) return { tone: 'ok', label: 'Normal', texto: `Parado · Painel energizado${b?.ligada === 1 ? ' · Bomba ligada' : ''}${semRetorno}` };
+    // Pivô parado com a bomba rodando (BI ou corrente) e sem Desligar recente: aviso, nunca "Parado" seco.
+    if (bombaRodando) return { tone: 'warn', label: 'Atenção', texto: 'Parado · Bomba ligada — confira no painel' };
+    if (st?.desligado === 1 || st?.direita === 0 || st?.esquerda === 0) return { tone: 'ok', label: 'Normal', texto: `Parado · Painel energizado${semRetorno}` };
     if (semStatus && estado) return { tone: 'ok', label: 'Normal', texto: 'Parado' };
     if (!estado && !info.online) return { tone: 'off', label: 'Sem comunicação', texto: info.hasTs ? `Última leitura ${info.idade}` : 'Sem leitura' };
     return { tone: 'warn', label: 'Alerta', texto: 'Status do pivô não lido da TON' };
@@ -848,9 +863,9 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
     const vl = bNum(ff) ?? numE(ff), v = vl ?? numE(`V${f}`), i = bNum(`I${f}`) ?? numE(`I${f}`);
     return [vl != null ? ff.slice(1).toUpperCase() : f.toUpperCase(), v != null ? `${fmt(v, 0)} V` : '—', i != null ? `${fmt(i, 1)} A` : '—'];
   });
-  const bStatus = !b ? '—' : falhaPressao ? 'Desligada · falha de pressão' : emUsoPor ? `Em uso pelo ${emUsoPor}` : b.ligada === 1 ? 'Ligada'
+  const bStatus = !b ? '—' : falhaPressao ? 'Desligada · falha de pressão' : emUsoPor ? `Em uso pelo ${emUsoPor}` : b.ligada === 1 || (correnteBomba ?? 0) > CORRENTE_BOMBA_A ? 'Ligada'
     : b.ligada === 0 ? 'Desligada' : girando && !cfgGiro.semAgua ? 'Ligada' : girando ? 'Desligada · girando sem água' : 'Sem retorno';
-  const bCor = !b ? NX.neutro : falhaPressao ? NX.bad : emUsoPor || b.ligada === 1 || (b.ligada == null && girando && !cfgGiro.semAgua) ? NX.ok : NX.neutro;
+  const bCor = !b ? NX.neutro : falhaPressao ? NX.bad : emUsoPor || b.ligada === 1 || (correnteBomba ?? 0) > CORRENTE_BOMBA_A || (b.ligada == null && girando && !cfgGiro.semAgua) ? NX.ok : NX.neutro;
   // Só avisos: TON, bomba compartilhada e nome do medidor saíram do cartão (NEXON-202).
   const bSub = [
     !b ? (fonteMedicao ? 'Comando não configurado' : 'Não configurado') : b.ton_removida ? `${b.ton_nome ?? 'TON'} (removida!)` : null,
