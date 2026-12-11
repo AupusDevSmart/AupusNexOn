@@ -81,6 +81,8 @@ interface BaseTableProps<T extends BaseEntity> {
   expandedRowId?: string | number | null;
   onRowToggle?: (entity: T) => void;
   isRowExpandable?: (entity: T) => boolean;
+  /** Seta de expandir na última coluna (antes das ações) em vez da primeira. */
+  expandIconAtEnd?: boolean;
   /** Seleção múltipla (checkbox por linha + "todos da página"). Só aparece se informado. */
   selectedIds?: string[];
   onSelectionChange?: (ids: string[]) => void;
@@ -128,6 +130,7 @@ export function BaseTable<T extends BaseEntity>({
   expandedRowId = null,
   onRowToggle,
   isRowExpandable,
+  expandIconAtEnd = false,
   selectedIds,
   onSelectionChange,
   onLimitChange,
@@ -157,6 +160,8 @@ export function BaseTable<T extends BaseEntity>({
   const hasCustomActions = customActions.length > 0;
   const hasActions = hasDefaultActions || hasCustomActions;
   const isExpandableTable = Boolean(renderExpandedRow);
+  const setaAntes = isExpandableTable && !expandIconAtEnd;
+  const setaDepois = isExpandableTable && expandIconAtEnd;
 
   // IDs costumam voltar do backend com espaços no fim; comparar sem trim falha
   // silenciosamente e a linha nunca abre.
@@ -171,6 +176,19 @@ export function BaseTable<T extends BaseEntity>({
     expandedRowId !== null &&
     expandedRowId !== undefined &&
     normalizeId(entity.id) === normalizeId(expandedRowId);
+
+  const celulaSeta = (expandable: boolean, expanded: boolean) => (
+    <TableCell className="w-10 align-middle">
+      {expandable && (
+        <ChevronDown
+          aria-hidden
+          className={`h-4 w-4 text-muted-foreground transition-transform ${
+            expanded ? '' : '-rotate-90'
+          }`}
+        />
+      )}
+    </TableCell>
+  );
 
   // Total de colunas renderizadas, usado no colSpan da linha expandida e do vazio.
   const totalColumns =
@@ -353,12 +371,13 @@ export function BaseTable<T extends BaseEntity>({
             <TableHeader className={CABECALHO_FIXO}>
               <TableRow>
                 {selecionavel && <TableHead className="w-10" />}
-                {isExpandableTable && <TableHead className="w-10" />}
+                {setaAntes && <TableHead className="w-10" />}
                 {columns.map((column, index) => (
                   <TableHead key={index} className={column.className}>
                     {column.label}
                   </TableHead>
                 ))}
+                {setaDepois && <TableHead className="w-10" />}
                 {hasActions && <TableHead className="w-32">Ações</TableHead>}
               </TableRow>
             </TableHeader>
@@ -526,7 +545,7 @@ export function BaseTable<T extends BaseEntity>({
                   />
                 </TableHead>
               )}
-              {isExpandableTable && <TableHead className="w-10" />}
+              {setaAntes && <TableHead className="w-10" />}
               {columns.map((column, index) => (
                 <TableHead
                   key={index}
@@ -537,7 +556,8 @@ export function BaseTable<T extends BaseEntity>({
                   {column.label}
                 </TableHead>
               ))}
-              {hasActions && <TableHead className="w-32">Ações</TableHead>}
+              {setaDepois && <TableHead className="w-10" />}
+                {hasActions && <TableHead className="w-32">Ações</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -570,17 +590,7 @@ export function BaseTable<T extends BaseEntity>({
                       />
                     </TableCell>
                   )}
-                  {isExpandableTable && (
-                    <TableCell className="w-10 align-middle">
-                      {expandable && (
-                        <ChevronDown
-                          className={`h-4 w-4 text-muted-foreground transition-transform ${
-                            expanded ? '' : '-rotate-90'
-                          }`}
-                        />
-                      )}
-                    </TableCell>
-                  )}
+                  {setaAntes && celulaSeta(expandable, expanded)}
                   {columns.map((column, index) => (
                     <TableCell 
                       key={index}
@@ -594,6 +604,7 @@ export function BaseTable<T extends BaseEntity>({
                       }
                     </TableCell>
                   ))}
+                  {setaDepois && celulaSeta(expandable, expanded)}
                   {hasActions && (
                     // stopPropagation: sem isso, clicar numa ação também alterna a expansão
                     <TableCell onClick={(event) => event.stopPropagation()}>

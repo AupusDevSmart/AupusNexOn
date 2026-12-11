@@ -4,7 +4,8 @@ import { api } from '@/config/api';
 import { acionarPontoApi } from '@/services/acionar-ponto.services';
 import { useDados, getPath, fmt, tsInfo } from './sheetParts';
 import { NX, s, COR, NxShell, NxDialog, NxDialogButtons, NxReview, NxSeg, IcoChevron, type NxTone } from './nxMock';
-import { Registros, useHistorico, useEnergiaPorDia, bucketize, type Periodo } from './equipUi';
+import { useHistorico, useEnergiaPorDia, bucketize, type Periodo } from './equipUi';
+import { HistoricoEventosCard } from '@/features/historico-eventos/HistoricoEventosCard';
 import { curveMonotoneX } from '@visx/curve';
 import { LineChart } from '@/components/charts/line-chart';
 import { Line } from '@/components/charts/line';
@@ -571,13 +572,13 @@ function ConfigInversor({ equipamentoId, dados, perfilStr, onPerfil, totalString
       try {
         const r = await api.post(`/equipamentos/${equipamentoId.trim()}/setpoints/${sp.id}`, { valor: numBr(raw) });
         const d = (r?.data?.data ?? r?.data) as { latency_ms?: number; comando_tecnico?: string } | null;
-        setUltimo((u) => ({ ...u, [sp.id]: { ok: true, txt: `Aplicado · ack ${d?.latency_ms ?? '?'} ms` } }));
+        setUltimo((u) => ({ ...u, [sp.id]: { ok: true, txt: 'Aplicado' } }));
         setAplicado((a) => ({ ...a, [sp.id]: raw }));
         setDraft((x) => { const n = { ...x }; delete n[sp.id]; return n; });
         toast.success(`${sp.label}: aplicado`, { description: d?.comando_tecnico });
       } catch (e) {
         const { st, msg } = erroDe(e);
-        const titulo = st === 504 ? 'A TON não respondeu' : st === 502 ? 'O inversor/TON recusou' : st === 403 ? 'Sem permissão' : 'Não aplicado';
+        const titulo = st === 504 ? 'O inversor não respondeu' : st === 502 ? 'O inversor recusou' : st === 403 ? 'Sem permissão' : 'Não aplicado';
         setUltimo((u) => ({ ...u, [sp.id]: { ok: false, txt: `${titulo}: ${msg}` } }));
         toast.error(`${sp.label}: ${titulo}`, { description: msg });
       }
@@ -644,10 +645,10 @@ function ConfigInversor({ equipamentoId, dados, perfilStr, onPerfil, totalString
       )}
       {soLeitura.length > 0 && (
         <span style={{ fontSize: 12, color: NX.mudo, marginTop: 6 }}>
-          {soLeitura.map((l) => l.label).join(', ')}: só leitura — este modelo ainda não tem comando de ajuste pelo NexON ("—" enquanto a TON não lê o registrador).
+          {soLeitura.map((l) => l.label).join(', ')}: só leitura — este modelo ainda não tem comando de ajuste pelo NexON.
         </span>
       )}
-      <span style={{ fontSize: 12, color: NX.mudo }}>Ajustes enviados ao inversor pela TON (firmware gerado a partir de 09/10/2026). Só fica editável o que este modelo aceita.</span>
+      <span style={{ fontSize: 12, color: NX.mudo }}>Só fica editável o que este modelo aceita.</span>
 
       {temIdent && (
         <>
@@ -661,8 +662,8 @@ function ConfigInversor({ equipamentoId, dados, perfilStr, onPerfil, totalString
       <NxReview open={review} onClose={() => { if (!writing) setReview(false); }} writing={writing} onWrite={gravar}
         changes={changed.map((sp) => ({ label: sp.label, de: `${base(sp) || '—'}${uni(sp)}`, para: `${valorDe(sp).trim()}${uni(sp)}` }))}
         nota={changed.some((sp) => sp.avancado)
-          ? 'Os valores vão para o equipamento real pela TON. Inclui ajuste avançado (endereço Modbus).'
-          : 'Os valores vão para o equipamento real pela TON.'} />
+          ? 'Os valores vão para o equipamento real. Inclui ajuste avançado.'
+          : 'Os valores vão para o equipamento real.'} />
     </div>
   );
 }
@@ -696,17 +697,19 @@ export function InversorSheet({ equipamentoId, nome, onClose, onConfigurarPontos
   }, [equipamentoId]);
   const cmdDesligar = comandos.find((c) => /deslig|parar|stop|off/i.test(c.ponto)) ?? null;
   const cmdLigar = comandos.find((c) => c !== cmdDesligar && /liga|partir|start|on\b/i.test(c.ponto)) ?? null;
+  // Histórico de eventos relê depois de cada comando enviado daqui (NEXON-203).
+  const [recargaHist, setRecargaHist] = useState(0);
   const acionar = async (acao: 'Ligar' | 'Desligar') => {
     const c = acao === 'Ligar' ? cmdLigar : cmdDesligar;
     if (!c) return;
     setEnviando(c.ponto_id);
     try {
       const r = await acionarPontoApi.acionar(equipamentoId, c.ponto_id);
-      toast.success(`${acao}: confirmado pela TON`, { description: `${r.comando_tecnico} · ack ${r.latency_ms} ms` });
+      toast.success(`${acao}: comando recebido pelo inversor`);
     } catch (e) {
       const { st, msg } = erroDe(e);
-      toast.error(st === 504 ? 'A TON não respondeu a tempo' : st === 502 ? 'O inversor/TON recusou o comando' : 'Comando não enviado', { description: msg });
-    } finally { setEnviando(null); setConfirmar(null); }
+      toast.error(st === 504 ? 'O inversor não respondeu a tempo' : st === 502 ? 'O inversor recusou o comando' : 'Comando não enviado', { description: msg });
+    } finally { setEnviando(null); setConfirmar(null); setRecargaHist((n) => n + 1); }
   };
 
   const g = (p: string) => getPath(dados, p);
@@ -951,14 +954,14 @@ export function InversorSheet({ equipamentoId, nome, onClose, onConfigurarPontos
             ...(temFalhas ? [{ k: 'Falhas', v: falhasTxt, cor: ativas.length ? COR.bad : undefined }] : []),
           ]} />
 
-          <Registros equipamentoId={equipamentoId} />
+          <HistoricoEventosCard equipamentoId={equipamentoId} recarga={recargaHist} />
         </div>
       )}
 
       <NxDialog open={!!confirmar} onClose={() => { if (!enviando) setConfirmar(null); }} label="Confirmar comando">
         <span style={{ fontSize: 18, fontWeight: 800 }}>{confirmar} {nomeEq}?</span>
         <span style={{ fontSize: 14, color: NX.mudo }}>{consequencia}</span>
-        <span style={{ fontSize: 13, color: NX.mudo }}>O comando vai para o equipamento real pela TON.</span>
+        <span style={{ fontSize: 13, color: NX.mudo }}>O comando vai para o equipamento real.</span>
         <NxDialogButtons onCancel={() => setConfirmar(null)} busy={!!enviando} onConfirm={() => { if (confirmar) void acionar(confirmar); }} />
       </NxDialog>
     </NxShell>

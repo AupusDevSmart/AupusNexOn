@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { iotApiService } from '@/services/iot.services';
-import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api } from '@/config/api';
 import { useUserStore } from '@/store/useUserStore';
 import { MSG_SOMENTE_LEITURA } from '@/store/papeis';
 import { useDados, getPath, fmt, tsInfo } from './sheetParts';
-import { useCustos, linhasPosto, brl, unwrap, useHistorico, janela, bucketize, type Periodo } from './equipUi';
+import { useCustos, linhasPosto, brl, useHistorico, janela, bucketize, type Periodo } from './equipUi';
 import { curveMonotoneX } from '@visx/curve';
 import { LineChart } from '@/components/charts/line-chart';
 import { Line } from '@/components/charts/line';
@@ -21,7 +20,7 @@ import { Bar } from '@/components/charts/bar';
 import { BarXAxis } from '@/components/charts/bar-x-axis';
 import { diasEntre, mediasPorDia, linhasPorDia, type LinhaDia } from '@/components/graficos/barras-por-dia';
 import {
-  NX, s, NxShell, NxDialog, NxDialogButtons, NxSwitchRow, IcoChevron, IcoLixo, IcoCheck2, type NxTone,
+  NX, s, NxShell, NxDialog, NxDialogButtons, NxSwitchRow, IcoChevron, IcoLixo, type NxTone,
 } from './nxMock';
 import {
   IrrigacaoAvancada, CONFIG_PADRAO, arco, resumoConfig, previsao, textoProgramacao, ehParado,
@@ -35,6 +34,7 @@ import { corpo, erroMsg, col, secao, Linha } from './pivoPartes';
 import { CalibracaoPivo } from './PivoCalibracao';
 import { grausTxt, sentidoTxt } from './pivoCalibracaoContas';
 import { PARAMS, PARAMS_PAR, CHAVES_SEQ, parametrosEmJogo, corpoParametros, type ChaveSeq, type ParametrosPivo } from './pivoConfigContas';
+import { HistoricoEventosCard } from '@/features/historico-eventos/HistoricoEventosCard';
 
 /**
  * Modal do Pivô — cópia 1:1 do mockup "Web — Modal do Pivô" (NEXON-5), sobre a operação
@@ -469,55 +469,6 @@ function GraficoPotencia({ equipamentoId, resumo, titulo = 'Gráfico de potênci
     </div>
   );
 }
-// ------------------------------------------------------------- registros
-interface LogMqtt { id: string; mensagem?: string | null; severidade?: string | null; created_at?: string; regra?: { nome?: string | null } | null }
-interface Reg { t: number; txt: string; quem: string; ok?: boolean; ruim?: boolean }
-
-function RegistrosPivo({ equipamentoId, extra, estreito }: { equipamentoId: string; extra: Reg[]; estreito: boolean }) {
-  const [rows, setRows] = useState<LogMqtt[] | null>(null);
-  useEffect(() => {
-    let vivo = true;
-    api.get('/logs-mqtt', { params: { equipamentoId, limit: 6, page: 1 } })
-      .then((r) => { if (vivo) { const d = unwrap<LogMqtt[] | { data?: LogMqtt[] }>(r); setRows(Array.isArray(d) ? d : d?.data ?? []); } })
-      .catch(() => { if (vivo) setRows([]); });
-    return () => { vivo = false; };
-  }, [equipamentoId]);
-  const todos: Reg[] = useMemo(() => [
-    ...extra,
-    ...(rows ?? []).map((l) => {
-      const sev = String(l.severidade ?? '').toUpperCase();
-      return { t: l.created_at ? new Date(l.created_at).getTime() : 0, txt: l.mensagem ?? l.regra?.nome ?? 'Evento', quem: l.regra?.nome ?? 'Sistema', ruim: sev === 'CRITICA' || sev === 'CRÍTICA' || sev === 'ALTA' };
-    }),
-  ].sort((x, y) => y.t - x.t).slice(0, Math.max(6, extra.length)), [rows, extra]);
-  const grade = estreito ? '84px 1fr 96px 24px' : '120px 1fr 160px 28px';
-  const gap = estreito ? 8 : 12;
-  return (
-    <div style={{ ...s.card, overflow: 'hidden' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px' }}>
-        <span style={{ fontSize: 15, fontWeight: 800 }}>Registros</span>
-        <Link to={`/eventos?equipamentoId=${encodeURIComponent(equipamentoId)}`} style={{ fontSize: 13, fontWeight: 700, textDecoration: 'none' }}>Ver todos ›</Link>
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: grade, gap, padding: '8px 16px', fontSize: 11, fontWeight: 700, color: NX.mudo, letterSpacing: 0.4, borderTop: `1px solid ${NX.linha2}` }}>
-        <span>DATA/HORA</span><span>EVENTO</span><span>ORIGEM</span><span />
-      </div>
-      {rows == null && !extra.length ? (
-        <div style={{ padding: '10px 16px', borderTop: `1px solid ${NX.linha}`, fontSize: 14, color: NX.mudo }}>Carregando…</div>
-      ) : todos.length === 0 ? (
-        <div style={{ padding: '10px 16px', borderTop: `1px solid ${NX.linha}`, fontSize: 14, color: NX.mudo }}>Nenhum registro deste equipamento.</div>
-      ) : todos.map((l, i) => (
-        <div key={i} style={{ display: 'grid', gridTemplateColumns: grade, gap, alignItems: 'center', padding: '10px 16px', borderTop: `1px solid ${NX.linha}`, ...(l.ruim ? { background: 'rgba(197,48,48,0.06)' } : {}) }}>
-          <span style={{ fontSize: 13, color: NX.mudo, fontVariantNumeric: 'tabular-nums' }}>
-            {l.t ? new Date(l.t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '—'}
-          </span>
-          <span style={{ fontSize: 14, color: l.ruim ? NX.bad : NX.texto, ...(l.ruim ? { fontWeight: 700 } : {}) }}>{l.txt}</span>
-          <span style={{ fontSize: 13, color: NX.mudo, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.quem}</span>
-          <span style={{ display: 'flex', justifyContent: 'center' }}>{l.ok && <IcoCheck2 />}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 // ------------------------------------------------------------------ modal
 const kpiCel = (i: number): CSSProperties => ({ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, ...(i % 3 ? { borderLeft: `1px solid ${NX.linha}` } : {}) });
 const chaveParada = (id: string) => `nexon:pivo:ultima-parada:${id}`;
@@ -597,6 +548,9 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
   useEffect(() => { carregarCfg(); }, [carregarCfg]);
   const ponta = cfgPivo?.bloqueio_ponta ?? null;
   const [enviando, setEnviando] = useState<Acao | null>(null);
+  // Histórico de eventos relê depois de cada comando enviado daqui (NEXON-203).
+  const [recargaHist, setRecargaHist] = useState(0);
+  const recarregarHist = () => setRecargaHist((n) => n + 1);
   const [canhaoEnv, setCanhaoEnv] = useState(false);
   const [percTxt, setPercTxt] = useState<string | null>(null);   // edição do % com o pivô girando
   const [percEnv, setPercEnv] = useState(false);
@@ -766,17 +720,18 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
         } catch { /* sem storage */ }
       }
       if (res?.status === 'agendada' && res.inicio_em) {
-        toast.success(`Irrigação agendada para ${new Date(res.inicio_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`, { description: 'O servidor liga o pivô na hora — acompanhe em Registros.' });
+        toast.success(`Irrigação agendada para ${new Date(res.inicio_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`, { description: 'O servidor liga o pivô na hora — acompanhe no Histórico de eventos.' });
       } else {
         toast.success(`${ACAO_LABEL[acao]}: sequência iniciada`, { description: irrigacao?.config.semAgua ? 'Girando sem água: a bomba não liga.'
-          : irrigacao && ehParado(irrigacao.config) ? 'Parado: a bomba liga e o pivô irriga no lugar — acompanhe em Registros.'
-            : b ? 'Bomba, pressurização e giro — acompanhe em Registros.' : undefined });
+          : irrigacao && ehParado(irrigacao.config) ? 'Parado: a bomba liga e o pivô irriga no lugar — acompanhe no Histórico de eventos.'
+            : b ? 'Bomba, pressurização e giro — acompanhe no Histórico de eventos.' : undefined });
       }
       setEnvio(null);
       await carregar();
     } catch (e) {
       toast.error(`${ACAO_LABEL[acao]}: não iniciou`, { description: erroMsg(e) });
     } finally {
+      recarregarHist();
       ocupado.current = false;
       setEnviando(null);
     }
@@ -800,12 +755,13 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
         localStorage.setItem(chaveUltima, JSON.stringify(irrigacao.config));
         localStorage.setItem(chaveParada(id), JSON.stringify(irrigacao.parada));
       } catch { /* sem storage */ }
-      toast.success('Reinício com as novas opções iniciado', { description: 'O pivô desliga e liga de novo — acompanhe em Registros.' });
+      toast.success('Reinício com as novas opções iniciado', { description: 'O pivô desliga e liga de novo — acompanhe no Histórico de eventos.' });
       setEnvio(null);
       await carregar();
     } catch (e) {
       toast.error('Não reiniciou — o pivô segue como estava', { description: erroMsg(e) });
     } finally {
+      recarregarHist();
       ocupado.current = false;
       setEnviando(null);
     }
@@ -820,6 +776,7 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
     } catch (e) {
       toast.error(ligar ? 'Canhão não ligou' : 'Canhão não desligou', { description: erroMsg(e) });
     } finally {
+      recarregarHist();
       setCanhaoEnv(false);
       await carregar();
     }
@@ -837,6 +794,7 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
     } catch (e) {
       toast.error('Percentímetro não mudou', { description: erroMsg(e) });
     } finally {
+      recarregarHist();
       ocupado.current = false;
       setPercEnv(false);
       await carregar();
@@ -899,11 +857,6 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
     medAntesDaBomba ? 'medição atualizando…' : null,
     medVelha && !medAntesDaBomba && tsMed ? `medição sem leitura desde ${new Date(tsMed).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : null,
   ].filter(Boolean).join(' · ');
-
-  // Passos da última sequência entram em Registros (✓✓ = confirmado pelo equipamento).
-  const regSeq: Reg[] = useMemo(() => (seq?.passos ?? []).map((p) => ({
-    t: new Date(p.t).getTime(), txt: p.msg, quem: p.etapa === 'comando' ? 'Comando' : 'Sistema', ok: p.ok === true, ruim: p.ok === false,
-  })), [seq?.passos]);
 
   // Energia e custo medidos pelo PM da bomba (compartilhado: pivô 3 e 11 mostram o mesmo).
   const { res: custoDia } = useCustos(idMedicao, 'dia');
@@ -1003,6 +956,7 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
     } catch (err) {
       toast.error('Canhão não mudou', { description: erroMsg(err) });
     } finally {
+      recarregarHist();
       setCanhaoEnv(false);
       await carregar();
     }
@@ -1212,7 +1166,7 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
 
           <GraficoPotencia equipamentoId={idMedicao} titulo={fonteMedicao ? 'Potência do bombeamento' : 'Gráfico de potência'} resumo={ptKw != null ? `${fmt(ptKw, 1)} kW agora` : '—'} />
 
-          <RegistrosPivo equipamentoId={id} extra={regSeq} estreito={estreito} />
+          <HistoricoEventosCard equipamentoId={id} recarga={recargaHist} />
         </div>
       ) : calibrando ? (
         // A calibração muda zero e sentido: ao voltar, a Configuração relê estado e config.

@@ -60,6 +60,10 @@ export function CustomBreadcrumbs({ className = '' }: { className?: string }) {
       label: 'Eventos',
       path: '/eventos',
     },
+    {
+      label: 'Histórico de eventos',
+      path: '/supervisorio/eventos-protecao',
+    },
     // 📊 DASHBOARD
     {
       path: '/dashboard',
