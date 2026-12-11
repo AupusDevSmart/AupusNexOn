@@ -577,21 +577,29 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
   // "Sem permissivo… (bomba, tensão, pressão no painel)" cita pressão mas é falta de permissivo.
   const falhaPermissivo = falhaSeq && /permissivo/i.test(seq?.erro ?? '');
   const falhaPressao = falhaSeq && !falhaPermissivo && /press/i.test(seq?.erro ?? '');
-  const falha = st?.erro === 1 || falhaSeq;
+  const falha = st?.erro === 1;   // só o ERRO do painel; partida que falhou vira aviso (11/12/2026)
   const motivoFalha = (seq?.erro ?? '').replace(/^(A TON não ligou|Falha na TON|TON não aplicou "[^"]*"):\s*/i, '').trim();
 
   const { tone, label, texto } = ((): { tone: NxTone; label: string; texto: string } => {
     if (desligando) return { tone: 'ok', label: 'Normal', texto: executando ? 'Desligando…' : 'Desligando… aguardando o pivô confirmar' };
     // Mostra o passo em que a partida está (ex.: "Aguardando pressurização (120s)").
-    if (ligando) return { tone: 'ok', label: 'Normal', texto: seq?.passos?.at(-1)?.msg ?? 'Ligando…' };
+    // + estado da bomba pela BI de confirmação (11/12/2026): mostra a água chegando mesmo sem o ack do rádio.
+    const bombaTxt = b?.ligada === 1 ? ' · Bomba ligada' : b?.ligada === 0 && !cfgGiro?.semAgua ? ' · Bomba ainda desligada' : '';
+    if (ligando) return { tone: 'ok', label: 'Normal', texto: `${seq?.passos?.at(-1)?.msg ?? 'Ligando…'}${bombaTxt}` };
     // O motivo real da última partida/parada (vem da TON ou do servidor), sem o prefixo técnico.
-    if (falha) return { tone: 'bad', label: 'Falha', texto: falhaSeq && motivoFalha ? `${motivoFalha} · Parado`
-      : falhaPressao ? 'Falha de pressão · Parado' : falhaPermissivo ? 'Sem permissivo para ligar · Parado' : st?.erro === 1 ? 'Falha no painel · Parado' : 'Falha na partida · Parado' };
+    // Falha de verdade = o painel sinaliza ERRO. Partida que não deu certo é histórico (11/12/2026): aviso
+    // amarelo com a hora, não "Falha" vermelho por horas — parecia que o pivô estava indisponível.
+    if (st?.erro === 1) return { tone: 'bad', label: 'Falha', texto: 'Falha no painel · Parado' };
+    if (falhaSeq) {
+      const quando = new Date(seq!.finished_at ?? seq!.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      const porque = motivoFalha || (falhaPressao ? 'falha de pressão' : falhaPermissivo ? 'sem permissivo para ligar' : 'falha na partida');
+      return { tone: 'warn', label: 'Parado', texto: `Última partida falhou às ${quando} · ${porque}` };
+    }
     if (girando) return { tone: 'ok', label: 'Normal', texto: cfgGiro.semAgua ? `Girando · ${DIRECAO_LABEL[direcaoAtual]} · Seco`
       : ehParado(cfgGiro) && (irrigandoParado || estado?.pivo.comandos.percentimetro) ? 'Irrigando parado · no lugar · Molhado' : `Irrigando · ${fmtPct(cfgGiro.percentual)}% · ${DIRECAO_LABEL[direcaoAtual]} · Molhado` };
     if (pausaPonta) return { tone: 'ok', label: 'Normal', texto: `Pausado pelo horário de ponta · retoma às ${pausaPonta.retoma_as}` };
     if (emUsoPor) return { tone: 'ok', label: 'Normal', texto: `Parado · Bomba em uso pelo ${emUsoPor}` };
-    if (st?.desligado === 1 || st?.direita === 0 || st?.esquerda === 0) return { tone: 'ok', label: 'Normal', texto: 'Parado · Painel energizado' };
+    if (st?.desligado === 1 || st?.direita === 0 || st?.esquerda === 0) return { tone: 'ok', label: 'Normal', texto: `Parado · Painel energizado${b?.ligada === 1 ? ' · Bomba ligada' : ''}` };
     if (semStatus && estado) return { tone: 'ok', label: 'Normal', texto: 'Parado' };
     if (!estado && !info.online) return { tone: 'off', label: 'Sem comunicação', texto: info.hasTs ? `Última leitura ${info.idade}` : 'Sem leitura' };
     return { tone: 'warn', label: 'Alerta', texto: 'Status do pivô não lido da TON' };
@@ -732,10 +740,14 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
     // Horímetro do mês (horas com o pivô ligado, pelo NexON); sem isso, o do painel, se houver (12/11)
     { k: 'Horímetro', v: estado?.pivo.horimetro_mes_h != null ? horasTxt(estado.pivo.horimetro_mes_h) : num('horimetro') != null ? `${fmt(num('horimetro'), 0)} h` : '—',
       nota: estado?.pivo.horimetro_mes_h != null ? 'no mês' : null },
-    // Sem medição (V), vale a BI02 Tensão OK da TON.
-    { k: 'Tensão', v: tensao != null ? `${fmt(tensao, 0)} V` : okTxt(estado?.pivo.entradas?.tensao, 'Sem tensão') },
-    // Alinhamento = BI05 Segurança (1 = alinhado)
-    { k: 'Alinhamento', v: okTxt(estado?.pivo.entradas?.alinhamento, 'Desalinhado') },
+    // Tensão OK (BI02) do painel do pivô vale mais que a tensão do medidor (que é do bombeamento) — 11/12/2026.
+    { k: 'Tensão', v: estado?.pivo.entradas?.tensao != null ? okTxt(estado.pivo.entradas.tensao, 'Sem tensão') : tensao != null ? `${fmt(tensao, 0)} V` : '—',
+      nota: estado?.pivo.entradas?.tensao != null && tensao != null ? `medidor ${fmt(tensao, 0)} V` : null },
+    // Alinhamento = BI05 Segurança (1 = alinhado). Com liberação da parte aérea (Supremo) a segurança só
+    // existe com o pivô ligado: parado ela fica em 0 sem querer dizer desalinhado.
+    estado?.pivo.comandos.libera && !girando && !ligando
+      ? { k: 'Alinhamento', v: '—', nota: 'só com o pivô ligado' }
+      : { k: 'Alinhamento', v: okTxt(estado?.pivo.entradas?.alinhamento, 'Desalinhado') },
     // Horas da irrigação em curso, ou da última
     { k: 'Irrigação', v: estado?.pivo.irrigacao_h ? horasTxt(estado.pivo.irrigacao_h.horas) : '—',
       nota: estado?.pivo.irrigacao_h ? (estado.pivo.irrigacao_h.em_curso ? 'em curso' : 'última') : null },
