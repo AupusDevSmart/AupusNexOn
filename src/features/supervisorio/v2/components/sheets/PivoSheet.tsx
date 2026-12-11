@@ -151,11 +151,13 @@ function usePivoEstado(id: string) {
   const posLigar = !!sq && sq.acao !== 'desligar' && sq.status === 'concluida' && !sq.erro
     && Date.now() - new Date(sq.finished_at ?? sq.created_at).getTime() < LIGANDO_MS;
   const rapido = executando || posDesligar || posLigar;
+  const ligadoAgora = !!sq && sq.acao !== 'desligar' && sq.status === 'concluida';
   useEffect(() => {
     void carregar();
-    const t = setInterval(carregar, rapido ? 1500 : 10000);
+    // Pivô ligado (girando pelas entradas ou irrigação em curso): 5 s — a notícia da TON chega a qualquer hora.
+    const t = setInterval(carregar, rapido ? 1500 : ligadoAgora ? 5000 : 10000);
     return () => clearInterval(t);
-  }, [carregar, rapido]);
+  }, [carregar, rapido, ligadoAgora]);
   return { estado, erro, carregar, executando };
 }
 
@@ -541,7 +543,17 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
   // Medição velha (11/12/2026: bomba desligada mostrando corrente de horas antes) não vale como "agora":
   // passa de 5 min sem leitura, os valores elétricos viram "—" e o card diz desde quando.
   const tsMed = fonteMedicao ? tsPm : ts;
-  const medVelha = !!tsMed && Date.now() - new Date(tsMed).getTime() > MEDICAO_VELHA_MS;
+  // Bomba mudou (BI de confirmação) e a medição do PM é de ANTES (11/12/2026): o PM chega no POLL seguinte e o
+  // card mostrava "Desligada" com corrente alta (ou o contrário). Leitura anterior à mudança não vale: "atualizando…".
+  const bLigada = estado?.bombeamento?.ligada ?? null;
+  const bMudou = useRef<{ v: Bin | null | undefined; em: number }>({ v: undefined, em: 0 });
+  if (bMudou.current.v !== bLigada) {
+    if (bMudou.current.v !== undefined && bLigada != null) bMudou.current.em = Date.now();
+    bMudou.current.v = bLigada;
+  }
+  const medAntesDaBomba = !!bMudou.current.em && Date.now() - bMudou.current.em < MEDICAO_VELHA_MS
+    && (!tsMed || new Date(tsMed).getTime() < bMudou.current.em);
+  const medVelha = (!!tsMed && Date.now() - new Date(tsMed).getTime() > MEDICAO_VELHA_MS) || medAntesDaBomba;
   const ge = (p: string) => (medVelha ? null : getPath(fonteMedicao ? dadosPm : dados, p));
   const numE = (...ps: string[]) => { for (const p of ps) { const v = ge(p); if (v != null && v !== '' && !Number.isNaN(Number(v))) return Number(v); } return null; };
   const maisRecente = [ts, tsPm].filter((x): x is string => !!x).sort((a, c) => new Date(a).getTime() - new Date(c).getTime()).pop() ?? null;
@@ -820,7 +832,8 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
   const bSub = (!b ? (fonteMedicao ? 'Comando não configurado' : 'Não configurado')
     : `${b.dono_nome ? `bomba do ${b.dono_nome} · ` : ''}${b.ton_nome ?? 'TON'}${b.ton_removida ? ' (removida!)' : ''} · ${b.compartilhada_com.length ? `compartilhada com ${b.compartilhada_com.join(', ')}` : 'ligada junto com o pivô'}`)
     + (nomeMedicao && bNum('Pt', 'potencia') == null ? ` · medição ${nomeMedicao.replace(/_/g, ' ')}` : '')
-    + (medVelha && tsMed ? ` · medição sem leitura desde ${new Date(tsMed).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : '');
+    + (medAntesDaBomba ? ' · medição atualizando…' : '')
+    + (medVelha && !medAntesDaBomba && tsMed ? ` · medição sem leitura desde ${new Date(tsMed).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : '');
 
   // Passos da última sequência entram em Registros (✓✓ = confirmado pelo equipamento).
   const regSeq: Reg[] = useMemo(() => (seq?.passos ?? []).map((p) => ({
