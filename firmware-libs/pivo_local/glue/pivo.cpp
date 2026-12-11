@@ -24,7 +24,7 @@
 //        alerta 8 (bomba sem resposta) e segue tentando — NAO desliga o pivo (decisao 03/12). NVS "rb*".
 //        pulso_ms = 0 -> BOMBA MANTIDA (08/12/2026, Pivo 11: o cabo unico de ligar/seguranca rompeu e a
 //        BO01 da TON da bomba entrou no lugar dele): ligar = "rN on 90" (alta), parar/seguranca = "rN off";
-//        bo_desliga pode ser 0. Com a bomba ligada renova o "on 90" a cada 30 s: se o radio ou esta TON
+//        bo_desliga pode ser 0. Com a bomba ligada renova o "on 240" a cada 15 s: se o radio ou esta TON
 //        sumirem, a TON da bomba derruba a BO sozinha em 90 s (o cabo era fail-safe; o radio nao e').
 //   pivo desligar | pivo perc <permil> | pivo canhao <0|1> [f <de> <ate> ...] (sem f = mantem os trechos) | pivo status | pivo mostrar
 // Segurança (BI5): normal = 1 (spec); 0 ou sem sinal = atuou.
@@ -75,8 +75,8 @@ static bool     _rb_alerta = false;
 static bool _rbAtiva() { return _rb_mac[0] && _rb_liga && (_rb_desl || _rb_pulso == 0); }
 // Bomba MANTIDA (pulso 0): "on <vida>" e' renovado enquanto a bomba deve rodar; a outra TON desliga
 // sozinha se passar <vida> s sem renovar (fail-safe do cabo de seguranca que a BO substitui).
-#define RB_VIDA_S     90
-#define RB_RENOVA_MS  30000UL
+#define RB_VIDA_S     240     // 11/12/2026: era 90 — o radio perdia 3 renovacoes e a bomba caia (Pivo 11)
+#define RB_RENOVA_MS  15000UL // 11/12/2026: era 30 s
 static unsigned long _rb_renova_ms = 0;  // ultimo "on" (envio ou renovacao) da bomba mantida
 enum { BI_PRESSAO = 0, BI_TENSAO, BI_GIR_DIR, BI_GIR_ESQ, BI_SEGURANCA, BI_CANHAO };
 #define PIVO_IO_MAX 8
