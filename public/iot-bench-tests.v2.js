@@ -8,7 +8,7 @@ var BENCH_TESTS = [
     {
         id: 'ton-teste-completo',
         name: 'Teste Completo TON (placa v1)',
-        version: '2.0',
+        version: '2.1',
         bin: 'ton-teste-v2.full.bin', binAddress: 0x0,
         description: 'PLACA v1 SOMENTE — NAO gravar numa TON-V2 (mapa de reles deslocado; use o "Teste Completo TON-V2"). Assistente GUIADO passo a passo de TODOS os perifericos via Serial Monitor (115200 baud). Auto-detecta variante TON1/2/3/4. Siga junto com o POP (PDF).',
         category: 'hardware',
@@ -65,7 +65,7 @@ var BENCH_TESTS = [
     {
         id: 'ton-v2-teste-completo',
         name: 'Teste Completo TON-V2',
-        version: '1.4',
+        version: '1.5',
         bin: 'ton-teste-ton-v2.full.bin', binAddress: 0x0,
         description: 'Placa TON-V2 (SCH-TON-v1b): assistente GUIADO de 13 passos — 8 entradas, 8 reles, PCA9685 (8 PWM), 4-20mA, SU+. ATENCAO: NAO gravar o teste da v1 numa placa V2 (mapa de reles deslocado — r1 acionaria RL2).',
         category: 'hardware',

@@ -307,7 +307,7 @@ function ensureIoTScripts(): Promise<void> {
     //
     // O catalogo de dispositivos foi movido pro backend (GET /iot-catalog/device-catalog.js)
     // — ele revalida sozinho via ETag. Os demais ainda sao estaticos.
-    const IOT_SCRIPTS_VERSION = '20261211-pivo-bomba-240';
+    const IOT_SCRIPTS_VERSION = '20261211-teste-ota-eth';
     const scripts = [
       `${BASE_URL}/iot-catalog/device-catalog.js`,
       // Pivo na TON (lib pivo_local + glue), usado pelos 2 geradores: gerado por tools/sync-pivo-lib.mjs
@@ -1341,7 +1341,29 @@ export function IoTDiagram({ unidadeId, unidadeNome }: IoTDiagramProps) {
   const [benchTestModal, setBenchTestModal] = useState<{
     selectedTest: number;
     checklist: Record<string, boolean>;
+    /** Teste por OTA (11/12/2026): TON escolhida (equipamento) e o resultado do envio. */
+    otaTon?: string;
+    otaMsg?: string;
+    otaEnviando?: boolean;
   } | null>(null);
+  /** Teste de bancada por OTA: qual firmware (pelo .bin do catálogo). null = este teste não vai por OTA. */
+  const modeloOtaTeste = (bin?: string | null): 'ton-v1' | 'ton-v2' | null =>
+    bin === 'ton-teste-v2.full.bin' ? 'ton-v1' : bin === 'ton-teste-ton-v2.full.bin' ? 'ton-v2' : null;
+  const enviarTesteOta = async (equipamentoId: string, nome: string, modelo: 'ton-v1' | 'ton-v2') => {
+    if (!window.confirm(`Gravar o firmware de TESTE DE BANCADA na ${nome} por OTA?\n\n`
+      + 'A TON para de funcionar normalmente (leituras, comandos, LoRa) até você voltar o firmware normal.\n'
+      + 'Para voltar: Firmware → Implantar OTA nesta mesma TON (vai pelo canal de teste, cabo ou WiFi).')) return;
+    setBenchTestModal(prev => prev ? { ...prev, otaEnviando: true, otaMsg: 'Enviando…' } : null);
+    try {
+      const resp = await api.post<any>(`/equipamentos/${encodeURIComponent(equipamentoId)}/ota/teste-bancada`, { modelo }, { timeout: 60000 });
+      const d = resp.data;
+      setBenchTestModal(prev => prev ? { ...prev, otaEnviando: false,
+        otaMsg: `Comando OTA publicado em ${d?.topic ?? '—'} (${d?.size ? (d.size / 1024).toFixed(0) + ' KB' : ''}). A TON baixa, grava e reinicia no teste em ~1 min. Acompanhe pelo Serial ou pelo status da TON.` } : null);
+    } catch (e: any) {
+      const m = e?.response?.data?.error?.message ?? e?.response?.data?.message ?? e?.message ?? 'erro';
+      setBenchTestModal(prev => prev ? { ...prev, otaEnviando: false, otaMsg: `Não enviado: ${typeof m === 'string' ? m : JSON.stringify(m)}` } : null);
+    }
+  };
 
   // Serial Monitor state — suporta 1 ou 2 paineis
   const [serialOpen, setSerialOpen] = useState(false);
@@ -1880,6 +1902,7 @@ export function IoTDiagram({ unidadeId, unidadeNome }: IoTDiagramProps) {
           `Tamanho: ${(payload.size / 1024).toFixed(1)} KB`,
           `MD5: ${payload.md5.slice(0, 12)}…`,
           ...(payload.versao_firmware ? [`Versão do firmware: ${payload.versao_firmware}`] : []),
+          ...((payload as any).via_teste ? ['A TON estava no teste de bancada: o comando foi também pelo canal de teste (AUPUS_TESTE/ota/cmd).'] : []),
           'Acompanhe abaixo: só fica "confirmado" quando a TON volta anunciando a versão nova.',
         ],
       } : null);
@@ -3126,6 +3149,37 @@ export function IoTDiagram({ unidadeId, unidadeNome }: IoTDiagramProps) {
                 );
               })()}
             </div>
+
+            {(() => {
+              const test = window.BENCH_TESTS[benchTestModal.selectedTest];
+              const modelo = modeloOtaTeste(test?.bin);
+              if (!test || !modelo) return null;
+              const tons = (editorRef.current?.components || [])
+                .filter((c: any) => typeof c.type === 'string' && (test.targets || []).includes(c.type) && String(c.props?.equipamento_id || '').trim())
+                .map((c: any) => ({ id: String(c.props.equipamento_id).trim(), name: c.props?.name || c.type }));
+              const sel = benchTestModal.otaTon && tons.some((t: any) => t.id === benchTestModal.otaTon) ? benchTestModal.otaTon : tons[0]?.id;
+              return (
+                <div className="border rounded-md p-3 space-y-2">
+                  <p className="text-sm font-medium">Gravar por OTA (TON em campo, cabo ou WiFi)</p>
+                  {tons.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">Nenhuma TON compatível ({test.targets.map((t: string) => t.toUpperCase()).join(', ')}) com equipamento NexOn neste diagrama.</p>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <select className="h-8 px-3 py-1 text-sm border rounded-md bg-background flex-1" value={sel}
+                        onChange={e => setBenchTestModal(prev => prev ? { ...prev, otaTon: e.target.value, otaMsg: undefined } : null)}>
+                        {tons.map((t: any) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                      </select>
+                      <Button size="sm" disabled={!!benchTestModal.otaEnviando}
+                        onClick={() => { const t = tons.find((x: any) => x.id === sel); if (t) void enviarTesteOta(t.id, t.name, modelo); }}>
+                        Enviar teste por OTA
+                      </Button>
+                    </div>
+                  )}
+                  <p className="text-xs text-muted-foreground">Para voltar ao firmware normal: Firmware → Implantar OTA nesta mesma TON — o NexON manda também pelo canal de teste.</p>
+                  {benchTestModal.otaMsg && <p className="text-xs">{benchTestModal.otaMsg}</p>}
+                </div>
+              );
+            })()}
 
             <DialogFooter className="flex gap-2">
               {window.BENCH_TESTS[benchTestModal.selectedTest]?.bin && (
