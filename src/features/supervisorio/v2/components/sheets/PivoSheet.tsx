@@ -623,6 +623,16 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
 
   // Texto curto na linha (o completo fica no title): corta a explicação depois de " — " e o detalhe entre parênteses.
   const textoCurto = texto.split(' — ')[0].replace(/\s*\([^)]*\)/g, '').trim();
+  // Hora da última atualização do pivô (11/12/2026): sempre à vista — pelo rádio a leitura pode ter minutos.
+  // A mais nova entre as entradas (BIs) e o status da TON; outro dia → com a data.
+  const atualizadoEm = (() => {
+    const p = estado?.pivo as any;
+    const ts = [p?.lido_em, p?.ton_local?.em].filter(Boolean).map((x: string) => new Date(x).getTime()).filter(Number.isFinite);
+    if (!ts.length) return null;
+    const d = new Date(Math.max(...ts));
+    const hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    return d.toDateString() === new Date().toDateString() ? hora : `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${hora}`;
+  })();
   const aguardando = ligando || desligando || !!enviando;
   // "Término previsto hoje 22:10 · ângulo final 0°" (parada por ângulo da última irrigação).
   const eta = useMemo(() => {
@@ -753,7 +763,7 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
   const tensao = media('Vab', 'Vbc', 'Vca') ?? media('Va', 'Vb', 'Vc');
   const corrente = media('Ia', 'Ib', 'Ic');
   const kpis: Array<{ k: string; v: string; nota?: string | null }> = [
-    { k: 'Ângulo', v: angTxt, nota: semCalibracao ? (brutoAtual != null ? `Sem calibração · bruto ${brutoAtual}` : 'Sem calibração') : anguloUltimo != null ? `última leitura ${ultimoHora ?? '—'}` : null },
+    { k: 'Ângulo', v: angTxt, nota: semCalibracao ? (brutoAtual != null ? `Sem calibração · bruto ${brutoAtual}` : 'Sem calibração') : anguloUltimo != null ? `última leitura ${ultimoHora ?? '—'}` : angulo != null && pos?.lido_em ? `lido ${new Date(pos.lido_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : null },
     // Sem transdutor (bar), vale o pressostato da TON (BI01 Pressão OK).
     { k: 'Pressão', v: num('pressao') != null ? `${fmt(num('pressao'), 1)} bar` : okTxt(estado?.pivo.entradas?.pressao, 'Sem pressão') },
     // Horímetro do mês (horas com o pivô ligado, pelo NexON); sem isso, o do painel, se houver (12/11)
@@ -980,6 +990,7 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
                     : <span style={s.stDot(tone)} />}
                   <span style={s.stLabel(tone)}>{label}</span>
                   <span style={{ fontSize: 14, color: NX.mudo, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{textoCurto}</span>
+                  {atualizadoEm && <span title="Última atualização do pivô (entradas do painel ou status da TON)" style={{ fontSize: 12, color: NX.mudo, whiteSpace: 'nowrap', flex: '0 0 auto', fontVariantNumeric: 'tabular-nums' }}>· {atualizadoEm}</span>}
                 </div>
                 {rem?.tem && rem.valor !== 1 && (
                   // Chave Local/Remoto (BI07) em LOCAL (0): o pivô é operado à mão no painel e o NexON não liga.
