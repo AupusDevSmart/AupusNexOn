@@ -288,10 +288,12 @@ const SETA_NORTE = 'M12 2 L20 21 L12 17 L4 21 Z';
  * Girando: setor verde de 47° à frente do braço e seta na ponta (para onde anda); o selo mostra
  * ângulo e sentido ("91,5° · Esquerda"), como nos apps (NEXON-201).
  */
-export function MapaPivo({ angulo: anguloLido, aviso, girando, falha = false, sentido, direcao, faixas, semCalibracao = false, bruto = null, geo = null }: {
+export function MapaPivo({ angulo: anguloLido, aviso, girando, comAgua = false, falha = false, sentido, direcao, faixas, semCalibracao = false, bruto = null, geo = null }: {
   /** Centro e ponta pelo GPS da calibração: com eles o fundo vira a imagem de satélite do pivô. */
   geo?: GeoPivo | null;
   angulo: number | null; aviso?: string | null; girando: boolean;
+  /** Irrigando com água (NEXON-201): braço azul, para ver de longe que há água na linha. */
+  comAgua?: boolean;
   /** Falha do pivô: o setor à frente do braço fica vermelho. */
   falha?: boolean;
   sentido: 'direita' | 'esquerda' | null; direcao: string; faixas: FaixaCanhao[];
@@ -347,7 +349,7 @@ export function MapaPivo({ angulo: anguloLido, aviso, girando, falha = false, se
         {/* Sem posição (sem encoder, sem leitura, sem calibração): o braço fica no norte, TRACEJADO e
             apagado — é a posição padrão, não uma leitura (pedido do Lucas, NEXON-103). */}
         {angulo != null
-          ? <line data-braco={emGiro ? 'girando' : 'parado'} x1={cx} y1={cy} x2={arm[0]} y2={arm[1]} stroke={emGiro ? sobre : '#A9ADBC'} strokeWidth="3" strokeLinecap="round" />
+          ? <line data-braco={comAgua ? 'agua' : emGiro ? 'girando' : 'parado'} x1={cx} y1={cy} x2={arm[0]} y2={arm[1]} stroke={comAgua ? '#3DA5F5' : emGiro ? sobre : '#A9ADBC'} strokeWidth={comAgua ? 4 : 3} strokeLinecap="round" />
           : <line data-braco="padrao" x1={cx} y1={cy} x2={arm[0]} y2={arm[1]} stroke="#A9ADBC" strokeOpacity="0.75" strokeWidth="3" strokeDasharray="7 7" strokeLinecap="round" />}
         {seta && <path data-seta={lado > 0 ? 'direita' : 'esquerda'} d={`M${seta[0][0]} ${seta[0][1]} L${seta[1][0]} ${seta[1][1]} L${seta[2][0]} ${seta[2][1]} Z`} fill={sobre} stroke={sobre} strokeWidth="1.5" strokeLinejoin="round" />}
         <circle cx={cx} cy={cy} r="4" fill={sobre} />
@@ -1066,7 +1068,7 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
           <style>{'@keyframes nxPulso{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.25;transform:scale(.7)}}@keyframes nxGira{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){[style*="nxPulso"],[style*="nxGira"]{animation:none!important}}'}</style>
           <div style={{ display: 'grid', gridTemplateColumns: estreito ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))', gap: 16, alignItems: 'start' }}>
             <div style={col(12)}>
-              <MapaPivo angulo={angulo ?? anguloUltimo} aviso={avisoPosicao} semCalibracao={semCalibracao} bruto={brutoAtual} girando={girando && !irrigandoParado && !desligando} falha={falha} sentido={sentido} direcao={DIRECAO_LABEL[direcaoAtual]} faixas={ultima.canhao ? ultima.faixasCanhao : []} geo={semCalibracao ? null : pos?.calibracao?.geo ?? null} />
+              <MapaPivo angulo={angulo ?? anguloUltimo} aviso={avisoPosicao} semCalibracao={semCalibracao} bruto={brutoAtual} girando={girando && !irrigandoParado && !desligando} comAgua={girando && !cfgGiro.semAgua && !falha && bLigada !== 0 && !desligando} falha={falha} sentido={sentido} direcao={DIRECAO_LABEL[direcaoAtual]} faixas={ultima.canhao ? ultima.faixasCanhao : []} geo={semCalibracao ? null : pos?.calibracao?.geo ?? null} />
               <div style={{ ...s.card, padding: '12px 16px', ...col(4) }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }} title={texto}>
                   {/* Comando esperando confirmação (ack, BIs, status da TON): bolinha girando em vez do ponto. */}
