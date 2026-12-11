@@ -60,6 +60,9 @@ function pixel(lat: number, lon: number, z: number) {
  */
 export function tilesDoPivo(g: GeoPivo | null | undefined, vb = geometriaMapa(358)): { z: number; tiles: TileSatelite[] } | null {
   if (!g) return null;
+  // Coordenada inválida (fora do mapa ou 0,0 de GPS sem fixo): desenho ilustrativo, como no iOS.
+  const { lat, lon } = g.centro;
+  if (!(Math.abs(lat) <= 85 && Math.abs(lon) <= 180) || (lat === 0 && lon === 0) || !(vb.r > 0)) return null;
   const raio = raioDoPivoM(g);
   if (!(raio >= 20 && raio <= 5000)) return null;
   const cos = Math.cos(rad(g.centro.lat));
