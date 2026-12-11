@@ -1,10 +1,10 @@
-import { memo } from 'react';
+import { memo, type ReactNode } from 'react';
 import {
   CheckCheck, Droplets, Hand, OctagonX, Power, RotateCw, SlidersHorizontal, Ticket, TriangleAlert, WifiOff, ZapOff,
   type LucideIcon,
 } from 'lucide-react';
 import { cn } from '@/core/lib/utils';
-import { StatusBadge, classeTom } from '@/core/components/common/padrao';
+import { classeTom, type Tom } from '@/core/components/common/padrao';
 import type { EventoHistorico } from '@/services/historico-eventos.services';
 import {
   chaveDia, criticidadeDe, diaBrasilia, horaBrasilia, seloDe, textoChamado, tomDaEtiqueta, tomDoEvento, tomDoPasso,
@@ -43,14 +43,24 @@ export const IconeEvento = memo(function IconeEvento({ evento, className }: { ev
   );
 });
 
-/** Etiqueta (cor pelo `tom`) e, quando houver, a criticidade ao lado. */
+/** Bolinha da cor do `tom` + texto em cor normal: sem fundo nem borda colorida (NEXON-205). */
+function PontoTexto({ tom, children }: { tom: Tom; children: ReactNode }) {
+  return (
+    <span className={cn('inline-flex max-w-full items-center gap-1.5 text-xs font-medium text-foreground', classeTom(tom))}>
+      <span className="nx-tom-ponto h-2 w-2 shrink-0 rounded-full" aria-hidden />
+      <span className="truncate">{children}</span>
+    </span>
+  );
+}
+
+/** Etiqueta (bolinha pelo `tom`) e, quando houver, a criticidade ao lado. O motivo fica na linha do tempo. */
 export function EtiquetaEvento({ evento, className }: { evento: EventoHistorico; className?: string }) {
   const crit = criticidadeDe(evento.criticidade);
   if (!evento.etiqueta && !crit) return null;
   return (
-    <span className={cn('inline-flex max-w-full flex-wrap items-center gap-1.5', className)}>
-      {evento.etiqueta && <StatusBadge tom={tomDaEtiqueta(evento.etiqueta.tom)}>{evento.etiqueta.texto}</StatusBadge>}
-      {crit && <StatusBadge tom={crit.tom}>{crit.texto}</StatusBadge>}
+    <span className={cn('inline-flex max-w-full flex-wrap items-center gap-x-3 gap-y-1', className)}>
+      {evento.etiqueta && <PontoTexto tom={tomDaEtiqueta(evento.etiqueta.tom)}>{evento.etiqueta.texto}</PontoTexto>}
+      {crit && <PontoTexto tom={crit.tom}>{crit.texto}</PontoTexto>}
     </span>
   );
 }
