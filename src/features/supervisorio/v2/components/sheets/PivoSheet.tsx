@@ -50,6 +50,12 @@ type Bin = 0 | 1 | null;
 /** Medição elétrica sem leitura há mais que isto: os valores somem do card (não são "agora"). */
 const MEDICAO_VELHA_MS = 5 * 60 * 1000;
 const DESLIGANDO_MS = 90_000;
+/**
+ * Partida concluída (a TON aceitou), mas as entradas ainda não dizem "girando" (pressurização + rádio):
+ * a ficha segue em "Ligando…" com a bolinha girando por até isto, em vez de voltar ao botão Ligar
+ * (11/12/2026, Pivô 11). Uma parada da TON (falta de pressão…) vira Desligar e encerra antes.
+ */
+const LIGANDO_MS = 4 * 60_000;
 type Acao = 'girar_direita' | 'girar_esquerda' | 'desligar';
 interface Passo { t: string; etapa: string; msg: string; ok: boolean | null }
 /** Onde está um sinal da bomba/válvula: "TON4v2 · 46:A8" + "BO5" (Topologia IoT). */
@@ -142,7 +148,9 @@ function usePivoEstado(id: string) {
   // Logo depois de um Desligar (até 90 s) atualiza rápido: a confirmação do pivô (entradas) chega pelo rádio.
   const sq = estado?.sequencia;
   const posDesligar = sq?.acao === 'desligar' && Date.now() - new Date(sq.finished_at ?? sq.created_at).getTime() < DESLIGANDO_MS;
-  const rapido = executando || posDesligar;
+  const posLigar = !!sq && sq.acao !== 'desligar' && sq.status === 'concluida' && !sq.erro
+    && Date.now() - new Date(sq.finished_at ?? sq.created_at).getTime() < LIGANDO_MS;
+  const rapido = executando || posDesligar || posLigar;
   useEffect(() => {
     void carregar();
     const t = setInterval(carregar, rapido ? 1500 : 10000);
@@ -578,7 +586,9 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
   const brutoFresco = !!pos?.lido_em && Date.now() - new Date(pos.lido_em).getTime() < 15 * 60 * 1000;
   const brutoAtual = semCalibracao && pos?.bruto != null && brutoFresco ? pos.bruto : null;
   const angTxt = angulo != null ? `${fmt(angulo, 1)}°` : anguloUltimo != null ? `${fmt(anguloUltimo, 1)}°` : '—°';
-  const ligando = executando && seq?.acao !== 'desligar';
+  const aguardandoGiro = !executando && !girando && !!seq && seq.acao !== 'desligar' && seq.status === 'concluida' && !seq.erro
+    && Date.now() - new Date(seq.finished_at ?? seq.created_at).getTime() < LIGANDO_MS;
+  const ligando = (executando && seq?.acao !== 'desligar') || aguardandoGiro;
   // Desligar enviado e a TON confirmou, mas as entradas ainda dizem "girando" (chegam no próximo POLL
   // do rádio): mostra "Desligando…" animado em vez de voltar para "Irrigando" (até 90 s).
   const desligando = (executando && seq?.acao === 'desligar')
@@ -598,7 +608,7 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
     // Mostra o passo em que a partida está (ex.: "Aguardando pressurização (120s)").
     // + estado da bomba pela BI de confirmação (11/12/2026): mostra a água chegando mesmo sem o ack do rádio.
     const bombaTxt = b?.ligada === 1 ? ' · Bomba ligada' : b?.ligada === 0 && !cfgGiro?.semAgua ? ' · Bomba ainda desligada' : '';
-    const passoTxt = seq?.passos?.at(-1)?.msg ?? 'Ligando…';
+    const passoTxt = aguardandoGiro ? 'Ligando… aguardando o pivô confirmar' : seq?.passos?.at(-1)?.msg ?? 'Ligando…';
     if (ligando) return { tone: 'ok', label: 'Normal', texto: `${passoTxt}${/bomba/i.test(passoTxt) ? '' : bombaTxt}` };
     // O motivo real da última partida/parada (vem da TON ou do servidor), sem o prefixo técnico.
     // Falha de verdade = o painel sinaliza ERRO. Partida que não deu certo é histórico (11/12/2026): aviso
