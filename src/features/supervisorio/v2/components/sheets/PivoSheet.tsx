@@ -573,13 +573,16 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
   // Bomba mudou (BI de confirmação) e a medição do PM é de ANTES (11/12/2026): o PM chega no POLL seguinte e o
   // card mostrava "Desligada" com corrente alta (ou o contrário). Leitura anterior à mudança não vale: "atualizando…".
   const bLigada = estado?.bombeamento?.ligada ?? null;
-  const bMudou = useRef<{ v: Bin | null | undefined; em: number }>({ v: undefined, em: 0 });
-  if (bMudou.current.v !== bLigada) {
-    if (bMudou.current.v !== undefined && bLigada != null) bMudou.current.em = Date.now();
+  // 14/12/2026: sem comparar relógios (aparelho × servidor — relógio do aparelho adiantado prendia o card
+  // em "atualizando…" pelos 5 min). Mudança = só troca real 0↔1 (sem leitura no meio não conta); espera-se
+  // a PRÓXIMA leitura do PM (ts diferente do que havia na mudança), no máximo 5 min.
+  const bMudou = useRef<{ v: Bin | null; em: number; tsAntes: string | null }>({ v: null, em: 0, tsAntes: null });
+  if (bLigada != null && bMudou.current.v !== bLigada) {
+    if (bMudou.current.v != null) { bMudou.current.em = Date.now(); bMudou.current.tsAntes = tsMed ?? null; }
     bMudou.current.v = bLigada;
   }
   const medAntesDaBomba = !!bMudou.current.em && Date.now() - bMudou.current.em < MEDICAO_VELHA_MS
-    && (!tsMed || new Date(tsMed).getTime() < bMudou.current.em);
+    && (!tsMed || tsMed === bMudou.current.tsAntes);
   const medVelha = (!!tsMed && Date.now() - new Date(tsMed).getTime() > MEDICAO_VELHA_MS) || medAntesDaBomba;
   const ge = (p: string) => (medVelha ? null : getPath(fonteMedicao ? dadosPm : dados, p));
   const numE = (...ps: string[]) => { for (const p of ps) { const v = ge(p); if (v != null && v !== '' && !Number.isNaN(Number(v))) return Number(v); } return null; };
