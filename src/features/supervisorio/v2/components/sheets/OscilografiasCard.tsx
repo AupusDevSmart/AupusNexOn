@@ -41,9 +41,41 @@ function quando(ts: string | null) {
 const SELO: Record<Item['status'], { txt: string; cor: string }> = {
   completa: { txt: 'Baixada', cor: NX.ok },
   baixando: { txt: 'Baixando', cor: NX.acao },
-  pendente: { txt: 'Pendente', cor: NX.warn },
+  pendente: { txt: 'Na fila', cor: NX.mudo },
   erro: { txt: 'Erro', cor: NX.bad },
 };
+
+// Animações do card (barra listrada andando, barra indeterminada, ponto pulsando, linha nova).
+const CSS = `
+@keyframes osc-listra { from { background-position: 0 0 } to { background-position: 28px 0 } }
+@keyframes osc-vai { 0% { left: -35% } 100% { left: 100% } }
+@keyframes osc-pulso { 0%, 100% { opacity: 1; transform: scale(1) } 50% { opacity: .35; transform: scale(.7) } }
+@keyframes osc-chega { from { background: color-mix(in srgb, ${NX.ok} 16%, transparent) } to { background: transparent } }
+@keyframes osc-gira { to { transform: rotate(360deg) } }
+.osc-fill { transition: width .6s ease; background-image: linear-gradient(45deg, rgba(255,255,255,.22) 25%, transparent 25%, transparent 50%, rgba(255,255,255,.22) 50%, rgba(255,255,255,.22) 75%, transparent 75%); background-size: 28px 28px; animation: osc-listra 1s linear infinite }
+.osc-indet { position: absolute; top: 0; bottom: 0; width: 35%; border-radius: 999px; animation: osc-vai 1.2s ease-in-out infinite }
+.osc-ponto { animation: osc-pulso 1.1s ease-in-out infinite }
+.osc-chegou { animation: osc-chega 2.4s ease-out }
+.osc-gira { animation: osc-gira .8s linear infinite }
+@media (prefers-reduced-motion: reduce) { .osc-fill, .osc-indet, .osc-ponto, .osc-chegou, .osc-gira { animation: none } .osc-indet { left: 0; width: 100% } }
+`;
+
+/** Barra de progresso: `pct` null = indeterminada (lendo o relé). */
+function Barra({ pct, altura = 6 }: { pct: number | null; altura?: number }) {
+  return (
+    <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct ?? undefined}
+      style={{ position: 'relative', height: altura, borderRadius: 999, background: NX.linha, overflow: 'hidden' }}>
+      {pct == null
+        ? <div className="osc-indet" style={{ background: NX.acao }} />
+        : <div className="osc-fill" style={{ width: `${Math.max(2, Math.min(100, pct))}%`, height: '100%', borderRadius: 999, backgroundColor: NX.acao }} />}
+    </div>
+  );
+}
+
+const Giro = () => (
+  <span className="osc-gira" aria-hidden="true"
+    style={{ display: 'inline-block', width: 14, height: 14, borderRadius: '50%', border: '2px solid rgba(255,255,255,.45)', borderTopColor: '#fff' }} />
+);
 
 export function OscilografiasCard({ equipamentoId }: { equipamentoId: string }) {
   const [lista, setLista] = useState<Lista | null>(null);
@@ -52,11 +84,25 @@ export function OscilografiasCard({ equipamentoId }: { equipamentoId: string }) 
   const [baixandoArq, setBaixandoArq] = useState<string | null>(null);
   const [verTodas, setVerTodas] = useState(false);
   const vivo = useRef(true);
+  const completasAntes = useRef<Set<string> | null>(null);
+  const [recemChegadas, setRecemChegadas] = useState<ReadonlySet<string>>(() => new Set());
 
   const carregar = useCallback(async () => {
     try {
       const r = await api.get(`/rele-oscilografia/equipamento/${equipamentoId.trim()}`);
-      if (vivo.current) { setLista(dado<Lista>(r)); setIndisponivel(false); }
+      if (!vivo.current) return;
+      const l = dado<Lista>(r);
+      // Gravação que acabou de completar: avisa e destaca a linha.
+      const agora = new Set(l.oscilografias.filter((o) => o.status === 'completa').map((o) => o.id));
+      if (completasAntes.current) {
+        const novas = [...agora].filter((id) => !completasAntes.current!.has(id));
+        if (novas.length) {
+          setRecemChegadas(new Set(novas));
+          toast.success(novas.length > 1 ? `${novas.length} oscilografias baixadas` : 'Oscilografia baixada', { description: 'Já dá para baixar o COMTRADE.' });
+        }
+      }
+      completasAntes.current = agora;
+      setLista(l); setIndisponivel(false);
     } catch (e) {
       // 400/404 = DJ sem relé com oscilografia: o card não aparece.
       if (vivo.current && [400, 403, 404].includes(statusDe(e) ?? 0)) setIndisponivel(true);
@@ -108,23 +154,40 @@ export function OscilografiasCard({ equipamentoId }: { equipamentoId: string }) 
   };
 
   if (indisponivel || !lista) return null;
-  const itens = verTodas ? lista.oscilografias : lista.oscilografias.slice(0, 6);
-  const situacao = lista.baixando
-    ? `Baixando gravação ${lista.baixando.idx} · ${lista.baixando.progresso}%${lista.na_fila ? ` · ${lista.na_fila} na fila` : ''}`
-    : lista.na_fila ? `${lista.na_fila} na fila` : null;
+  const ativas = [...lista.oscilografias].sort((a, b) => (b.status === 'baixando' ? 1 : 0) - (a.status === 'baixando' ? 1 : 0));
+  const itensOrd = verTodas ? ativas : ativas.slice(0, 6);
+  // Lote = o que não deu erro; progresso geral = baixadas + fração da que está descendo.
+  const lote = lista.oscilografias.filter((o) => o.status !== 'erro');
+  const feitas = lote.filter((o) => o.status === 'completa').length;
+  const pctAtual = lista.baixando?.progresso ?? 0;
+  const pctGeral = lote.length ? ((feitas + (lista.baixando ? pctAtual / 100 : 0)) / lote.length) * 100 : 0;
+  const mostraBarra = lendo || ocupado;
+  const situacao = lendo
+    ? 'Lendo a memória do relé…'
+    : ocupado
+      ? `${feitas} de ${lote.length} baixadas${lista.baixando ? ` · atual ${pctAtual}%` : ''}${lista.na_fila ? ` · ${lista.na_fila} na fila` : ''}`
+      : `Relé ${lista.rele.nome}${feitas ? ` · ${feitas} baixada${feitas > 1 ? 's' : ''}` : ''}`;
+  const travado = lendo || ocupado;
 
   return (
     <Card className="overflow-hidden">
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '12px 16px 8px' }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-          <h3 style={{ fontSize: 15, fontWeight: 800, margin: 0 }}>Oscilografias</h3>
-          <span style={{ fontSize: 12, color: NX.mudo }}>{situacao ?? `Relé ${lista.rele.nome}`}</span>
+      <style>{CSS}</style>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '12px 16px 12px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+            <h3 style={{ fontSize: 15, fontWeight: 800, margin: 0 }}>Oscilografias</h3>
+            <span aria-live="polite" style={{ fontSize: 12, color: NX.mudo, fontVariantNumeric: 'tabular-nums' }}>{situacao}</span>
+          </div>
+          <button type="button" onClick={() => void baixarDoRele()} disabled={travado}
+            title={ocupado ? 'O relé entrega uma gravação por vez; as novas entram na fila.' : undefined}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 8, height: 36, padding: '0 14px', borderRadius: 10, border: 'none', fontSize: 14, fontWeight: 800,
+              whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', background: travado ? NX.acaoOff : NX.acao, color: '#fff', cursor: travado ? 'default' : 'pointer',
+              transition: 'background .2s' }}>
+            {travado && <Giro />}
+            {lendo ? 'Lendo o relé…' : ocupado ? `Baixando… ${Math.round(pctGeral)}%` : 'Baixar do relé'}
+          </button>
         </div>
-        <button type="button" onClick={() => void baixarDoRele()} disabled={lendo}
-          style={{ height: 36, padding: '0 14px', borderRadius: 10, border: 'none', fontSize: 14, fontWeight: 800, whiteSpace: 'nowrap',
-            background: lendo ? NX.acaoOff : NX.acao, color: '#fff', cursor: lendo ? 'default' : 'pointer' }}>
-          {lendo ? 'Lendo o relé…' : 'Baixar do relé'}
-        </button>
+        {mostraBarra && <Barra pct={lendo ? null : pctGeral} />}
       </div>
 
       {lista.oscilografias.length === 0 ? (
@@ -133,19 +196,31 @@ export function OscilografiasCard({ equipamentoId }: { equipamentoId: string }) 
         </p>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column' }}>
-          {itens.map((it) => {
+          {itensOrd.map((it) => {
             const selo = SELO[it.status];
+            const descendo = it.status === 'baixando';
             return (
-              <div key={it.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 16px', borderTop: `1px solid ${NX.linha}` }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 1, minWidth: 0 }}>
+              <div key={it.id} className={recemChegadas.has(it.id) ? 'osc-chegou' : undefined}
+                style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 16px', borderTop: `1px solid ${NX.linha}` }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 1, minWidth: 0 }}>
                   <span style={{ fontSize: 14, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{quando(it.ts_inicio)}</span>
-                  <span style={{ fontSize: 12, color: it.status === 'erro' ? NX.bad : NX.mudo, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                    title={it.erro ?? it.motivo ?? undefined}>
-                    {it.status === 'erro' ? it.erro ?? 'Falhou' : it.motivo ?? 'Aguardando download'}
-                  </span>
+                  {descendo ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <div style={{ flex: 1, maxWidth: 260 }}><Barra pct={pctAtual} altura={5} /></div>
+                      <span style={{ fontSize: 12, fontWeight: 700, color: NX.acao, fontVariantNumeric: 'tabular-nums' }}>{pctAtual}%</span>
+                    </div>
+                  ) : (
+                    <span style={{ fontSize: 12, color: it.status === 'erro' ? NX.bad : NX.mudo, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                      title={it.erro ?? it.motivo ?? undefined}>
+                      {it.status === 'erro' ? it.erro ?? 'Falhou' : it.motivo ?? 'Aguardando a vez na fila'}
+                    </span>
+                  )}
                 </div>
                 {it.nova && <span style={{ fontSize: 11, fontWeight: 800, color: '#fff', background: NX.acao, borderRadius: 999, padding: '2px 8px' }}>Nova</span>}
-                <span style={{ fontSize: 12, fontWeight: 800, color: selo.cor, whiteSpace: 'nowrap' }}>{selo.txt}</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 800, color: selo.cor, whiteSpace: 'nowrap' }}>
+                  {descendo && <span className="osc-ponto" aria-hidden="true" style={{ width: 7, height: 7, borderRadius: '50%', background: NX.acao }} />}
+                  {selo.txt}
+                </span>
                 {it.status === 'completa' && (
                   <button type="button" onClick={() => void baixarComtrade(it)} disabled={baixandoArq === it.id}
                     style={{ fontSize: 13, fontWeight: 800, color: NX.acao, background: 'none', border: 'none', cursor: 'pointer', whiteSpace: 'nowrap', padding: 0 }}>
