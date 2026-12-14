@@ -5029,6 +5029,14 @@ static void _gw_poll_tick() {
         return (spec.rs485_devices || []).find((d) => d.catalog_device && d.catalog_device.handshake) || null;
     }
 
+    // Oscilografia do relé (catálogo `oscilografia`, ex.: URP6000 — cap. 20 Tab. 20.33): a TON baixa os
+    // registradores BRUTOS sob comando e publica em <base>/osc; escala e mapa de bits ficam no servidor.
+    // Só RS485 direto e TON com rede (MQTT). Sem device com a chave => nada é emitido (byte-idêntico).
+    _devsOsc(spec) {
+        if (!spec.wifi) return [];
+        return (spec.rs485_devices || []).filter((d) => d.catalog_device && d.catalog_device.oscilografia && Number(d.modbus_address) > 0);
+    }
+
     _genModbusH(spec) {
         return `#ifndef MODBUS_METER_H
 #define MODBUS_METER_H
@@ -5051,7 +5059,7 @@ void modbus_read_all(modbus_publish_fn publish);
 // SOE: drena a fila de eventos dos devices que expoem buffer (chave 'eventos' no catalogo).
 // Publica cada evento CRU no subtopico "evt". Chamar a cada EVT_POLL_MS.
 void modbus_events_poll(modbus_publish_fn publish);
-${this._temEstadoBit(spec) ? '\n// Campo de estado (BIT) mudou desde a ultima amostra -> main publica ja (nao espera 60 s).\nextern volatile bool g_mb_estado_mudou;\n' : ''}${this._devHandshake(spec) ? '\n// TESTE (Serial USB): escreve 1 coil com o handshake auto-Modbus. `mbw <addr> <coil> <0|1>`.\nbool modbus_debug_write_coil(int addr, int coil, bool v);\n' : ''}
+${this._temEstadoBit(spec) ? '\n// Campo de estado (BIT) mudou desde a ultima amostra -> main publica ja (nao espera 60 s).\nextern volatile bool g_mb_estado_mudou;\n' : ''}${this._devHandshake(spec) ? '\n// TESTE (Serial USB): escreve 1 coil com o handshake auto-Modbus. `mbw <addr> <coil> <0|1>`.\nbool modbus_debug_write_coil(int addr, int coil, bool v);\n' : ''}${this._devsOsc(spec).length ? '\n#include <stddef.h>\n// Oscilografia do rele (comando "osc ..."): -1 = nao e\' comando osc, 0 = falhou, 1 = ok.\nint modbus_osc_cmd(const char* cmd, char* msg, size_t sz);\n// Avanca o download em curso (1 transacao Modbus por chamada). Chamar no loop.\nvoid modbus_osc_tick(modbus_publish_fn publish);\n' : ''}
 // Executa comando BO (write coil). device_name do catalogo, cmd_id conforme bo_map.
 bool modbus_exec_command(const char* device_name, const char* cmd_id, int addr = 0, int32_t valor = 0, bool tem_valor = false);
 ${spec.controle_ufv ? `
@@ -5060,6 +5068,212 @@ ${spec.controle_ufv ? `
 int modbus_readback_sp(const char* device_name, const char* cmd_id, int addr, int32_t valor, int32_t* lido);
 ` : ''}
 #endif
+`;
+    }
+
+    // Oscilografia (URP6000 e afins): ver _devsOsc. Registradores vêm do catálogo (`oscilografia`).
+    _genOscCpp(spec) {
+        const od = this._devsOsc(spec);
+        if (!od.length) return '';
+        const n = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
+        const linhas = od.map((d) => {
+            const o = d.catalog_device.oscilografia;
+            const nome = String(d.name || 'rele').replace(/["\\]/g, '').slice(0, 30);
+            return `    {"${nome}", ${Number(d.modbus_address)}, ${n(o.inicio, 35000)}, ${n(o.regs, 12288)}, ${n(o.reg_qtd, 785)}, ${n(o.reg_sel, 796)}, ${n(o.reg_status, 783)}, ${n(o.coil_disparo, 53)}, ${n(o.reg_relogio, 790)}, ${n(o.reg_hab, 631)}, ${n(o.reg_trip, 632)}, ${n(o.reg_part, 635)}, ${n(o.max_idx, 16)}},`;
+        }).join('\n');
+        const h = (od[0].catalog_device.handshake) || null;
+        const hs = h ? `_mb.${h.func === 0x04 ? 'readInputRegisters' : 'readHoldingRegisters'}(${h.register}, ${h.count}); delay(30); while (_rs485.available()) _rs485.read();` : '';
+        return `
+// ===================== Oscilografia do rele =====================
+// Comandos (MQTT <base>/cmd ou Serial):
+//   osc lista <addr>                     -> <base>/osc {"osc":"lista"}: qtd, config e o carimbo (3 regs) de cada uma
+//   osc ler <addr> <idx> [off] [n]       -> baixa a janela da oscilografia <idx> (pedacos "dados" em hex + "fim")
+//   osc disparar <addr>                  -> coil de disparo (so' grava; nao atua saida)
+//   osc relogio <addr> <aa> <mm> <dd> <hh> <mi> <ss>  -> acerta o relogio do rele (hora local)
+//   osc cancelar
+// A TON manda os registradores BRUTOS. Escala, mapa de bits e COMTRADE ficam no servidor.
+// O download anda 1 transacao Modbus por chamada de modbus_osc_tick (loop segue livre p/ MQTT/leituras).
+struct _OscDev { const char* nome; uint8_t addr; uint16_t ini, regs, qtd, sel, st, coil, rel, hab, trip, part, maxi; };
+static const _OscDev _osc_devs[] = {
+${linhas}
+};
+static const int _osc_ndev = ${od.length};
+#define OSC_BLOCO 120     // regs por leitura (max Modbus 125)
+#define OSC_MSG   480     // regs por mensagem MQTT (1920 chars hex)
+static const _OscDev* _osc_d = nullptr;
+static uint8_t  _osc_job = 0;                 // 0 livre, 1 lista, 2 ler
+static unsigned long _osc_jid = 0, _osc_ult = 0, _osc_hs_ms = 0;
+static int _osc_idx = 0, _osc_ini = 0, _osc_cur = 0, _osc_fim = 0, _osc_falhas = 0, _osc_li = 0, _osc_bn = 0, _osc_boff = 0;
+static uint32_t _osc_soma = 0;
+static uint16_t _osc_buf[OSC_MSG];
+static String _osc_lst;
+
+static const _OscDev* _osc_dev(int addr) {
+    for (int i = 0; i < _osc_ndev; i++) if (_osc_devs[i].addr == addr) return &_osc_devs[i];
+    return nullptr;
+}
+static void _osc_hs() { ${hs} _osc_hs_ms = millis(); }
+static bool _osc_rd(uint16_t reg, uint16_t n, uint16_t* out) {
+    for (int t = 0; t < 2; t++) {
+        _select(_osc_d->addr);
+        if (t || millis() - _osc_hs_ms > 1500UL) { if (t) delay(40); _osc_hs(); }
+        if (_mb.readHoldingRegisters(reg, n) == _mb.ku8MBSuccess) {
+            for (uint16_t i = 0; i < n; i++) out[i] = _mb.getResponseBuffer(i);
+            return true;
+        }
+    }
+    return false;
+}
+static bool _osc_wr(uint16_t reg, uint16_t v) {
+    for (int t = 0; t < 2; t++) {
+        _select(_osc_d->addr); _osc_hs();
+        if (_mb.writeSingleRegister(reg, v) == _mb.ku8MBSuccess) return true;
+        delay(40);
+    }
+    return false;
+}
+static bool _osc_coil(uint16_t coil, bool v) {
+    for (int t = 0; t < 2; t++) {
+        _select(_osc_d->addr); _osc_hs();
+        if (_mb.writeSingleCoil(coil, v) == _mb.ku8MBSuccess) return true;
+        delay(40);
+    }
+    return false;
+}
+static void _osc_pub_dados(modbus_publish_fn publish) {
+    if (!_osc_bn) return;
+    static char p[OSC_MSG * 4 + 200];
+    static const char H[] = "0123456789abcdef";
+    int k = snprintf(p, sizeof(p), "{\\"osc\\":\\"dados\\",\\"dev\\":\\"%s\\",\\"addr\\":%d,\\"job\\":%lu,\\"idx\\":%d,\\"off\\":%d,\\"n\\":%d,\\"hex\\":\\"",
+                     _osc_d->nome, _osc_d->addr, _osc_jid, _osc_idx, _osc_boff, _osc_bn);
+    for (int i = 0; i < _osc_bn; i++) {
+        uint16_t w = _osc_buf[i];
+        p[k++] = H[(w >> 12) & 15]; p[k++] = H[(w >> 8) & 15]; p[k++] = H[(w >> 4) & 15]; p[k++] = H[w & 15];
+    }
+    p[k++] = '"'; p[k++] = '}'; p[k] = 0;
+    publish("osc", p);
+    _osc_boff += _osc_bn; _osc_bn = 0;
+}
+static void _osc_pub_erro(modbus_publish_fn publish, const char* m) {
+    char b[220];
+    snprintf(b, sizeof(b), "{\\"osc\\":\\"erro\\",\\"dev\\":\\"%s\\",\\"addr\\":%d,\\"job\\":%lu,\\"tipo\\":\\"%s\\",\\"idx\\":%d,\\"off\\":%d,\\"msg\\":\\"%s\\"}",
+             _osc_d->nome, _osc_d->addr, _osc_jid, _osc_job == 1 ? "lista" : "ler", _osc_idx, _osc_cur, m);
+    publish("osc", b);
+    Serial.printf("[OSC] erro: %s\\n", m);
+    _osc_job = 0;
+}
+
+void modbus_osc_tick(modbus_publish_fn publish) {
+    if (!_osc_job || !publish || !_osc_d) return;
+    unsigned long now = millis();
+    if (now - _osc_ult < 40UL) return;
+    _osc_ult = now;
+    char b[240];
+    if (_osc_job == 1) {                       // lista: cabecalho, depois 1 oscilografia por chamada
+        if (_osc_li < 0) {
+            uint16_t q = 0, hb = 0, tr = 0, pt = 0;
+            if (!_osc_rd(_osc_d->qtd, 1, &q) || !_osc_rd(_osc_d->hab, 1, &hb) || !_osc_rd(_osc_d->trip, 1, &tr) || !_osc_rd(_osc_d->part, 1, &pt)) {
+                _osc_pub_erro(publish, "leitura_falhou"); return;
+            }
+            snprintf(b, sizeof(b), "{\\"osc\\":\\"lista\\",\\"dev\\":\\"%s\\",\\"addr\\":%d,\\"job\\":%lu,\\"qtd\\":%u,\\"hab\\":%u,\\"trip\\":%u,\\"part\\":%u,\\"itens\\":[",
+                     _osc_d->nome, _osc_d->addr, _osc_jid, q, hb, tr, pt);
+            _osc_lst = b; _osc_li = 0;
+            return;
+        }
+        if (_osc_li >= (int)_osc_d->maxi) {
+            _osc_lst += "]}";
+            publish("osc", _osc_lst.c_str());
+            Serial.printf("[OSC] lista publicada (%d)\\n", _osc_li);
+            _osc_lst = ""; _osc_job = 0;
+            return;
+        }
+        uint16_t w[3] = {0, 0, 0};
+        bool ok = _osc_wr(_osc_d->sel, (uint16_t)_osc_li);
+        if (ok) { delay(150); ok = _osc_rd(_osc_d->ini, 3, w); }
+        snprintf(b, sizeof(b), "%s[%d,%d,%u,%u,%u]", _osc_li ? "," : "", _osc_li, ok ? 1 : 0, w[0], w[1], w[2]);
+        _osc_lst += b; _osc_li++;
+        return;
+    }
+    // ler
+    if (_osc_li < 0) {                         // seleciona a oscilografia e avisa o inicio
+        uint16_t st = 0xFFFF;
+        if (!_osc_wr(_osc_d->sel, (uint16_t)_osc_idx)) { _osc_pub_erro(publish, "selecao_falhou"); return; }
+        delay(300);
+        _osc_rd(_osc_d->st, 1, &st);
+        snprintf(b, sizeof(b), "{\\"osc\\":\\"inicio\\",\\"dev\\":\\"%s\\",\\"addr\\":%d,\\"job\\":%lu,\\"idx\\":%d,\\"off\\":%d,\\"fim\\":%d,\\"regs\\":%u,\\"st\\":%u}",
+                 _osc_d->nome, _osc_d->addr, _osc_jid, _osc_idx, _osc_cur, _osc_fim, _osc_d->regs, st);
+        publish("osc", b);
+        _osc_li = 0;
+        return;
+    }
+    if (_osc_cur >= _osc_fim) {
+        _osc_pub_dados(publish);
+        snprintf(b, sizeof(b), "{\\"osc\\":\\"fim\\",\\"dev\\":\\"%s\\",\\"addr\\":%d,\\"job\\":%lu,\\"idx\\":%d,\\"off\\":%d,\\"fim\\":%d,\\"soma\\":%lu}",
+                 _osc_d->nome, _osc_d->addr, _osc_jid, _osc_idx, _osc_ini, _osc_fim, (unsigned long)_osc_soma);
+        publish("osc", b);
+        Serial.printf("[OSC] oscilografia %d baixada (job %lu)\\n", _osc_idx, _osc_jid);
+        _osc_job = 0;
+        return;
+    }
+    int n = _osc_fim - _osc_cur;
+    if (n > OSC_BLOCO) n = OSC_BLOCO;
+    if (n > OSC_MSG - _osc_bn) n = OSC_MSG - _osc_bn;
+    if (_osc_rd((uint16_t)(_osc_d->ini + _osc_cur), (uint16_t)n, &_osc_buf[_osc_bn])) {
+        for (int i = 0; i < n; i++) _osc_soma += _osc_buf[_osc_bn + i];
+        _osc_bn += n; _osc_cur += n; _osc_falhas = 0;
+        if (_osc_bn >= OSC_MSG) _osc_pub_dados(publish);
+    } else if (++_osc_falhas >= 4) {
+        _osc_pub_dados(publish);
+        _osc_pub_erro(publish, "leitura_falhou");
+    }
+}
+
+int modbus_osc_cmd(const char* raw, char* msg, size_t sz) {
+    if (!raw || strncmp(raw, "osc", 3) != 0 || (raw[3] != 0 && raw[3] != ' ')) return -1;
+    char sub[12] = {0};
+    int a = 0, x[6] = {-1, -1, -1, -1, -1, -1};
+    int nn = sscanf(raw + 3, "%11s %d %d %d %d %d %d %d", sub, &a, &x[0], &x[1], &x[2], &x[3], &x[4], &x[5]);
+    if (nn >= 1 && strcmp(sub, "cancelar") == 0) { _osc_job = 0; snprintf(msg, sz, "osc_cancelada"); return 1; }
+    if (nn < 2) { snprintf(msg, sz, "osc_uso: lista|ler|disparar|relogio <addr>"); return 0; }
+    const _OscDev* d = _osc_dev(a);
+    if (!d) { snprintf(msg, sz, "osc_addr_desconhecido"); return 0; }
+    if (_osc_job) { snprintf(msg, sz, "osc_ocupada"); return 0; }
+    _osc_d = d;
+    if (strcmp(sub, "lista") == 0) {
+        _osc_jid++; _osc_li = -1; _osc_idx = 0; _osc_cur = 0; _osc_job = 1;
+        snprintf(msg, sz, "osc_lista_iniciada %lu", _osc_jid);
+        return 1;
+    }
+    if (strcmp(sub, "ler") == 0) {
+        if (nn < 3 || x[0] < 0 || x[0] >= 80) { snprintf(msg, sz, "osc_uso: ler <addr> <idx> [off] [n]"); return 0; }
+        int off = (nn >= 4 && x[1] > 0) ? x[1] : 0;
+        if (off >= (int)d->regs) { snprintf(msg, sz, "osc_off_invalido"); return 0; }
+        int n = (nn >= 5 && x[2] > 0) ? x[2] : (int)d->regs - off;
+        if (off + n > (int)d->regs) n = (int)d->regs - off;
+        _osc_jid++; _osc_idx = x[0]; _osc_ini = off; _osc_cur = off; _osc_fim = off + n; _osc_boff = off; _osc_bn = 0;
+        _osc_soma = 0; _osc_falhas = 0; _osc_li = -1; _osc_job = 2;
+        snprintf(msg, sz, "osc_ler_iniciada %lu", _osc_jid);
+        return 1;
+    }
+    if (strcmp(sub, "disparar") == 0) {
+        bool ok = _osc_coil(d->coil, true);
+        delay(300);
+        _osc_coil(d->coil, false);             // rearma a borda (coil de pulso, como 51/52)
+        snprintf(msg, sz, ok ? "osc_disparada" : "osc_disparo_falhou");
+        return ok ? 1 : 0;
+    }
+    if (strcmp(sub, "relogio") == 0) {
+        static const int lim[6][2] = {{0, 99}, {1, 12}, {1, 31}, {0, 23}, {0, 59}, {0, 59}};
+        if (nn < 8) { snprintf(msg, sz, "osc_uso: relogio <addr> aa mm dd hh mi ss"); return 0; }
+        for (int i = 0; i < 6; i++) if (x[i] < lim[i][0] || x[i] > lim[i][1]) { snprintf(msg, sz, "osc_relogio_invalido"); return 0; }
+        bool ok = true;
+        for (int i = 0; i < 6 && ok; i++) ok = _osc_wr((uint16_t)(d->rel + i), (uint16_t)((((x[i] / 10) << 4) | (x[i] % 10)) << 8));
+        snprintf(msg, sz, ok ? "osc_relogio_ok" : "osc_relogio_falhou");
+        return ok ? 1 : 0;
+    }
+    snprintf(msg, sz, "osc_uso: lista|ler|disparar|relogio|cancelar");
+    return 0;
+}
 `;
     }
 
@@ -5205,6 +5419,7 @@ bool modbus_debug_write_coil(int addr, int coil, bool v) {
 `;
             }
         }
+        cpp += this._genOscCpp(spec);
         // Um bloco de codigo por device (+ poll de evento, se o catalogo expuser buffer)
         devs.forEach((dev, idx) => {
             cpp += this._genDeviceReader(dev, idx);
@@ -8008,6 +8223,10 @@ ${spec.wifi ? `    // Caixa-preta: publica o anel inteiro em <base>/log
             cpp += `    { int r = pivo_cmd(cmd, result_msg, msg_sz); if (r >= 0) return r == 1; }   // pivo (src/pivo.cpp)
 `;
         }
+        if (this._devsOsc(spec).length) {
+            cpp += `    { int r = modbus_osc_cmd(cmd.c_str(), result_msg, msg_sz); if (r >= 0) return r == 1; }   // oscilografia do rele
+`;
+        }
         cpp += `    if (cmd == "status") {
         Serial.printf("Entradas: %02X  Saidas: %02X\\n", inputs_get_state(), outputs_get_state());
         snprintf(result_msg, msg_sz, "status_printed");
@@ -8433,7 +8652,9 @@ ${spec.has_relays ? '        relays_health_tick();   // C3 anti-travamento: conf
         last_sample = now;
         bb_stage(BB_MODBUS_RTU);
         modbus_sample_one();
-    }
+    }${this._devsOsc(spec).length ? `
+    // Oscilografia do rele: download em curso anda 1 transacao Modbus por volta do loop
+    modbus_osc_tick(mqtt_publish_sub);` : ''}
     // C1 anti-travamento: NENHUMA leitura RS485 boa ha 15 min -> reinicia a UART/driver
     // (1x a cada 15 min). Nao reinicia a TON: inversor desligado a noite e' normal.
     {
