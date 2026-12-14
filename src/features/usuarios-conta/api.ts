@@ -1,5 +1,5 @@
 import { api } from '@/config/api';
-import type { ContaDetalhe, ContaResumo, NovoMembroDto, NovoMembroResposta } from './types';
+import type { ContaDetalhe, ContaResumo, NovoMembroDto, NovoMembroResposta, UsuarioPorEmail } from './types';
 
 /** A API embrulha a resposta em `{ data }` (ResponseInterceptor); aceita as duas formas. */
 const dados = <T,>(res: { data?: unknown }): T => {
@@ -29,6 +29,10 @@ export const ContasApi = {
 
   async atualizar(contaId: string, corpo: { nome?: string; documento?: string | null }): Promise<ContaDetalhe> {
     return dados<ContaDetalhe>(await api.patch(`/contas/${id(contaId)}`, corpo));
+  },
+
+  async buscarPorEmail(contaId: string, email: string): Promise<UsuarioPorEmail> {
+    return dados<UsuarioPorEmail>(await api.get(`/contas/${id(contaId)}/usuarios/por-email`, { params: { email } }));
   },
 
   async criarMembro(contaId: string, corpo: NovoMembroDto): Promise<NovoMembroResposta> {

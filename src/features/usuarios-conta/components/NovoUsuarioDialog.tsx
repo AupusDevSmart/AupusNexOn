@@ -1,5 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { AlertTriangle, Loader2, UserCheck } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { TelefoneInput } from '@/components/ui/input-documento';
@@ -16,6 +26,7 @@ import {
   type NovoMembroResposta,
   type PapelNovoMembro,
   type PlantaDaConta,
+  type UsuarioPorEmail,
 } from '../types';
 
 const SEM_INSTALACAO = '__sem';
@@ -39,6 +50,11 @@ export function NovoUsuarioDialog({ aberto, contaId, podeCadastrar, plantas, pap
   const [papel, setPapel] = useState<PapelNovoMembro>(podeCadastrar[0] ?? 'operador');
   const [form, setForm] = useState(vazio);
   const [salvando, setSalvando] = useState(false);
+  /** Usuário que já existe com o e-mail digitado (NEXON-224). */
+  const [existente, setExistente] = useState<UsuarioPorEmail | null>(null);
+  /** A pessoa escolheu adicionar o usuário existente (dados preenchidos). */
+  const [adicionando, setAdicionando] = useState(false);
+  const [confirmarDados, setConfirmarDados] = useState(false);
   const set = <K extends keyof typeof vazio>(k: K, v: (typeof vazio)[K]) => setForm((f) => ({ ...f, [k]: v }));
 
   const comCarregador = useMemo(() => plantas.filter((p) => p.carregador), [plantas]);
@@ -51,7 +67,43 @@ export function NovoUsuarioDialog({ aberto, contaId, podeCadastrar, plantas, pap
     if (!aberto) return;
     setForm({ ...vazio, plantaMorador: comCarregador.length === 1 ? comCarregador[0].id : '' });
     setPapel(papelInicial && opcoes.includes(papelInicial) ? papelInicial : opcoes[0] ?? 'operador');
+    setExistente(null);
+    setAdicionando(false);
+    setConfirmarDados(false);
   }, [aberto, papelInicial, opcoes, comCarregador]);
+
+  // E-mail digitado: procura se já existe usuário com ele (espera a pessoa parar de digitar).
+  const emailDigitado = form.email.trim().toLowerCase();
+  useEffect(() => {
+    setExistente(null);
+    setAdicionando(false);
+    if (!aberto || !EMAIL_OK.test(emailDigitado)) return;
+    let vivo = true;
+    const t = setTimeout(() => {
+      ContasApi.buscarPorEmail(contaId, emailDigitado)
+        .then((r) => vivo && setExistente(r?.existe ? r : null))
+        .catch(() => vivo && setExistente(null));
+    }, 500);
+    return () => {
+      vivo = false;
+      clearTimeout(t);
+    };
+  }, [aberto, contaId, emailDigitado]);
+
+  const adicionarExistente = () => {
+    if (!existente?.podeAdicionar) return;
+    setForm((f) => ({ ...f, nome: existente.nome ?? f.nome, telefone: existente.telefone ?? '' }));
+    if (existente.papel) setPapel(existente.papel);
+    setAdicionando(true);
+  };
+
+  /** Nome ou telefone diferentes do cadastro que já existe. */
+  const dadosMudados =
+    adicionando &&
+    !!existente &&
+    (form.nome.trim() !== (existente.nome ?? '').trim() ||
+      (normalizarTelefone(form.telefone) || '') !== (normalizarTelefone(existente.telefone ?? '') || ''));
+  const bloqueado = !!existente && !existente.podeAdicionar;
 
   const plantaMorador = comCarregador.find((p) => p.id === form.plantaMorador);
 
@@ -65,10 +117,22 @@ export function NovoUsuarioDialog({ aberto, contaId, podeCadastrar, plantas, pap
     return null;
   };
 
-  const salvar = async () => {
+  const salvar = async (aceitouDados = false) => {
     const erro = problema();
     if (erro) {
       toast({ title: erro, variant: 'destructive' });
+      return;
+    }
+    if (bloqueado) {
+      toast({ title: existente?.motivo ?? 'Este e-mail já tem usuário no NexON.', variant: 'destructive' });
+      return;
+    }
+    if (existente && !adicionando) {
+      toast({ title: 'Este e-mail já tem usuário no NexON', description: 'Clique em «Adicionar» para usar o cadastro que já existe.', variant: 'destructive' });
+      return;
+    }
+    if (dadosMudados && !aceitouDados) {
+      setConfirmarDados(true);
       return;
     }
     const corpo: NovoMembroDto = {
@@ -77,6 +141,7 @@ export function NovoUsuarioDialog({ aberto, contaId, podeCadastrar, plantas, pap
       telefone: normalizarTelefone(form.telefone) || undefined,
       papel,
     };
+    if (dadosMudados && aceitouDados) corpo.atualizarDados = true;
     if (papel === 'admin') corpo.plantaIds = form.plantaIds;
     if (papel === 'morador') {
       corpo.morador = {
@@ -108,8 +173,12 @@ export function NovoUsuarioDialog({ aberto, contaId, podeCadastrar, plantas, pap
     <Dialog open={aberto} onOpenChange={(o) => !o && !salvando && onFechar()}>
       <DialogContent className="w-full max-w-[calc(100vw-2rem)] sm:max-w-lg overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Novo usuário</DialogTitle>
-          <DialogDescription>A pessoa recebe a senha de acesso no e-mail informado.</DialogDescription>
+          <DialogTitle>{adicionando ? 'Adicionar usuário existente' : 'Novo usuário'}</DialogTitle>
+          <DialogDescription>
+            {adicionando
+              ? 'Ele continua com a mesma senha e passa a ter acesso também a este proprietário.'
+              : 'A pessoa recebe a senha de acesso no e-mail informado.'}
+          </DialogDescription>
         </DialogHeader>
 
         <fieldset disabled={salvando} className="space-y-5 min-w-0">
@@ -122,8 +191,9 @@ export function NovoUsuarioDialog({ aberto, contaId, podeCadastrar, plantas, pap
                   type="button"
                   role="radio"
                   aria-checked={papel === p}
+                  disabled={adicionando && p !== papel}
                   onClick={() => setPapel(p)}
-                  className={`rounded-md border px-3 py-2 text-left transition-colors ${
+                  className={`rounded-md border px-3 py-2 text-left transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                     papel === p ? 'border-primary bg-primary/10' : 'border-border hover:bg-muted/50'
                   }`}
                 >
@@ -148,6 +218,35 @@ export function NovoUsuarioDialog({ aberto, contaId, podeCadastrar, plantas, pap
               <TelefoneInput id="novo-telefone" value={form.telefone} onChange={(v) => set('telefone', v)} />
             </div>
           </div>
+
+          {existente && !adicionando && (
+            <div role="status" className="rounded-md border border-primary/40 bg-primary/5 p-3 space-y-2">
+              <p className="flex items-start gap-2 text-sm">
+                <UserCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                <span>
+                  Já existe um usuário com este e-mail no sistema: <strong>{existente.nome}</strong>
+                  {existente.outrosProprietarios ? ` (em ${existente.outrosProprietarios} outro${existente.outrosProprietarios > 1 ? 's' : ''} proprietário${existente.outrosProprietarios > 1 ? 's' : ''})` : ''}.
+                  {existente.podeAdicionar ? ' Quer adicioná-lo aqui?' : ''}
+                </span>
+              </p>
+              {existente.podeAdicionar ? (
+                <button type="button" className="btn-minimal-primary" onClick={adicionarExistente}>
+                  Adicionar e preencher os dados
+                </button>
+              ) : (
+                <p className="text-xs text-muted-foreground">{existente.motivo}</p>
+              )}
+            </div>
+          )}
+
+          {dadosMudados && (
+            <p role="alert" className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+              <span>
+                Você mudou os dados de {existente?.nome}. O cadastro é um só: a mudança vale também para as outras plantas em que ele já está.
+              </span>
+            </p>
+          )}
 
           {papel === 'admin' && (
             <div className="space-y-2">
@@ -226,12 +325,35 @@ export function NovoUsuarioDialog({ aberto, contaId, podeCadastrar, plantas, pap
           <button type="button" className="btn-minimal-outline" onClick={onFechar} disabled={salvando}>
             Cancelar
           </button>
-          <button type="button" className="btn-minimal-primary" onClick={() => void salvar()} disabled={salvando || opcoes.length === 0}>
+          <button type="button" className="btn-minimal-primary" onClick={() => void salvar()} disabled={salvando || opcoes.length === 0 || bloqueado}>
             {salvando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {papel === 'operador' ? 'Salvar e liberar acesso' : 'Cadastrar'}
+            {papel === 'operador' ? (adicionando ? 'Adicionar e liberar acesso' : 'Salvar e liberar acesso') : adicionando ? 'Adicionar' : 'Cadastrar'}
           </button>
         </DialogFooter>
       </DialogContent>
+
+      <AlertDialog open={confirmarDados} onOpenChange={setConfirmarDados}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Alterar os dados em todas as plantas?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {existente?.nome} já está em outro{(existente?.outrosProprietarios ?? 0) > 1 ? 's' : ''} proprietário
+              {(existente?.outrosProprietarios ?? 0) > 1 ? 's' : ''}. Ao continuar, o nome e o telefone mudam também nas outras plantas em que ele está. Quer prosseguir?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Voltar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setConfirmarDados(false);
+                void salvar(true);
+              }}
+            >
+              Sim, alterar e adicionar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Dialog>
   );
 }
