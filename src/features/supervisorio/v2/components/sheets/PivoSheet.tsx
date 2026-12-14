@@ -31,6 +31,7 @@ import { tilesDoPivo, ATRIBUICAO_SATELITE, ALTURA_MAPA, geometriaMapa, passoBrac
 import type { AgendaItem, ItemPlanilha } from './pivoAgendaPlanilha';
 import { rascunhoDe, mudancas, mesmaParada } from './PivoRapido';
 import { corpo, erroMsg, col, secao, Linha } from './pivoPartes';
+import { PivoFeriadosPonta } from './PivoFeriadosPonta';
 import { CalibracaoPivo } from './PivoCalibracao';
 import { grausTxt, sentidoTxt } from './pivoCalibracaoContas';
 import { PARAMS, PARAMS_PAR, CHAVES_SEQ, parametrosEmJogo, corpoParametros, type ChaveSeq, type ParametrosPivo } from './pivoConfigContas';
@@ -138,7 +139,7 @@ export function rotuloEncoder(x: OpcaoEncoder): string {
 /** Resoluções da Série 67 (código de compra): 9, 11, 12 e 13 bits. */
 const RESOLUCOES_ENCODER = [360, 2048, 4096, 8192];
 interface PivoConfig {
-  bloqueio_ponta: Janela; reservado: Janela; origem_ponta: { numero_uc?: string; concessionaria?: string } | null;
+  bloqueio_ponta: Janela; feriados_ponta?: string[]; reservado: Janela; origem_ponta: { numero_uc?: string; concessionaria?: string } | null;
   parametros?: ParametrosPivo; unidade_nome?: string | null; planta_nome?: string | null; proprietario_nome?: string | null;
 }
 /** Pivôs da planta com a bomba ligada na Topologia (para o sistema conjugado). */
@@ -1209,7 +1210,7 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
         {modal === 'irr' && (
           <IrrigacaoAvancada
             key={`${irrAba}:${on}`}
-            nome={titulo} angulo={angulo} ultima={ultima} lamina100={lamina100} tempoVolta100={cfgPivo?.parametros?.tempo_volta_100 ?? 21} ponta={ponta}
+            nome={titulo} angulo={angulo} ultima={ultima} lamina100={lamina100} tempoVolta100={cfgPivo?.parametros?.tempo_volta_100 ?? 21} ponta={ponta} feriadosPonta={cfgPivo?.feriados_ponta}
             enviando={!!enviando} abaInicial={irrAba} semCanhaoMotivo={semCanhaoMotivo}
             programacoes={prog.progs} onRemoverProgramacao={prog.remover} onSalvarProgramacao={prog.salvar}
             agenda={prog.agenda} onImportarAgenda={prog.importarAgenda} onLimparAgenda={prog.limparAgenda}
@@ -1669,7 +1670,7 @@ function ConfigPivo({ pivoId, estado, cfg, perfil, onSalvo, progs, onRemoverProg
 
       {secao('HORÁRIO DE PONTA', 10)}
       <div style={{ ...s.card, padding: '0 16px' }}>
-        <NxSwitchRow first title="Bloquear no horário de ponta" sub="Pausa a irrigação e retoma ao fim da ponta" on={!!ponta?.ativo} disabled={!ponta || roOp}
+        <NxSwitchRow first title="Bloquear no horário de ponta" sub="Só em dias úteis (seg a sex) · pausa a irrigação e retoma ao fim da ponta" on={!!ponta?.ativo} disabled={!ponta || roOp}
           onToggle={() => setPonta((p) => (p ? { ...p, ativo: !p.ativo } : p))} />
         <div style={{ borderTop: `1px solid ${NX.linha}`, padding: '12px 0', display: 'flex', gap: 12 }}>
           {(['inicio', 'fim'] as const).map((k) => (
@@ -1679,6 +1680,7 @@ function ConfigPivo({ pivoId, estado, cfg, perfil, onSalvo, progs, onRemoverProg
             </label>
           ))}
         </div>
+        <PivoFeriadosPonta pivoId={pivoId} />
       </div>
 
       {secao(`PROGRAMAÇÃO DE HORÁRIOS · ${nProg}/5`, 10)}
