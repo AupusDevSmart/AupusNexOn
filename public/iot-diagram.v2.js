@@ -126,6 +126,7 @@ var COMPONENT_TYPES = {
             { key: 'mqtt_topic_base', label: 'Tópico Base', type: 'text', placeholder: 'PROPRIETARIO/ESTADO/PLANTA/INSTALACAO' },
             { key: '_topic_preview', label: 'Tópicos Dispositivos', type: 'topic_preview' },
             { key: 'equipamento_id', label: 'Equipamento NexOn (ID)', type: 'text', placeholder: 'CUID 26 chars — necessário para Implantar OTA' },
+            { key: 'mqtt_tls', label: 'MQTT com TLS (8883)', type: 'toggle' },   // NEXON-222: so pelo Wi-Fi; Ethernet segue sem TLS. Ausente = desligado
         ]
     },
     ton2: {
@@ -163,6 +164,7 @@ var COMPONENT_TYPES = {
             { key: 'mqtt_topic_base', label: 'Tópico Base', type: 'text', placeholder: 'PROPRIETARIO/ESTADO/PLANTA/INSTALACAO' },
             { key: '_topic_preview', label: 'Tópicos Dispositivos', type: 'topic_preview' },
             { key: 'equipamento_id', label: 'Equipamento NexOn (ID)', type: 'text', placeholder: 'CUID 26 chars — necessário para Implantar OTA' },
+            { key: 'mqtt_tls', label: 'MQTT com TLS (8883)', type: 'toggle' },   // NEXON-222: so pelo Wi-Fi; Ethernet segue sem TLS. Ausente = desligado
             // LoRa modo TX/RX removido: half-duplex bidirecional sempre. Role
             // (gateway/satellite) e' resolvido automaticamente pelo layout
             // (tem internet + peer LoRa = gateway; sem internet + peer = satellite).
@@ -203,6 +205,7 @@ var COMPONENT_TYPES = {
             { key: 'mqtt_topic_base', label: 'Tópico Base', type: 'text', placeholder: 'PROPRIETARIO/ESTADO/PLANTA/INSTALACAO' },
             { key: '_topic_preview', label: 'Tópicos Dispositivos', type: 'topic_preview' },
             { key: 'equipamento_id', label: 'Equipamento NexOn (ID)', type: 'text', placeholder: 'CUID 26 chars — necessário para Implantar OTA' },
+            { key: 'mqtt_tls', label: 'MQTT com TLS (8883)', type: 'toggle' },   // NEXON-222: so pelo Wi-Fi; Ethernet segue sem TLS. Ausente = desligado
         ]
     },
     ton4: {
@@ -242,6 +245,7 @@ var COMPONENT_TYPES = {
             { key: 'mqtt_topic_base', label: 'Tópico Base', type: 'text', placeholder: 'PROPRIETARIO/ESTADO/PLANTA/INSTALACAO' },
             { key: '_topic_preview', label: 'Tópicos Dispositivos', type: 'topic_preview' },
             { key: 'equipamento_id', label: 'Equipamento NexOn (ID)', type: 'text', placeholder: 'CUID 26 chars — necessário para Implantar OTA' },
+            { key: 'mqtt_tls', label: 'MQTT com TLS (8883)', type: 'toggle' },   // NEXON-222: so pelo Wi-Fi; Ethernet segue sem TLS. Ausente = desligado
             // LoRa modo TX/RX removido — half-duplex bidirecional sempre.
             // Vide nota acima em ton2.
         ]
@@ -651,6 +655,7 @@ var COMPONENT_TYPES = {
                 { key: 'mqtt_topic_base', label: 'Tópico Base', type: 'text', placeholder: 'PROPRIETARIO/ESTADO/PLANTA/INSTALACAO' },
                 { key: '_topic_preview', label: 'Tópicos Dispositivos', type: 'topic_preview' },
                 { key: 'equipamento_id', label: 'Equipamento NexOn (ID)', type: 'text', placeholder: 'CUID 26 chars — necessário para Implantar OTA' },
+                { key: 'mqtt_tls', label: 'MQTT com TLS (8883)', type: 'toggle' },   // NEXON-222: so pelo Wi-Fi; Ethernet segue sem TLS. Ausente = desligado
                 // Falta de energia da rede (NEXON-146): DIN ligada ao relé de falta de fase. Um ponto de BI
                 // da TON com nome de rede/energia ("Configurar BIs") tem prioridade sobre estes campos.
                 { key: 'energia_bi', label: 'Aviso de falta de energia (entrada)', type: 'select', options: [['', 'Desligado'], ['1', 'DIN1'], ['2', 'DIN2'], ['3', 'DIN3'], ['4', 'DIN4'], ['5', 'DIN5'], ['6', 'DIN6'], ['7', 'DIN7'], ['8', 'DIN8']] },
