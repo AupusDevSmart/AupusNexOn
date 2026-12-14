@@ -88,12 +88,12 @@ function medicaoNormalizada<T extends Record<string, unknown> | null | undefined
 
 // Bandeirolas de proteção publicadas pelo relé (URP6000: f27a, f51n, f86…). Fase no sufixo.
 const PROTECOES: Array<[RegExp, string]> = [
-  [/^f27([abcn])?$/, '27 · Subtensão'], [/^f59([abcn])?$/, '59 · Sobretensão'],
-  [/^f50([abcn])?$/, '50 · Sobrecorrente instantânea'], [/^f51([abcn])?$/, '51 · Sobrecorrente temporizada'],
-  [/^f67([abcn])?$/, '67 · Direcional de sobrecorrente'], [/^f32([abcn])?$/, '32 · Direcional de potência'],
-  [/^f46()$/, '46 · Desequilíbrio de corrente'], [/^f47()$/, '47 · Sequência de fase'],
-  [/^f78()$/, '78 · Salto vetorial'], [/^f81()$/, '81 · Frequência'],
-  [/^f86()$/, '86 · Bloqueio (selo de trip)'], [/^fba()$/, 'Falha da bobina de abertura'],
+  [/^f27([abcn])?$/, 'Subtensão (27)'], [/^f59([abcn])?$/, 'Sobretensão (59)'],
+  [/^f50([abcn])?$/, 'Sobrecorrente instantânea (50)'], [/^f51([abcn])?$/, 'Sobrecorrente temporizada (51)'],
+  [/^f67([abcn])?$/, 'Sobrecorrente direcional (67)'], [/^f32([abcn])?$/, 'Potência direcional (32)'],
+  [/^f46()$/, 'Desequilíbrio de corrente (46)'], [/^f47()$/, 'Sequência de fase (47)'],
+  [/^f78()$/, 'Oscilação de potência (78)'], [/^f81()$/, 'Frequência (81)'],
+  [/^f86()$/, 'Bloqueio por selo de trip (86)'], [/^fba()$/, 'Falha da bobina de abertura'],
 ];
 function protecoesAtuadas(d: Record<string, unknown> | null): Array<{ nome: string; fases: string[] }> {
   if (!d) return [];
@@ -194,7 +194,7 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
   // Bloqueio 86 do painel pelo RL2 do relé (`lib_86`): 1 = RL2 atuado = LIBERADO; 0 = BLOQUEADO.
   const bloq86 = releDados?.lib_86 != null && !Number(releDados.lib_86);
   const protecoes = [
-    ...(bloq86 ? [{ nome: '86 · Bloqueio do painel (RL2)', fases: [] as string[], txt: 'BLOQUEADO' }] : []),
+    ...(bloq86 ? [{ nome: 'Bloqueio do painel (86)', fases: [] as string[], txt: 'BLOQUEADO' }] : []),
     ...protecoesAtuadas(releDados as Record<string, unknown> | null).map((p) => ({ ...p, txt: undefined as string | undefined })),
   ];
 
@@ -310,7 +310,7 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
   const releHa = releVelhoMin == null ? null : releVelhoMin < 120 ? `${releVelhoMin} min` : releVelhoMin < 2880 ? `${Math.floor(releVelhoMin / 60)} h` : `${Math.floor(releVelhoMin / 1440)} dias`;
   if (temStatus && releVelho) { tone = 'off'; stLabel = 'Sem comunicação'; stText = `Relé sem leitura há ${releHa ?? '?'}${ultimaPosVelha ? ` · última posição: ${ultimaPosVelha}` : ''}`; }
   else if (temStatus && !releDados) { tone = 'off'; stLabel = 'Sem comunicação'; stText = bundle?.status_fonte ? 'Sem leitura do relé' : 'Nenhum relé de status vinculado'; }
-  else if (protecoes.length) { tone = 'bad'; stLabel = 'Proteção atuada'; stText = protecoes.map((p) => p.nome.split(' · ')[0]).join(', ') + (posicao ? ` · ${posicao}` : ''); }
+  else if (protecoes.length) { tone = 'bad'; stLabel = 'Proteção atuada'; stText = protecoes.map((p) => p.nome).join(', ') + (posicao ? ` · ${posicao}` : ''); }
   else if (temStatus && !posicao) { tone = 'warn'; stLabel = 'Alerta'; stText = 'Posição indefinida'; }
   else if (temStatus && mola === false && posicao === 'Aberto') { tone = 'warn'; stLabel = 'Alerta'; stText = 'Mola descarregada'; }
   else if (temStatus) { tone = 'ok'; stLabel = 'Normal'; stText = posicao === 'Fechado' ? 'Fechado' : porComando ? 'Aberto por comando' : 'Aberto'; }
