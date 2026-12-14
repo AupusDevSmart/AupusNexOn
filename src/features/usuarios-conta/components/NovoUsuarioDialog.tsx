@@ -224,7 +224,8 @@ export function NovoUsuarioDialog({ aberto, contaId, podeCadastrar, plantas, pap
               <p className="flex items-start gap-2 text-sm">
                 <UserCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                 <span>
-                  Já existe um usuário com este e-mail no sistema: <strong>{existente.nome}</strong>
+                  Já existe um usuário com este e-mail no sistema{existente.nome ? ': ' : ''}
+                  {existente.nome && <strong>{existente.nome}</strong>}
                   {existente.outrosProprietarios ? ` (em ${existente.outrosProprietarios} outro${existente.outrosProprietarios > 1 ? 's' : ''} proprietário${existente.outrosProprietarios > 1 ? 's' : ''})` : ''}.
                   {existente.podeAdicionar ? ' Quer adicioná-lo aqui?' : ''}
                 </span>
