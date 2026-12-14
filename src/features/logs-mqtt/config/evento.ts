@@ -35,13 +35,17 @@ function acaoDoComando(log: LogMqtt): string {
   return (partes.length > 1 ? partes.slice(1).join(' · ') : sem).trim() || 'Comando';
 }
 
-/** "Rele: 78 · Salto vetorial atuada [A,B]" → { funcao: '78 · Salto vetorial', bloqueio } */
+/**
+ * "Relé: Oscilação de potência (78) atuada (fases A, B)" → { funcao: 'Oscilação de potência (78)', fases: 'A, B' }.
+ * Alarme antigo ("Rele: 78 · Salto vetorial atuada [A,B]") continua lido.
+ */
 function protecaoDaMensagem(msg: string) {
   const corpo = msg.includes(': ') ? msg.slice(msg.indexOf(': ') + 2) : msg;
   const bloqueio = /BLOQUEADO/.test(corpo);
-  const fases = corpo.match(/\[([^\]]+)\]\s*$/)?.[1] ?? null;
+  const fases = corpo.match(/\[([^\]]+)\]\s*$/)?.[1] ?? corpo.match(/\(fases?\s+([^)]+)\)\s*$/i)?.[1] ?? null;
   const funcao = corpo
     .replace(/\[[^\]]*\]\s*$/, '')
+    .replace(/\s*\(fases?\s+[^)]*\)\s*$/i, '')
     .replace(/\s+(atuada|atuado|BLOQUEADO)\s*$/i, '')
     .trim();
   return { funcao, bloqueio, fases };
@@ -73,7 +77,7 @@ export function naturezaEvento(log: LogMqtt): string {
   return 'Alarme';
 }
 
-/** Por quê. Ex.: "Atuação da função 78 · Salto vetorial". */
+/** Por quê. Ex.: "Oscilação de potência (78)". */
 export function motivoEvento(log: LogMqtt): string | null {
   const s = log.dados_snapshot ?? {};
   if (ehComando(log)) return null;
