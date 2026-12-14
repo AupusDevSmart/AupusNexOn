@@ -297,6 +297,8 @@ interface Props {
   lamina100: number;
   tempoVolta100: number;
   ponta: { ativo: boolean; inicio: string; fim: string } | null;
+  /** NEXON-215: feriados sem ponta ('YYYY-MM-DD'); a ponta só vale de segunda a sexta, fora deles. */
+  feriadosPonta?: string[];
   enviando: boolean;
   /** Por que o NexON não comanda o canhão (falta o ponto Canhao ou o status Canhao_ligado); null = comanda */
   semCanhaoMotivo?: string | null;
@@ -384,7 +386,7 @@ const segBox: CSSProperties = { display: 'flex', padding: 3, borderRadius: 12, b
  * a API como parada por ângulo). A Agenda usa as opções desta tela em vez de repetir os campos.
  */
 export function IrrigacaoAvancada({
-  nome, angulo, ultima, lamina100, tempoVolta100, ponta, enviando, semCanhaoMotivo = null, abaInicial = 'simples',
+  nome, angulo, ultima, lamina100, tempoVolta100, ponta, feriadosPonta, enviando, semCanhaoMotivo = null, abaInicial = 'simples',
   programacoes, onRemoverProgramacao, onSalvarProgramacao, onEnviar, onClose,
   ligado = false, emCurso = null, onDesligar, desligarOff = false, enviarOff = false, semRegistro = false, notaParada = null, semReinicio,
   podeParado = false, agenda = null, onImportarAgenda, onLimparAgenda,
@@ -494,14 +496,16 @@ export function IrrigacaoAvancada({
     if (prev.fim) {
       for (let t = inicio.getTime(); t <= prev.fim.getTime(); t += 15 * 60000) {
         const d = new Date(t), h = d.getHours() + d.getMinutes() / 60;
-        if (h >= p0 && h < p1) { cruza = true; break; }
+        const dia = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const diaUtil = d.getDay() >= 1 && d.getDay() <= 5 && !feriadosPonta?.includes(dia);   // sáb, dom e feriado: sem ponta
+        if (diaUtil && h >= p0 && h < p1) { cruza = true; break; }
       }
     }
     if (!cruza) return null;
     return ponta.ativo
       ? { aviso: false, txt: `Bloqueio de ponta ativo: pausa às ${hTxt(ponta.inicio)} e retoma às ${hTxt(ponta.fim)}` }
       : { aviso: true, txt: `Vai irrigar no horário de ponta (${hTxt(ponta.inicio)} às ${hTxt(ponta.fim)}). Bloqueio desligado.` };
-  }, [ponta, prev.fim, inicio.getTime()]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ponta, feriadosPonta, prev.fim, inicio.getTime()]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const paradaInicial = useRef(JSON.stringify(parada));
   const paradaIntacta = !paradaTocada && JSON.stringify(parada) === paradaInicial.current;
