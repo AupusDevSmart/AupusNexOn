@@ -8,6 +8,7 @@ import { SsuOperacao } from './sheets/MedidorSheet';
 import { NX, s, NxShell, NxDialog, NxDialogHead, NxDialogButtons, type NxTone } from './sheets/nxMock';
 import { linhasPosto, brl } from './sheets/equipUi';
 import { HistoricoEventosCard } from '@/features/historico-eventos/HistoricoEventosCard';
+import { OscilografiasCard } from './sheets/OscilografiasCard';
 import { Bloco, Rotulo, RotulosUnifilar, StatusNx, Exclama, LinhasNx, FasesNx, Duas, Coluna, GraficoNx, type GrupoGrandezaNx, type LinhaNx } from './sheets/InversorSheet';
 
 /**
@@ -609,6 +610,8 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
               nota={(temPm ? `PM: ${bundle.pm?.nome ?? bundle.pm?.equipamento_id}` : `IED: ${bundle.status_fonte?.rele_nome ?? bundle.status_fonte?.rele_equipamento_id}`)
                 + (mostraFF && !temFF ? ' · FF calculada pelas tensões FN' : '') + (velha && temPm ? ` · última leitura ${velha.quando}` : '')} />
           ) : null}
+
+          <OscilografiasCard equipamentoId={equipamentoId} />
 
           <HistoricoEventosCard equipamentoId={equipamentoId} recarga={recargaHist} />
         </div>
