@@ -31,7 +31,9 @@ NexON confere cobertura + soma + carimbo → grava o BRUTO (rele_oscilografias.d
 - **Uma gravação por vez por relé.** Um pedaço que se perde é pedido de novo só na faixa que faltou. Se a soma vier diferente, a faixa inteira é pedida de novo.
 - **A TON manda os registradores brutos.** Escala, nome dos bits e formato da amostra são decididos no servidor, a partir do catálogo. Dá para corrigir sem regravar a TON.
 - **A memória do relé gira.** O índice de uma gravação pode mudar entre a lista e o download. Por isso a identidade da gravação é o carimbo da 1ª amostra (48 bits, em ms, no relógio do relé), e não o índice.
-- **Busca automática:** a cada 15 min o servidor lista a memória dos relés com oscilografia e baixa o que for novo. Um trip de madrugada chega sozinho. Se a TON responder `unknown_cmd` (firmware antigo), o servidor espera 6 h antes de tentar de novo. Desliga com `RELE_OSC_AUTO=off` no ambiente da API.
+- **Busca por evento:** quando um alarme de proteção do relé abre (bandeirola atuada, ex.: 59), o servidor espera 1 min (o relé termina de gravar os ciclos pós-falta), lista a memória e baixa o que for novo. Várias funções atuando juntas viram uma busca só.
+- **Botão "Baixar do relé"** (`POST …/baixar`): força a busca na hora e dá nova chance às oscilografias que tinham ficado em `erro`.
+- **Varredura de segurança:** a cada 6 h (`RELE_OSC_VARREDURA_H`) e no boot da API, para pegar gravação que não abriu alarme (partida sem trip, disparo pelo painel). Se a TON responder `unknown_cmd` (firmware antigo), o servidor espera 6 h antes de tentar de novo. Desliga busca por evento e varredura com `RELE_OSC_AUTO=off`.
 
 ## 3. Firmware (gerador V1 — `public/iot-firmware-generator.v2.js`)
 
