@@ -30,6 +30,8 @@ interface Bundle {
   cadastro?: { corrente_nominal_a: number | null; tensao_nominal_v: number | null; alimentado_por: string[]; alimenta: string[] };
   manobras?: { hoje: number; ultima_em: string | null; ultima_msg: string | null };
   pm_hoje?: { fp_min: number | null; pt_max_kw: number | null; leituras: number } | null;
+  /** NEXON-217: Reset remoto do relé bloqueado até a validação; true só no DJ/relé liberado. */
+  reset_remoto_liberado?: boolean;
 }
 
 type Telemetria = Record<string, unknown>;
@@ -240,15 +242,17 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
       [1200, 3000, 6000].forEach((ms) => setTimeout(reloadRele, ms));
       setTimeout(recarregarHist, 6000);
     } catch (err) {
-      const e = err as { response?: { status?: number; data?: { message?: string; error?: { message?: string } } }; message?: string };
+      const e = err as { response?: { status?: number; data?: { message?: string; code?: string; error?: { message?: string; code?: string } } }; message?: string };
       const status = e?.response?.status;
       const apiMsg = e?.response?.data?.error?.message ?? e?.response?.data?.message;
+      const apiCode = e?.response?.data?.error?.code ?? e?.response?.data?.code;
       let titulo = `Falha ao ${acao.toLowerCase()}`;
       let desc: string = apiMsg ?? e?.message ?? 'Erro desconhecido';
       if (status === 504) { titulo = 'O equipamento não respondeu'; desc = 'Sem comunicação com a instalação. Tente de novo em instantes.'; }
       else if (status === 502) titulo = 'O equipamento recusou o comando';
       else if (status === 503) titulo = 'NexON sem conexão com os equipamentos';
       else if (status === 400) titulo = 'Configuração incompleta';
+      else if (status === 403 && /^(FECHAR_|RESET_|RELE_)/.test(apiCode ?? '')) titulo = 'Comando bloqueado por segurança';
       else if (status === 403) titulo = 'Sem permissão para comandar';
       setUltimo({ ok: false, texto: `${titulo}: ${desc}`, t: Date.now(), acao });
       toast.error(titulo, { description: desc });
@@ -517,7 +521,12 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
                       <span style={{ color: NX.mudo, fontVariantNumeric: 'tabular-nums' }}>{p.txt ?? (p.fases.length ? `Fase ${p.fases.join(', ')}` : 'atuada')}</span>
                     </span>
                   ))}
-                  {podeComandar && (cmdReset ? (
+                  {podeComandar && (cmdReset && !bundle?.reset_remoto_liberado ? (
+                    <>
+                      <button type="button" disabled style={s.cmd('busy')}>Reset remoto bloqueado</button>
+                      <span style={{ fontSize: 12, color: NX.mudo }}>Por segurança, o reset remoto do relé está bloqueado até a validação em campo. Faça o reset no painel do relé.</span>
+                    </>
+                  ) : cmdReset ? (
                     <button type="button" disabled={!!enviando} onClick={() => setConfirmando('Reset')} style={s.cmd(enviando ? 'busy' : 'outline')}>
                       {enviando === 'Reset' ? 'Executando…' : 'Reset do relé'}
                     </button>
@@ -543,8 +552,8 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
                         const c = b === 'Abrir' ? cmdAbrir : cmdFechar;
                         // Seletora em DESLIGADO (0): o painel corta o circuito de fechar — o relé aceitaria o
                         // coil e diria "sucesso" sem nada acontecer. Abrir segue liberado (trip não passa pela seletora).
-                        // 86 bloqueado (RL2 caído): o selo corta o fechamento até o reset.
-                        const off = !c || !!enviando || (b === 'Fechar' && (seletoraZero || bloq86));
+                        // 86 bloqueado (RL2 caído) ou qualquer proteção atuada: nunca fecha (NEXON-217; a API também recusa).
+                        const off = !c || !!enviando || (b === 'Fechar' && (seletoraZero || protecoes.length > 0));
                         return (
                           <button key={b} type="button" disabled={off} onClick={() => setConfirmando(b)}
                             style={s.cmd(off ? 'busy' : b === 'Abrir' ? 'outline' : 'primary')}>
@@ -556,7 +565,7 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
                   )}
                   {semComunicacao && <span style={{ fontSize: 12, color: NX.mudo, textAlign: 'center' }}>Sem comunicação com o relé: comando bloqueado até a leitura voltar.</span>}
                   {local === true && !semComunicacao && <span style={{ fontSize: 12, color: NX.mudo, textAlign: 'center' }}>Disjuntor em modo local: comando remoto bloqueado.</span>}
-                  {bloq86 && !semComunicacao && local !== true && <span style={{ fontSize: 12, color: NX.bad, textAlign: 'center', fontWeight: 700 }}>86 bloqueado: dê o Reset do relé antes de fechar.</span>}
+                  {protecoes.length > 0 && !semComunicacao && local !== true && <span style={{ fontSize: 12, color: NX.bad, textAlign: 'center', fontWeight: 700 }}>{bloq86 ? '86 bloqueado' : 'Proteção atuada'}: fechamento bloqueado. Normalize a condição e faça o reset do relé antes de fechar.</span>}
                   {seletoraZero && !semComunicacao && <span style={{ fontSize: 12, color: NX.mudo, textAlign: 'center' }}>Seletora em DESLIGADO: o fechamento está bloqueado no painel (abrir continua funcionando).</span>}
                   {ultimo && <span style={{ fontSize: 12, fontWeight: 700, color: ultimo.ok ? NX.ok : NX.bad }}>{ultimo.texto}</span>}
                 </>
