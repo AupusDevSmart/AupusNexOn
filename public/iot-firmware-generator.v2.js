@@ -342,6 +342,10 @@ var FirmwareGenerator = class FirmwareGenerator {
             };
         }
 
+        // MQTT com TLS (NEXON-222): opcao por TON, desligada por padrao (prop ausente = sem TLS).
+        // Pelo Wi-Fi vai na 8883 com a CA fixada; pela Ethernet (W5500) segue sem TLS.
+        if (result.mqtt && ton.props && ton.props.mqtt_tls === true) result.mqtt.tls = true;
+
         // Determina role LoRa baseado no LAYOUT (internet + peers).
         // Roda DEPOIS de processar todas as conexoes pra ter wifi e lora_peers populados.
         result.lora_role = this._resolveLoraRole(ton, result);
@@ -2055,7 +2059,7 @@ static const int   WIFI_DEF_COUNT  = ${_nets.length};
 // MQTT
 #define MQTT_SERVER         "${spec.mqtt.server}"
 #define MQTT_PORT           ${spec.mqtt.port}
-#define MQTT_USER           ""
+${this._mqttTls(spec) ? this._mqttTlsDefines() : ''}#define MQTT_USER           ""
 #define MQTT_PASS           ""
 // MQTT_CLIENT_ID e' montado em runtime usando o MAC do hardware (unico por placa).
 // Formato: "TON-XXXXXXXXXXXX" (12 hex chars do MAC, sem separador).
@@ -2326,7 +2330,8 @@ void diag_publish_periodic() {
     doc["publish_fails"]     = diag_publish_fails;
     doc["wifi_disconnects"]  = diag_wifi_disconnects;
     doc["mqtt_disconnects"]  = diag_mqtt_disconnects;
-    doc["sd_available"]      = diag_sd_available;
+${this._mqttTls(spec) ? `    { extern bool mqtt_tls_ativo(); doc["mqtt_tls"] = mqtt_tls_ativo(); }   // conectado em TLS agora (NEXON-222)
+` : ''}    doc["sd_available"]      = diag_sd_available;
     doc["sd_writes"]         = diag_sd_writes;
     doc["sd_resends"]        = diag_sd_resends;
     doc["sd_write_errors"]   = diag_sd_write_errors;
@@ -2367,6 +2372,96 @@ void diag_publish_periodic() {
     }
 
     // ---- mqtt.cpp ----
+    // MQTT com TLS (NEXON-222), opcao por TON (spec.mqtt.tls). Sem ela o firmware sai igual ao de antes.
+    _mqttTls(spec) {
+        return !!(spec.wifi && spec.mqtt && spec.mqtt.tls);
+    }
+
+    // config.h: porta TLS + CA da Aupus (CN=AUPUS-CA, valida ate 2035) que assina o certificado do
+    // broker (CN=72.60.158.163, sem SAN: o mbedTLS confere o CN com o MQTT_SERVER, entao vai por IP).
+    // Certificado publico, pode ir no firmware.
+    _mqttTlsDefines() {
+        return `// MQTT com TLS: pelo Wi-Fi na MQTT_PORT_TLS com a CA fixada; pela Ethernet (W5500) segue na MQTT_PORT.
+// TLS falhou MQTT_TLS_MAX_FAILS vezes seguidas -> volta sozinha para a MQTT_PORT sem TLS (ver mqtt.cpp).
+#define MQTT_TLS            1
+#define MQTT_PORT_TLS       8883
+static const char MQTT_CA_PEM[] = R"PEM(
+-----BEGIN CERTIFICATE-----
+MIIDkTCCAnmgAwIBAgIUF+MsqYlob2UgJzG/rtVVdHEGcsQwDQYJKoZIhvcNAQEL
+BQAwWDELMAkGA1UEBhMCQlIxDjAMBgNVBAgMBUdvaWFzMRYwFAYDVQQHDA1TZW5h
+ZG9yQ2FuZWRvMQ4wDAYDVQQKDAVBVVBVUzERMA8GA1UEAwwIQVVQVVMtQ0EwHhcN
+MjUxMDAzMTY1MzEzWhcNMzUxMDAxMTY1MzEzWjBYMQswCQYDVQQGEwJCUjEOMAwG
+A1UECAwFR29pYXMxFjAUBgNVBAcMDVNlbmFkb3JDYW5lZG8xDjAMBgNVBAoMBUFV
+UFVTMREwDwYDVQQDDAhBVVBVUy1DQTCCASIwDQYJKoZIhvcNAQEBBQADggEPADCC
+AQoCggEBANkDTGZq0ZYBVd9LN4JzUBsRk8PV6X1rqoNbirJswipHE9s0uf/ceHsP
+CH1mu3GDRY6ZBRzPeB0D2ZQX+/rOHY+7DZo9pkFYxgqNIYQOYEoTuf/Sv4ovnqoy
+houDopgceoq8BTI3zvXBUsEat1i7q5K1SKUneJM5s6tpivxXfl1xyZhy+fWKHND9
+u9nigGJRXxqUbDXLsnEfzKmHFyEdFg+RghHzmMwAs+c3b+JB047zJlUhbqs+iTjB
+f2sMklO11GRBoNxHT/11NlaxXFkJPTe/TEdZ+yGjXsxNTNLW07NBDiZUK+9iE5hs
+zuHxo6TECr5Fba9FcNxG1tvSa27y+0sCAwEAAaNTMFEwHQYDVR0OBBYEFBMouCBe
+5txP8rHlDyhBPo/mrcblMB8GA1UdIwQYMBaAFBMouCBe5txP8rHlDyhBPo/mrcbl
+MA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggEBAJ3rqyp8pGTuzIR5
+OO6TXIVSikhIW3kjYmYOdpFvqNGZ1I+0Rlaf2plypDy+yAO88KumUqVWrUtrPYSL
+QNtnTffNThJAM0y2rlcGFRc0UrNLWj/UlUFf022tAoWE1Jeng2VvAsT3X1fpiMeR
+GpcYw7cuKKCIrJlKzuZDPX92X8eIplzaPrvlG+yPai+Bp6ehPpmVMyxvMul02kC2
+qEKOeLKfISvuUs/hfpZd/iA0Fs3BeUV7h+zgNrXb03L2w/DIejUuxcxL6q87oY1i
+QocDPVfd4ocesrLfAL74ZO/LNLt4dO5A3db2KwNhIjIsktlVSfcvAEhqWSsUYIoc
+yv9mdvY=
+-----END CERTIFICATE-----
+)PEM";
+`;
+    }
+
+    // mqtt.cpp: cliente TLS do Wi-Fi + rede de seguranca (volta para o plano se o TLS falhar).
+    _mqttTlsCore() {
+        return `
+// ---- MQTT com TLS (NEXON-222) ----
+// Pelo Wi-Fi o MQTT usa TLS na MQTT_PORT_TLS com a CA fixada (sem setInsecure); pela Ethernet
+// (W5500, sem TLS) segue o cliente plano na MQTT_PORT. Rede de seguranca (nunca derrubar TON
+// em campo): o TLS falhou MQTT_TLS_MAX_FAILS vezes seguidas (handshake, relogio, heap) ->
+// volta para o cliente plano na MQTT_PORT e tenta o TLS de novo depois de MQTT_TLS_RETRY_MS
+// (uma tentativa so) ou no proximo boot.
+#define MQTT_TLS_MAX_FAILS  3
+#define MQTT_TLS_RETRY_MS   1800000UL   // 30 min no plano antes de tentar o TLS de novo
+#define MQTT_TLS_MIN_HEAP   50000       // heap livre minimo para abrir a sessao TLS (~40 KB)
+static WiFiClientSecure _wifiTls;
+static bool _tlsOn = true;              // false = TLS desligado pela rede de seguranca
+static uint8_t _tlsFails = 0;           // falhas seguidas do TLS
+static unsigned long _tlsOffAt = 0;     // quando o TLS foi desligado
+
+// Cliente e porta do MQTT para a interface: Wi-Fi com TLS ligado = TLS; senao, plano na MQTT_PORT.
+static void _mqttTransporte(NetIf target) {
+    if (target == NET_ETH) {
+        _mqtt.setClient(eth_get_client());
+        _mqtt.setServer(MQTT_SERVER, MQTT_PORT);
+    } else if (_tlsOn) {
+        _mqtt.setClient(_wifiTls);
+        _mqtt.setServer(MQTT_SERVER, MQTT_PORT_TLS);
+    } else {
+        _mqtt.setClient(_wifiClient);
+        _mqtt.setServer(MQTT_SERVER, MQTT_PORT);
+    }
+}
+static bool _tlsAgora() { return _tlsOn && _activeIf != NET_ETH; }
+bool mqtt_tls_ativo() { return _mqtt.connected() && _tlsAgora(); }
+
+// Conexao TLS nao abriu: conta; no limite volta para o cliente plano na MQTT_PORT.
+static void _tlsFalhou(const char* motivo) {
+    _tlsFails++;
+    Serial.printf("[MQTT] TLS falhou %d/%d: %s\\n", (int)_tlsFails, MQTT_TLS_MAX_FAILS, motivo);
+    if (_tlsFails < MQTT_TLS_MAX_FAILS) return;
+    _tlsOn = false;
+    _tlsFails = 0;
+    _tlsOffAt = millis();
+    _mqttTransporte(_activeIf);
+    _reconnDelay = MQTT_RECONNECT_MS;   // reconecta logo, sem TLS
+    Serial.printf("[MQTT] TLS desligado: volta para %s:%d sem TLS, novo teste em %lu min\\n",
+                  MQTT_SERVER, MQTT_PORT, (unsigned long)(MQTT_TLS_RETRY_MS / 60000UL));
+    bb_log("mqtt tls falhou (%s), volta sem tls", motivo);
+}
+`;
+    }
+
     _genMqttCpp(spec) {
         if (!spec.wifi) {
             return `#include "mqtt.h"
@@ -2392,7 +2487,7 @@ unsigned long mqtt_conn_age_ms() { return 0xFFFFFFFFUL; }
 #include "eth.h"
 #include "config.h"
 #include <WiFi.h>
-#include <PubSubClient.h>
+${this._mqttTls(spec) ? '#include <WiFiClientSecure.h>\n' : ''}#include <PubSubClient.h>
 #include <ArduinoJson.h>
 #include <EthernetUdp.h>
 #include <esp_task_wdt.h>
@@ -2427,7 +2522,7 @@ static unsigned long _lastDrain = 0;
 static unsigned long _lastNetEval = 0;
 static bool _wasConnected = false;
 static bool _timeSynced = false;
-
+${this._mqttTls(spec) ? this._mqttTlsCore() : ''}
 // Estado do WiFi: desligado por default. Ligamos sob demanda (apenas quando Eth nao disponivel).
 // Evita logs ruidosos de AUTH_EXPIRE/NO_AP_FOUND quando o cliente so usa Eth.
 static bool _wifiStarted = false;
@@ -2573,12 +2668,13 @@ const char* mqtt_active_iface() { return _ifName(_activeIf); }
 static void _setActiveIf(NetIf target) {
     if (target == _activeIf) return;
     if (_mqtt.connected()) _mqtt.disconnect();
-    if (target == NET_ETH) {
+${this._mqttTls(spec) ? `    _mqttTransporte(target);   // MQTT_TLS: cliente e porta pela interface (Wi-Fi TLS, Ethernet plano)
+` : `    if (target == NET_ETH) {
         _mqtt.setClient(eth_get_client());
     } else {
         _mqtt.setClient(_wifiClient);
     }
-    Serial.printf("[NET] Trocando interface: %s -> %s\\n", _ifName(_activeIf), _ifName(target));
+`}    Serial.printf("[NET] Trocando interface: %s -> %s\\n", _ifName(_activeIf), _ifName(target));
     _activeIf = target;
     _wasConnected = false;
     diag_tcp_connected = (target == NET_ETH);
@@ -3018,8 +3114,13 @@ void mqtt_init(mqtt_cmd_callback_t callback) {
     Serial.printf("[MQTT] client_id (do MAC): %s\\n", MQTT_CLIENT_ID);
 
     // MQTT (PubSubClient — transport ja foi setado por _setActiveIf)
-    _mqtt.setServer(MQTT_SERVER, MQTT_PORT);
-    bool bufok = _mqtt.setBufferSize(MQTT_BUFFER_SIZE);
+${this._mqttTls(spec) ? `    // MQTT_TLS: CA fixada e tempos curtos (o padrao do handshake, 120 s, passa do watchdog)
+    _wifiTls.setCACert(MQTT_CA_PEM);
+    _wifiTls.setTimeout(8);              // s (core 2.x): conexao TCP
+    _wifiTls.setHandshakeTimeout(10);    // s
+    _mqttTransporte(_activeIf);          // cliente e porta pela interface ativa
+` : `    _mqtt.setServer(MQTT_SERVER, MQTT_PORT);
+`}    bool bufok = _mqtt.setBufferSize(MQTT_BUFFER_SIZE);
     Serial.printf("[MQTT] Buffer %d bytes: %s\\n", MQTT_BUFFER_SIZE, bufok ? "OK" : "FAIL (heap?)");
     _mqtt.setCallback(_onMessage);
     // Default PubSubClient: keepalive 15s, socket timeout 15s — apertado demais.
@@ -3105,7 +3206,20 @@ void mqtt_loop() {
         }
     }
 
-    if (_mqtt.connected()) {
+${this._mqttTls(spec) ? `    // MQTT_TLS: no plano pela rede de seguranca ha MQTT_TLS_RETRY_MS -> tenta o TLS de novo (uma vez).
+    if (!_tlsOn && millis() - _tlsOffAt > MQTT_TLS_RETRY_MS) {
+        _tlsOn = true;
+        _tlsFails = MQTT_TLS_MAX_FAILS - 1;   // falhou de novo: volta direto para o plano
+        Serial.println("[MQTT] tentando o TLS de novo");
+        if (_activeIf != NET_ETH) {
+            if (_mqtt.connected()) _mqtt.disconnect();
+            _wasConnected = false;   // troca planejada, nao conta como queda
+            _mqttTransporte(_activeIf);
+            _lastReconnect = 0;
+        }
+    }
+
+` : ''}    if (_mqtt.connected()) {
         _mqtt.loop();
         // Drena retroativo aos poucos: no maximo SD_DRAIN_BATCH msgs por SD_DRAIN_INTERVAL_MS.
         // Isto garante que tempo real + retroativo nao sobrecarregue o broker.
@@ -3131,8 +3245,16 @@ void mqtt_loop() {
     if (millis() - _lastReconnect < _reconnDelay) return;
     _lastReconnect = millis();
 
-    Serial.printf("[MQTT] Conectando a %s:%d (%s)...\\n", MQTT_SERVER, MQTT_PORT, MQTT_CLIENT_ID);
-    // Last Will em TOPIC_BASE/status (QoS 1, retained) -> sinaliza offline se cair
+${this._mqttTls(spec) ? `    const bool _viaTls = _tlsAgora();
+    if (_viaTls && ESP.getFreeHeap() < MQTT_TLS_MIN_HEAP) {   // sem heap para a sessao TLS: nem tenta
+        char m[32]; snprintf(m, sizeof(m), "heap %u", (unsigned)ESP.getFreeHeap());
+        _tlsFails = MQTT_TLS_MAX_FAILS - 1;
+        _tlsFalhou(m);
+        return;
+    }
+    Serial.printf("[MQTT] Conectando a %s:%d%s (%s)...\\n", MQTT_SERVER, _viaTls ? MQTT_PORT_TLS : MQTT_PORT, _viaTls ? " TLS" : "", MQTT_CLIENT_ID);
+` : `    Serial.printf("[MQTT] Conectando a %s:%d (%s)...\\n", MQTT_SERVER, MQTT_PORT, MQTT_CLIENT_ID);
+`}    // Last Will em TOPIC_BASE/status (QoS 1, retained) -> sinaliza offline se cair
     String willTopic = String(MQTT_TOPIC_BASE) + "/status";
     const char* willMsg = "{\\"online\\":false}";
 
@@ -3163,7 +3285,18 @@ void mqtt_loop() {
         Serial.printf("[MQTT] falha (rc=%d) - nova tentativa em %lus\\n", _mqtt.state(), (unsigned long)(_reconnDelay / 1000));
         { static unsigned long _lastFailLog = 0; if (!_lastFailLog || millis() - _lastFailLog > 600000UL) { _lastFailLog = millis(); bb_log("mqtt nao conecta rc=%d", _mqtt.state()); } }
     }
-    if (ok) {
+${this._mqttTls(spec) ? `    if (_viaTls) {
+        if (ok || _mqtt.state() > 0) {
+            _tlsFails = 0;   // o broker respondeu pelo TLS
+            if (ok) Serial.println("[MQTT] TLS ok (CA verificada)");
+        } else {
+            char err[96] = "";
+            _wifiTls.lastError(err, sizeof(err));
+            char m[128]; snprintf(m, sizeof(m), "rc=%d %s", _mqtt.state(), err);
+            _tlsFalhou(m);
+        }
+    }
+` : ''}    if (ok) {
         _reconnDelay = MQTT_RECONNECT_MS;
         Serial.println("[MQTT] Conectado!");
         _mqttConnSince = millis();
