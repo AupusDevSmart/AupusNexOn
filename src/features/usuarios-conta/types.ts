@@ -73,6 +73,22 @@ export interface NovoMembroDto {
   papel: PapelNovoMembro;
   plantaIds?: string[];
   morador?: { plantaId: string; unidadeId?: string; apartamento?: string; validade?: string };
+  /** Usuário que já existe: aceite para mudar nome/telefone em todos os proprietários dele. */
+  atualizarDados?: boolean;
+}
+
+/** Usuário já cadastrado com o e-mail digitado (NEXON-224). */
+export interface UsuarioPorEmail {
+  existe: boolean;
+  id?: string;
+  nome?: string;
+  email?: string;
+  telefone?: string | null;
+  papel?: PapelNovoMembro | null;
+  jaNaConta?: boolean;
+  outrosProprietarios?: number;
+  podeAdicionar?: boolean;
+  motivo?: string | null;
 }
 
 export interface NovoMembroResposta {
