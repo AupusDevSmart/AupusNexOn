@@ -91,6 +91,8 @@ export interface Camera {
   planta_id: string;
   agente_id: string | null;
   equipamento_id: string | null;
+  /** Equipamentos que a câmera mostra: o vídeo aparece ao comandar um deles (NEXON-219). */
+  equipamentos_vigiados?: string[];
   nome: string;
   fabricante: string | null;
   modelo: string | null;
@@ -305,6 +307,8 @@ export interface CameraDescoberta {
 
 export interface StreamCamera {
   hls_url: string;
+  /** NEXON-219: WHEP do servidor de mídia (`CAMERAS_WEBRTC=1`); o web tenta antes do HLS. */
+  webrtc_url?: string | null;
   estado: EstadoStream;
   valido_ate: string;
 }
@@ -340,6 +344,8 @@ export interface CameraPayload {
   modelo?: string | null;
   agente_id?: string | null;
   equipamento_id?: string | null;
+  /** Equipamentos que a câmera mostra (NEXON-219). */
+  equipamentos_vigiados?: string[];
   stream?: Partial<Pick<CameraStream, 'continuo' | 'transcodificar'>>;
   analise?: Partial<CameraAnalise>;
   gravacao?: Partial<GravacaoConfig>;
@@ -373,4 +379,11 @@ export interface EstadoComandoAparelho {
   resultado: { linhas?: string[]; versao?: string; de?: string; para?: string; ja_atualizado?: boolean } | null;
   criado_em: string;
   concluido_em: string | null;
+}
+
+/** NEXON-219: câmera que mostra um equipamento (`GET /cameras/do-equipamento/:equipamentoId`). */
+export interface CameraDoEquipamento {
+  id: string;
+  nome: string;
+  online: boolean;
 }

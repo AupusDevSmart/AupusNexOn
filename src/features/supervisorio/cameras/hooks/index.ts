@@ -7,3 +7,4 @@ export { limparCacheTokenMidia, obterTokenMidia, useTokenMidia } from './useToke
 export { INTERVALO_STREAM_MS, useStreamCamera } from './useStreamCamera';
 export { useAgentesCameras, useConfigCameras, useDescobertasAgentes, usePareamentosProximos, type DescobertaDoAgente } from './useConfigCameras';
 export { useEquipamentosUnidade, usePontosEquipamento, type EquipamentoResumido } from './useEquipamentosPontos';
+export { CACHE_CAMERAS_DO_EQUIPAMENTO_MS, useBuscarCameraDoEquipamento } from './useCamerasDoEquipamento';

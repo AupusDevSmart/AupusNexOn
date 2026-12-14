@@ -14,6 +14,7 @@ export const chavesCameras = {
   pareamentos: ['cameras', 'pareamentos'] as const,
   descobertas: (agenteId?: string) => ['cameras', 'descobertas', agenteId?.trim()] as const,
   stream: (cameraId?: string) => ['cameras', 'stream', cameraId?.trim()] as const,
+  doEquipamento: (equipamentoId?: string) => ['cameras', 'do-equipamento', equipamentoId?.trim()] as const,
   tokenMidia: ['cameras', 'midia-token'] as const,
   /**
    * Histórico (NEXON-108) fica FORA do prefixo `['cameras']` de propósito: invalidar a aba

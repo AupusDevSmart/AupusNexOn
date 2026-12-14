@@ -128,13 +128,13 @@ export function LinhasNx({ titulo, right, rows, children }: { titulo?: ReactNode
 }
 
 /** Cartão "Por fase": FASE | TENSÃO | CORRENTE, com o segmentado FF/FN quando há os dois. */
-export function FasesNx({ rows, ff, onFF, temToggle, nota }: {
-  rows: Array<[string, string, string]>; ff: boolean; onFF: (v: boolean) => void; temToggle: boolean; nota?: string;
+export function FasesNx({ rows, ff, onFF, temToggle, nota, titulo = 'Por fase' }: {
+  rows: Array<[string, string, string]>; ff: boolean; onFF: (v: boolean) => void; temToggle: boolean; nota?: string; titulo?: string;
 }) {
   return (
     <Bloco style={{ padding: '0 16px 4px 16px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '10px 0', minHeight: 38 }}>
-        <span style={{ fontSize: 15, fontWeight: 800 }}>Por fase</span>
+        <span style={{ fontSize: 15, fontWeight: 800 }}>{titulo}</span>
         {temToggle && <NxSeg<'FF' | 'FN'> value={ff ? 'FF' : 'FN'} onChange={(v) => onFF(v === 'FF')} options={[{ v: 'FF', label: 'FF' }, { v: 'FN', label: 'FN' }]} />}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', fontSize: 11, fontWeight: 700, color: NX.mudo, padding: '8px 0', letterSpacing: 0.4, borderTop: `1px solid ${NX.linha2}` }}>
@@ -263,7 +263,7 @@ export function GraficoNx({ equipamentoId, titulo = 'Gráfico', resumo, catalogo
     return typeof b === 'number' && dados ? b + dados.base[info(id).unit] : null;
   };
   const valorTxt = (v: number | null, u: string) => (v == null ? '—' : `${fmt(v, dec(u))}${uTxt(u)}`);
-  const rotuloEixo = (u: string) => (v: number) => { const x = v + (dados?.base[u] ?? 0); return `${fmt(x, Number.isInteger(x) ? 0 : dec(u))}${uTxt(u)}`; };
+  const rotuloEixo = (u: string) => (v: number) => { const x0 = v + (dados?.base[u] ?? 0); const x = Math.abs(x0) < 0.5 / 10 ** dec(u) ? 0 : x0; return `${fmt(x, Number.isInteger(x) ? 0 : dec(u))}${uTxt(u)}`; };
   const ultima = dados && !dados.vazio ? dados.linhas[dados.linhas.length - 1] : null;
 
   const toggle = (id: string) => setSel((s0) => {

@@ -6,6 +6,7 @@ import type {
   InstalacaoPc,
   Camera,
   CameraDescoberta,
+  CameraDoEquipamento,
   CameraEvento,
   CameraPayload,
   ConfigCameras,
@@ -77,6 +78,12 @@ export const CamerasService = {
 
   async excluir(id: string): Promise<void> {
     await api.delete(`/cameras/${id.trim()}`);
+  },
+
+  /** NEXON-219: câmeras que mostram o equipamento (vídeo no diálogo de comando do DJ). */
+  async getDoEquipamento(equipamentoId: string): Promise<CameraDoEquipamento[]> {
+    const { data } = await api.get(`/cameras/do-equipamento/${equipamentoId.trim()}`);
+    return lista<CameraDoEquipamento>(data);
   },
 
   /** Pede o vídeo ao vivo; marca a câmera como assistida por 90 s. Repetir a cada 60 s. */

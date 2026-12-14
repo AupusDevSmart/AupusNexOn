@@ -1,15 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { toast } from 'sonner';
+import { Activity } from 'lucide-react';
 import { api } from '@/config/api';
 import { acionarPontoApi } from '@/services/acionar-ponto.services';
 import { useUserStore } from '@/store/useUserStore';
-import type { CustosEnergiaResponseDto } from '@/types/dtos/custos-energia-dto';
+import { PainelOscilografias } from '@/features/oscilografias/PainelOscilografias';
+import { useOscilografiasResumo } from '@/features/oscilografias/useOscilografiasResumo';
+import { useBuscarCameraDoEquipamento } from '@/features/supervisorio/cameras/hooks/useCamerasDoEquipamento';
+import type { CameraDoEquipamento } from '@/features/supervisorio/cameras/types';
 import { SsuOperacao } from './sheets/MedidorSheet';
-import { NX, s, NxShell, NxDialog, NxDialogHead, NxDialogButtons, type NxTone } from './sheets/nxMock';
-import { linhasPosto, brl } from './sheets/equipUi';
+import { NX, NX_MONO, s, NxShell, NxDialog, NxDialogButtons, NxTabsLinha, type NxTone } from './sheets/nxMock';
 import { HistoricoEventosCard } from '@/features/historico-eventos/HistoricoEventosCard';
-import { OscilografiasCard } from './sheets/OscilografiasCard';
-import { Bloco, Rotulo, RotulosUnifilar, StatusNx, Exclama, LinhasNx, FasesNx, Duas, Coluna, GraficoNx, type GrupoGrandezaNx, type LinhaNx } from './sheets/InversorSheet';
+import { Bloco, Rotulo, RotulosUnifilar, Exclama, LinhasNx, Duas, Coluna } from './sheets/InversorSheet';
+import { GraficoFluxoDJ } from './disjuntor/GraficoFluxoDJ';
+import { DialogoComandoCamera, TEMPO_LIMITE_COMANDO_S } from './disjuntor/DialogoComandoCamera';
 
 /**
  * Modal do DJ no web — tela "Equipamento · DJ UBS" do app (NEXON-5) adaptada ao
@@ -18,9 +22,14 @@ import { Bloco, Rotulo, RotulosUnifilar, StatusNx, Exclama, LinhasNx, FasesNx, D
  *   - GET /iot/disjuntor/:id/scs-bundle  (declaração + PM + fonte de status + comandos)
  *   - GET /equipamentos/:pmId/dados/atual  (telemetria do PM associado — medição 'pm')
  *   - GET /equipamentos/:releId/dados/atual (status aberto/fechado via relé; medição 'ied')
- *   - GET /equipamentos-dados/:pmId/custos-energia?periodo=dia (consumo/custo de hoje)
+ *   - GET /equipamentos-dados/:pmId/fluxo (gráfico consumida × injetada, NEXON-219)
+ *   - GET /cameras/do-equipamento/:id (vídeo no diálogo de Abrir/Fechar, NEXON-219)
  * Comando: POST /equipamentos/:id/pontos/:pontoId/acionar — o ponto Abrir/Fechar vem
  * de `comandos` (ton_bo), sempre com o diálogo "Abrir/Fechar <DJ>?".
+ *
+ * Layout (NEXON-219, mockup web-modal): esquerda = Proteção atuada (só com proteção/86) →
+ * Posição · Comando · Mola (três colunas) → botão de comando → Fase (FF | FN); direita = Potência;
+ * largura total = Gráfico → Histórico de eventos (compacto). Oscilografias pelo ícone do cabeçalho.
  */
 interface Bundle {
   equipamento: { id: string; nome: string | null; tipo?: string | null };
@@ -36,26 +45,12 @@ interface Bundle {
 }
 
 type Telemetria = Record<string, unknown>;
-type CustosHoje = Partial<CustosEnergiaResponseDto>;
 
-/** Consumo/custo de HOJE do PM — mesmo cálculo da Gestão de Energia. */
-function useCustosHoje(pmId?: string | null) {
-  const [c, setC] = useState<CustosHoje | null>(null);
-  useEffect(() => {
-    if (!pmId) { setC(null); return; }
-    let vivo = true;
-    const d = new Date();
-    const data = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const load = () =>
-      api.get(`/equipamentos-dados/${pmId.trim()}/custos-energia`, { params: { periodo: 'dia', data } })
-        .then((r) => { if (vivo) setC((r?.data?.data ?? r?.data ?? null) as CustosHoje); })
-        .catch(() => { if (vivo) setC(null); });
-    load();
-    const t = setInterval(load, 300000);
-    return () => { vivo = false; clearInterval(t); };
-  }, [pmId]);
-  return c;
-}
+/** Diálogo com câmera: espera do relé até a posição nova (NEXON-219). */
+const ESPERA_POSICAO_MS = TEMPO_LIMITE_COMANDO_S * 1000;
+/** Depois de «confirmado pelo equipamento», o diálogo com câmera fecha sozinho. */
+const FECHA_CONCLUIDO_MS = 2_000;
+const POLL_POSICAO_MS = 1_000;
 
 /** created_at vem sem fuso (UTC) → Date local. */
 const dataUtc = (iso?: string | null) => {
@@ -116,10 +111,14 @@ function protecoesAtuadas(d: Record<string, unknown> | null): Array<{ nome: stri
   return [...m].map(([nome, fases]) => ({ nome, fases: fases.sort() }));
 }
 
-const fmt = (n: unknown, d = 1) =>
-  n == null || n === '' || Number.isNaN(Number(n)) ? '—' : Number(n).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+/** Número pt-BR; abaixo de meia casa decimal vira 0 (nunca "-0,0"). */
+const fmt = (n: unknown, d = 1) => {
+  if (n == null || n === '' || Number.isNaN(Number(n))) return '—';
+  const x = Math.abs(Number(n)) < 0.5 / 10 ** d ? 0 : Number(n);
+  return x.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+};
 
-function useDados(equipamentoId?: string | null) {
+function useDados(equipamentoId?: string | null, intervaloMs = 5000) {
   const [dados, setDados] = useState<Telemetria | null>(null);
   const [ts, setTs] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
@@ -139,9 +138,10 @@ function useDados(equipamentoId?: string | null) {
         .catch(() => { if (vivo) { setDados(null); setTs(null); } });
     load();
     // 5 s: a TON publica na hora quando o estado do DJ/seletora muda — o sheet acompanha rápido.
-    const t = setInterval(load, 5000);
+    // 1 s enquanto o diálogo com câmera espera o relé confirmar a posição (NEXON-219).
+    const t = setInterval(load, intervaloMs);
     return () => { vivo = false; clearInterval(t); };
-  }, [equipamentoId, tick]);
+  }, [equipamentoId, tick, intervaloMs]);
   return { dados, reload, ts };
 }
 
@@ -154,15 +154,70 @@ const PARAMS_DJ = [
   { key: 'fpMin', label: 'FP mínimo', faixa: '0,80 a 1,00', unit: '' },
 ];
 
+/** Coluna do cartão de status: valor em cima, rótulo embaixo (Posição · Comando · Mola) — NEXON-219. */
+function ColunaStatus({ k, v, cor, grande, primeira }: { k: string; v: ReactNode; cor?: string; grande: boolean; primeira?: boolean }) {
+  return (
+    <div style={{ flex: 1, minWidth: 0, textAlign: 'center', padding: '0 4px', ...(primeira ? {} : { borderLeft: `1px solid ${NX.borda}` }) }}>
+      {/* No celular a fonte encolhe com a tela: «Descarregada» cabe na coluna sem cortar. */}
+      <div style={{ fontWeight: 800, fontSize: grande ? 'clamp(15px, 4.2vw, 20px)' : 'clamp(14px, 3.8vw, 16px)', lineHeight: 1.25, color: cor ?? NX.texto, overflowWrap: 'anywhere' }}>{v}</div>
+      <div style={{ fontSize: grande ? 14 : 13, color: NX.mudo, marginTop: 4 }}>{k}</div>
+    </div>
+  );
+}
+
+/** Cores das fases (A azul · B cinza · C vermelho), as mesmas da oscilografia. */
+const COR_FASE_DJ = ['var(--chart-2)', 'var(--chart-fase-b)', 'var(--chart-fase-c)'];
+
+/** Cartão «Fase»: abas FF | FN e linhas bolinha + fase + tensão + corrente (números em mono). */
+function CartaoFase({ rows, ff, onFF, temToggle }: { rows: Array<[string, string, string]>; ff: boolean; onFF: (v: boolean) => void; temToggle: boolean }) {
+  return (
+    <Bloco style={{ padding: '16px 18px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 32 }}>
+        <span style={{ flex: 1, fontSize: 12, color: NX.mudo }}>Fase</span>
+        {temToggle && (
+          <NxTabsLinha<'FF' | 'FN'> label="Tipo de tensão" value={ff ? 'FF' : 'FN'} onChange={(v) => onFF(v === 'FF')}
+            options={[{ v: 'FF', label: 'FF', aria: 'Tensão entre fases' }, { v: 'FN', label: 'FN', aria: 'Tensão fase-neutro' }]} />
+        )}
+      </div>
+      <div style={{ height: 6 }} />
+      {rows.map((f, i) => (
+        <div key={f[0]} style={{ display: 'flex', alignItems: 'center', padding: '9px 0', borderTop: `1px solid ${NX.linha}`, fontSize: 14 }}>
+          <span style={{ flex: 1, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <span aria-hidden style={{ width: 7, height: 7, borderRadius: 4, background: COR_FASE_DJ[i] }} />{f[0]}
+          </span>
+          <span style={{ fontFamily: NX_MONO, minWidth: 90, textAlign: 'right', whiteSpace: 'nowrap' }}>{f[1]}</span>
+          <span style={{ fontFamily: NX_MONO, minWidth: 90, textAlign: 'right', whiteSpace: 'nowrap' }}>{f[2]}</span>
+        </div>
+      ))}
+    </Bloco>
+  );
+}
+
+/** Cartão «Potência»: título com divisor e linhas rótulo → valor que dividem a altura do cartão. */
+function CartaoPotencia({ rows }: { rows: Array<{ k: string; v: string }> }) {
+  return (
+    <Bloco style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column' }}>
+      <div style={{ fontWeight: 800, fontSize: 16, paddingBottom: 10, borderBottom: `1px solid ${NX.borda}` }}>Potência</div>
+      {rows.map((r) => (
+        <div key={r.k} style={{ flex: 1, minHeight: 40, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '8px 0', borderBottom: `1px solid ${NX.linha}`, fontSize: 15 }}>
+          <span style={{ fontWeight: 700 }}>{r.k}</span>
+          <span style={{ fontWeight: 800, textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: r.v === '—' ? NX.mudo : NX.texto }}>{r.v}</span>
+        </div>
+      ))}
+    </Bloco>
+  );
+}
+
 export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: { equipamentoId: string; onClose: () => void; onConfigurarPontos?: () => void }) {
   const [bundle, setBundle] = useState<Bundle | null>(null);
   const [loading, setLoading] = useState(true);
   const [aba, setAba] = useState('op');
   const [ff, setFf] = useState(true);
   const [ffCalc, setFfCalc] = useState(false);   // medição só com FN: FF calculada pelas FN (alternável)
-  const [custosAberto, setCustosAberto] = useState(false);
+  const [oscAberto, setOscAberto] = useState(false);
   // PER-36: sem capacidade de comandar, os botões Abrir/Fechar nem aparecem.
   const podeComandar = useUserStore((st) => st.capacidades.comandar);
+  const buscarCamera = useBuscarCameraDoEquipamento();
 
   useEffect(() => {
     let vivo = true;
@@ -174,14 +229,40 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
     return () => { vivo = false; };
   }, [equipamentoId]);
 
+  // ---- Estado do comando (declarado antes da leitura do relé: o diálogo com câmera acelera o polling) ----
+  const [confirmando, setConfirmando] = useState<Acao | null>(null);
+  const [cmdCam, setCmdCam] = useState<{ acao: 'Abrir' | 'Fechar'; camera: CameraDoEquipamento } | null>(null);
+  /** Posição confirmada pelo relé com o diálogo com câmera aberto: mostra «… confirmado pelo equipamento» e fecha. */
+  const [concluido, setConcluido] = useState<string | null>(null);
+  const cmdCamRef = useRef(cmdCam);
+  useEffect(() => { cmdCamRef.current = cmdCam; }, [cmdCam]);
+  /** Comando aceito no diálogo com câmera: espera o relé ler a posição nova (leitura posterior ao clique). */
+  const [aguardando, setAguardando] = useState<{ esperado: 'Aberto' | 'Fechado'; tsAntes: string | null } | null>(null);
+  /** Buscando a câmera do DJ antes de abrir o diálogo (por ação: Abrir não espera o Fechar). */
+  const [abrindo, setAbrindo] = useState<'Abrir' | 'Fechar' | null>(null);
+  const pedidoRef = useRef(0);
+  /** Comandos em voo, por ação: um Abrir pode sair com o Fechar ainda pendente (NEXON-219). */
+  const [enviando, setEnviando] = useState<Partial<Record<Acao, true>>>({});
+  const ocupado = !!(enviando.Abrir || enviando.Fechar || enviando.Reset);
+  /** Último comando disparado: só ele pode deixar o diálogo com câmera esperando a posição. */
+  const seqRef = useRef(0);
+  const [ultimo, setUltimo] = useState<{ ok: boolean; texto: string; t: number; acao: Acao } | null>(null);
+  // Histórico de eventos relê depois do comando e de novo quando o relé já deve ter mudado de posição.
+  const [recargaHist, setRecargaHist] = useState(0);
+  const recarregarHist = useCallback(() => setRecargaHist((n) => n + 1), []);
+
   const temPm = bundle?.scs.medicao === 'pm';
   const temIed = bundle?.scs.medicao === 'ied';
   const { dados: pmDados, ts: pmTs } = useDados(temPm ? bundle?.pm?.equipamento_id : null);
-  const custosHoje = useCustosHoje(temPm ? bundle?.pm?.equipamento_id : null);
   // Relé: fonte do status (aberto/fechado) e, na medição 'ied', das grandezas.
   const { dados: releDadosRaw, reload: reloadRele, ts: releTs } = useDados(
     (bundle?.scs.status || temIed) ? bundle?.status_fonte?.rele_equipamento_id : null,
+    // 1 s com o diálogo com câmera aberto: o intertravamento do Fechar é conferido ao vivo.
+    aguardando || cmdCam ? POLL_POSICAO_MS : 5000,
   );
+  // Oscilografias são do relé do DJ: sem relé vinculado, nem ícone nem consulta.
+  const temOsc = !!bundle?.status_fonte;
+  const { naoAnalisadas } = useOscilografiasResumo(temOsc ? equipamentoId : null);
 
   // Leitura do relé velha (TON/relé offline): não mostra a última posição como se fosse agora.
   const releTsD = dataUtc(releTs);
@@ -196,6 +277,7 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
     return null;
   })();
   // Bloqueio 86 do painel pelo RL2 do relé (`lib_86`): 1 = RL2 atuado = LIBERADO; 0 = BLOQUEADO.
+  // Sempre da leitura do relé (nada otimista): o cartão só some quando o relé confirma o rearme.
   const bloq86 = releDados?.lib_86 != null && !Number(releDados.lib_86);
   const protecoes = [
     ...(bloq86 ? [{ nome: 'Bloqueio do painel (86)', fases: [] as string[], txt: 'BLOQUEADO' }] : []),
@@ -224,27 +306,97 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
   const cmdFechar = useMemo(() => bundle?.comandos.find((c) => /fechar|close/i.test(c.ponto)) ?? null, [bundle]);
   // Reset do relé (URP6000 coil 48 "Reset remoto"): ponto de comando do DJ com "reset"/"rearm" no nome.
   const cmdReset = useMemo(() => bundle?.comandos.find((c) => /reset|rearm/i.test(c.ponto)) ?? null, [bundle]);
-  const [confirmando, setConfirmando] = useState<Acao | null>(null);
-  const [enviando, setEnviando] = useState<Acao | null>(null);
-  const [ultimo, setUltimo] = useState<{ ok: boolean; texto: string; t: number; acao: Acao } | null>(null);
-  // Histórico de eventos relê depois do comando e de novo quando o relé já deve ter mudado de posição.
-  const [recargaHist, setRecargaHist] = useState(0);
-  const recarregarHist = () => setRecargaHist((n) => n + 1);
 
-  const executar = async (acao: Acao) => {
+  // Seletora L/R: 'local'/'remoto' (catálogos antigos) ou 'sel_local'/'sel_remoto' (URP6000:
+  // aux da seletora nos XB, reg 0779). Com as duas em 0 a seletora está em DESLIGADO (posição 0).
+  const flag = (k: string) => (releDados?.[k] == null ? null : !!releDados[k]);
+  const local = flag('local') ?? flag('sel_local');
+  const remoto = flag('remoto') ?? flag('sel_remoto');
+  const seletoraZero = releDados?.sel_local != null && local === false && remoto === false;
+  // Sem comunicação com o relé (leitura velha ou nenhuma): a TON/relé não está respondendo e não
+  // dá pra confirmar seletora nem posição — comando (Abrir/Fechar/Reset) fica indisponível.
+  const semComunicacao = temStatus && !releDados;
+  // Intertravamento do Fechar, sempre da leitura mais recente do relé: vale no botão, no diálogo com
+  // câmera (até o Confirmar) e no envio. Abrir nunca é bloqueado por isto (NEXON-219).
+  const motivoBloqueioFechar = semComunicacao || releVelho
+    ? 'Sem comunicação com o relé: comando bloqueado até a leitura voltar.'
+    : local === true
+      ? 'Disjuntor em modo local: comando remoto bloqueado.'
+      : protecoes.length > 0 || bloq86
+        ? `${bloq86 ? '86 bloqueado' : 'Proteção atuada'}: fechamento bloqueado. Normalize a condição e faça o reset do relé antes de fechar.`
+        : seletoraZero
+          ? 'Seletora em DESLIGADO: o fechamento está bloqueado no painel (abrir continua funcionando).'
+          : null;
+  const bloqueiaFechar = motivoBloqueioFechar != null;
+
+  // Diálogo com câmera: fecha quando o relé lê a posição esperada numa leitura posterior ao clique
+  // (só se o diálogo ainda estiver mostrando esse comando — um «Abrir agora» não é fechado pelo Fechar).
+  useEffect(() => {
+    if (!aguardando || posicao !== aguardando.esperado || releTs === aguardando.tsAntes) return;
+    const acao = aguardando.esperado === 'Fechado' ? 'Fechar' : 'Abrir';
+    setAguardando(null);
+    // Diálogo ainda mostrando este comando: o estado final aparece nele (e ele fecha em ~2 s).
+    if (cmdCamRef.current?.acao === acao) {
+      setConcluido(`${ehSoft ? 'Soft-starter' : 'Disjuntor'} ${aguardando.esperado.toLowerCase()} · confirmado pelo equipamento`);
+    } else {
+      toast.success(`${nome}: ${aguardando.esperado.toLowerCase()}`, { description: 'Posição confirmada pelo relé.' });
+    }
+    recarregarHist();
+  }, [aguardando, posicao, releTs, nome, ehSoft, recarregarHist]);
+  useEffect(() => {
+    if (!concluido) return undefined;
+    const t = setTimeout(() => { setConcluido(null); setCmdCam(null); }, FECHA_CONCLUIDO_MS);
+    return () => clearTimeout(t);
+  }, [concluido]);
+  // …ou em 30 s sem a posição nova.
+  useEffect(() => {
+    if (!aguardando) return undefined;
+    const esperado = aguardando.esperado.toLowerCase();
+    const acao = aguardando.esperado === 'Fechado' ? 'Fechar' : 'Abrir';
+    const t = setTimeout(() => {
+      toast.warning('Posição não confirmada', {
+        description: `O comando foi aceito, mas o relé não leu o ${oQue} ${esperado} em ${TEMPO_LIMITE_COMANDO_S} s. Confira no local e no Histórico de eventos.`,
+      });
+      setAguardando(null);
+      setCmdCam((c) => (c?.acao === acao ? null : c));
+      recarregarHist();
+    }, ESPERA_POSICAO_MS);
+    return () => clearTimeout(t);
+  }, [aguardando, oQue, recarregarHist]);
+
+  const executar = async (acao: Acao, comCamera = false) => {
     const cmd = acao === 'Abrir' ? cmdAbrir : acao === 'Reset' ? cmdReset : cmdFechar;
-    if (!cmd || enviando) return;
-    setEnviando(acao);
+    if (!cmd || enviando[acao]) return;
+    // Abrir sai sempre, mesmo com um Fechar pendente. Fechar não sobrepõe outro comando nem espera.
+    if (acao === 'Fechar' && (ocupado || aguardando)) return;
+    if (acao === 'Reset' && ocupado) return;
+    if (acao === 'Fechar' && motivoBloqueioFechar) {
+      toast.error('Comando bloqueado por segurança', { description: motivoBloqueioFechar });
+      setConfirmando((c) => (c === acao ? null : c));
+      return;
+    }
+    const seq = ++seqRef.current;
+    // Leitura do relé no clique: a confirmação só vale com uma leitura posterior a esta.
+    const tsAntes = releTs;
+    let esperar = false;
+    setEnviando((e) => ({ ...e, [acao]: true }));
     setUltimo(null);
     try {
-      const r = await acionarPontoApi.acionar(equipamentoId, cmd.ponto_id);
+      await acionarPontoApi.acionar(equipamentoId, cmd.ponto_id);
       setUltimo({ ok: true, texto: `${acao}: comando recebido pelo equipamento`, t: Date.now(), acao });
-      toast.success(`${nome}: ${acao.toUpperCase()} executado`, {
-        description: "A posição do disjuntor é conferida no Histórico de eventos.",
-      });
-      // O relé publica a posição nova logo após a manobra — relê fora do polling.
-      [1200, 3000, 6000].forEach((ms) => setTimeout(reloadRele, ms));
-      setTimeout(recarregarHist, 6000);
+      // Um comando mais novo (ex.: «Abrir agora» com o Fechar em voo) assume o diálogo: este não espera.
+      if (comCamera && acao !== 'Reset' && seq === seqRef.current) {
+        // Diálogo continua aberto com o vídeo até o relé confirmar (polling de 1 s).
+        esperar = true;
+        setAguardando({ esperado: acao === 'Fechar' ? 'Fechado' : 'Aberto', tsAntes });
+      } else {
+        toast.success(`${nome}: ${acao.toUpperCase()} executado`, {
+          description: "A posição do disjuntor é conferida no Histórico de eventos.",
+        });
+        // O relé publica a posição nova logo após a manobra — relê fora do polling.
+        [1200, 3000, 6000].forEach((ms) => setTimeout(reloadRele, ms));
+        setTimeout(recarregarHist, 6000);
+      }
     } catch (err) {
       const e = err as { response?: { status?: number; data?: { message?: string; code?: string; error?: { message?: string; code?: string } } }; message?: string };
       const status = e?.response?.status;
@@ -262,9 +414,34 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
       toast.error(titulo, { description: desc });
     } finally {
       recarregarHist();
-      setEnviando(null);
-      setConfirmando(null);
+      setEnviando((e) => { const n = { ...e }; delete n[acao]; return n; });
+      setConfirmando((c) => (c === acao ? null : c));
+      if (!esperar) setCmdCam((c) => (c?.acao === acao ? null : c));
     }
+  };
+
+  /** Clique em Abrir/Fechar: com câmera vinculada, diálogo largo com o vídeo; sem, o diálogo pequeno. */
+  const pedirComando = async (acao: 'Abrir' | 'Fechar') => {
+    // Abrir só espera outro Abrir; nunca um Fechar pendente (busca da câmera, envio ou confirmação).
+    const barrado = acao === 'Abrir'
+      ? abrindo === 'Abrir' || !!enviando.Abrir || aguardando?.esperado === 'Aberto'
+      : !!abrindo || ocupado || !!aguardando || bloqueiaFechar;
+    if (barrado) return;
+    setConcluido(null);
+    const pedido = ++pedidoRef.current;
+    setAbrindo(acao);
+    const camera = await buscarCamera(equipamentoId).catch(() => null);
+    if (pedido !== pedidoRef.current) return; // um Abrir pedido depois assumiu
+    setAbrindo(null);
+    if (camera) setCmdCam({ acao, camera });
+    else setConfirmando(acao);
+  };
+
+  /** «Abrir agora» no diálogo com câmera enquanto o Fechar espera: sem nova confirmação (o operador está vendo). */
+  const abrirAgora = () => {
+    setConcluido(null);
+    setCmdCam((c) => (c ? { ...c, acao: 'Abrir' } : c));
+    void executar('Abrir', true);
   };
 
   // DJ sem SCS não tem o que ver/comandar — não abre o modal (fecha assim que o
@@ -281,17 +458,10 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
   const medOk = (temPm && !!bundle?.pm && !pmEhSsu) || (temIed && !!bundle?.status_fonte);
   const num = (k: string) => { const v = medDados?.[k]; return v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v); };
   const kilo = (k: string) => { const v = num(k); return v == null ? null : v / 1000; };
-  const flag = (k: string) => (releDados?.[k] == null ? null : !!releDados[k]);
-
   const pt = kilo('Pt');
   const iMax = Math.max(...['Ia', 'Ib', 'Ic'].map((k) => num(k) ?? 0));
   const In = bundle?.cadastro?.corrente_nominal_a ?? null;
-  // Seletora L/R: 'local'/'remoto' (catálogos antigos) ou 'sel_local'/'sel_remoto' (URP6000:
-  // aux da seletora nos XB, reg 0779). Com as duas em 0 a seletora está em DESLIGADO (posição 0).
-  const local = flag('local') ?? flag('sel_local');
-  const remoto = flag('remoto') ?? flag('sel_remoto');
   const mola = flag('mola_carregada');
-  const seletoraZero = releDados?.sel_local != null && local === false && remoto === false;
   const modoTxt = local === true ? 'Local' : seletoraZero ? 'Desligado' : remoto === true || local === false ? 'Remoto' : '—';
   const porComando = posicao === 'Aberto' && /abr/i.test(bundle?.manobras?.ultima_msg ?? (ultimo?.ok ? ultimo.acao : ''));
 
@@ -306,38 +476,32 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
     return { quando: d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }), ha };
   })();
   const medVelha = velha?.quando ?? null;
-  // DJ só com medição (sem posição nem comando): a coluna da esquerda ficaria só com o status.
-  const soMedicao = !temStatus && !temComando;
 
-  // Status (vocabulário do mockup: Normal / Alerta / Falha / Sem comunicação).
-  let tone: NxTone; let stLabel: string; let stText: string;
+  // Estado geral (sem pílula no cabeçalho: o texto aparece no cartão de status quando é alerta ou sem comunicação).
+  let tone: NxTone; let stText: string;
   const releHa = releVelhoMin == null ? null : releVelhoMin < 120 ? `${releVelhoMin} min` : releVelhoMin < 2880 ? `${Math.floor(releVelhoMin / 60)} h` : `${Math.floor(releVelhoMin / 1440)} dias`;
-  if (temStatus && releVelho) { tone = 'off'; stLabel = 'Sem comunicação'; stText = `Relé sem leitura há ${releHa ?? '?'}${ultimaPosVelha ? ` · última posição: ${ultimaPosVelha}` : ''}`; }
-  else if (temStatus && !releDados) { tone = 'off'; stLabel = 'Sem comunicação'; stText = bundle?.status_fonte ? 'Sem leitura do relé' : 'Nenhum relé de status vinculado'; }
-  else if (protecoes.length) { tone = 'bad'; stLabel = 'Proteção atuada'; stText = protecoes.map((p) => p.nome).join(', ') + (posicao ? ` · ${posicao}` : ''); }
-  else if (temStatus && !posicao) { tone = 'warn'; stLabel = 'Alerta'; stText = 'Posição indefinida'; }
-  else if (temStatus && mola === false && posicao === 'Aberto') { tone = 'warn'; stLabel = 'Alerta'; stText = 'Mola descarregada'; }
-  else if (temStatus) { tone = 'ok'; stLabel = 'Normal'; stText = posicao === 'Fechado' ? 'Fechado' : porComando ? 'Aberto por comando' : 'Aberto'; }
-  else if ((temPm || temIed) && !medDados && !pmEhSsu) { tone = 'off'; stLabel = 'Sem comunicação'; stText = 'Sem leitura da medição'; }
-  else if (temPm && !pmEhSsu && medVelha) { tone = 'off'; stLabel = 'Sem comunicação'; stText = `Última leitura ${medVelha}`; }
-  else { tone = 'ok'; stLabel = 'Normal'; stText = 'Posição não monitorada'; }
+  if (temStatus && releVelho) { tone = 'off'; stText = `Relé sem leitura há ${releHa ?? '?'}${ultimaPosVelha ? ` · última posição: ${ultimaPosVelha}` : ''}`; }
+  else if (temStatus && !releDados) { tone = 'off'; stText = bundle?.status_fonte ? 'Sem leitura do relé' : 'Nenhum relé de status vinculado'; }
+  else if (protecoes.length) { tone = 'bad'; stText = protecoes.map((p) => p.nome).join(', ') + (posicao ? ` · ${posicao}` : ''); }
+  else if (temStatus && !posicao) { tone = 'warn'; stText = 'Posição indefinida'; }
+  else if (temStatus && mola === false && posicao === 'Aberto') { tone = 'warn'; stText = 'Mola descarregada'; }
+  else if (temStatus) { tone = 'ok'; stText = posicao === 'Fechado' ? 'Fechado' : porComando ? 'Aberto por comando' : 'Aberto'; }
+  else if ((temPm || temIed) && !medDados && !pmEhSsu) { tone = 'off'; stText = 'Sem leitura da medição'; }
+  else if (temPm && !pmEhSsu && medVelha) { tone = 'off'; stText = `Última leitura ${medVelha}`; }
+  else { tone = 'ok'; stText = 'Posição não monitorada'; }
 
-  const fechado = posicao === 'Fechado';
-  // Sem comunicação com o relé (leitura velha ou nenhuma): a TON/relé não está respondendo e não
-  // dá pra confirmar seletora nem posição — comando (Abrir/Fechar/Reset) fica indisponível.
-  const semComunicacao = temStatus && !releDados;
-  const posCor = fechado ? NX.ok : posicao === 'Aberto' ? NX.mudo : NX.neutro;
-
-  // Comando (mockup: um botão — Abrir quando fechado, Fechar quando aberto).
-  const botoes: Acao[] = posicao === 'Fechado' ? ['Abrir'] : posicao === 'Aberto' ? ['Fechar'] : ['Abrir', 'Fechar'];
+  // Comando (mockup: um botão — Abrir quando fechado, Fechar quando aberto). Com um Fechar pendente
+  // o Abrir aparece junto: nunca fica escondido nem bloqueado pelo Fechar (NEXON-219).
+  const fecharPendente = !!enviando.Fechar || aguardando?.esperado === 'Fechado';
+  const botoes: Array<'Abrir' | 'Fechar'> = posicao === 'Fechado' ? ['Abrir'] : posicao === 'Aberto' && !fecharPendente ? ['Fechar'] : ['Abrir', 'Fechar'];
   const alimenta = bundle?.cadastro?.alimenta ?? [];
   const alvo = alimenta.length ? alimenta.join(', ') : 'A instalação';
   const plural = alimenta.length > 1;
-  const nota = confirmando === 'Reset'
-    ? 'Envia o Reset remoto ao relé (limpa bandeirolas/selo 86 já normalizados).'
-    : confirmando === 'Abrir'
+  const notaDe = (a: Acao | null | undefined) => (a === 'Reset'
+    ? 'Envia o Reset remoto ao relé (limpa bandeirolas/selo 86 já normalizados). Se a condição continuar, a proteção volta a atuar.'
+    : a === 'Abrir'
     ? `${alvo} ${plural ? 'serão desenergizados' : alimenta.length ? 'será desenergizado' : 'será desenergizada'}.`
-    : `${alvo} ${plural ? 'serão energizados' : alimenta.length ? 'será energizado' : 'será energizada'}.`;
+    : `${alvo} ${plural ? 'serão energizados' : alimenta.length ? 'será energizado' : 'será energizada'}.`);
 
   // Por fase: FF (Vab/Vbc/Vca) e FN (Va/Vb/Vc) conforme o que a medição publica.
   const temFF = ['Vab', 'Vbc', 'Vca'].some((k) => num(k) != null);
@@ -363,32 +527,19 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
     if ((fp != null && Math.abs(fp) >= 0.995) || S <= 0 || Math.abs(Q) < 0.01 * S) return 'resistivo';
     return (P ?? 0) * Q >= 0 ? 'indutivo' : 'capacitivo';
   })();
-
-  const pickN = (k: string, div = 1) => (d: Telemetria) => { const x = medicaoNormalizada(d)?.[k]; const v = Number(x); return x == null || x === '' || !Number.isFinite(v) ? null : v / div; };
-  const catalogo: GrupoGrandezaNx[] = [
-    { label: 'Potência ativa · kW', unit: 'kW', items: [{ id: 'pAt', label: 'Ativa', short: 'Ativa', pick: pickN('Pt', 1000) }] },
-    { label: 'Potência reativa · kvar', unit: 'kvar', items: [{ id: 'pRe', label: 'Reativa', short: 'Reativa', pick: pickN('Qt', 1000) }] },
-    { label: 'Corrente · A', unit: 'A', items: (['a', 'b', 'c'] as const).map((f) => ({ id: `i${f}`, label: `Fase ${f.toUpperCase()}`, short: `I ${f.toUpperCase()}`, pick: pickN(`I${f}`) })) },
-    { label: 'Tensão · V', unit: 'V', items: (temFF ? [['AB', 'Vab'], ['BC', 'Vbc'], ['CA', 'Vca']] : [['A', 'Va'], ['B', 'Vb'], ['C', 'Vc']]).map(([l, k]) => ({ id: `v${l}`, label: l, short: `V ${l}`, pick: pickN(k) })) },
-    { label: 'Fator de potência', unit: 'FP', items: [{ id: 'fp', label: 'FP', short: 'FP', pick: pickN('FPt') }] },
-    { label: 'Frequência · Hz', unit: 'Hz', items: [{ id: 'hz', label: 'Frequência', short: 'Freq.', pick: pickN('Freq') }] },
-  ];
+  // Gráfico: medidor do DJ (PM); sem PM, o relé.
   const medId = temPm ? bundle?.pm?.equipamento_id : temIed ? bundle?.status_fonte?.rele_equipamento_id : null;
 
-  const potRows: LinhaNx[] = [
+  // Mockup: Ativa · Reativa · Aparente · Fator de potência · Frequência · Corrente máxima.
+  const potRows = [
     { k: 'Ativa', v: pt != null ? `${fmt(pt, 1)} kW${pt < -0.05 ? ' · injetando' : ''}` : '—' },
     { k: 'Reativa', v: kilo('Qt') != null ? `${fmt(kilo('Qt'), 1)} kvar` : '—' },
     { k: 'Aparente', v: kilo('St') != null ? `${fmt(kilo('St'), 1)} kVA` : '—' },
-    { k: 'Fator de potência', v: num('FPt') != null ? `${fmt(Math.abs(num('FPt') as number), 2)}${naturezaFp ? ` · ${naturezaFp}` : ''}` : '—', sub: bundle?.pm_hoje?.fp_min != null ? `menor hoje ${fmt(bundle.pm_hoje.fp_min, 2)}` : undefined },
+    { k: 'Fator de potência', v: num('FPt') != null ? `${fmt(Math.abs(num('FPt') as number), 2)}${naturezaFp ? ` · ${naturezaFp}` : ''}` : '—' },
     { k: 'Frequência', v: num('Freq') != null ? `${fmt(num('Freq'), 2)} Hz` : '—' },
-    In
-      ? { k: 'Carregamento', v: `${fmt((iMax / In) * 100, 0)}%`, sub: `${fmt(iMax, 0)} A de ${fmt(In, 0)} A`, opcional: !medDados }
-      : { k: 'Corrente máxima', v: medDados ? `${fmt(iMax, 0)} A` : '—', opcional: true },
+    // Com corrente nominal no cadastro, o carregamento vai junto (sem linha a mais).
+    { k: 'Corrente máxima', v: medDados ? `${fmt(iMax, 0)} A${In ? ` · ${fmt((iMax / In) * 100, 0)}%` : ''}` : '—' },
   ];
-
-  const consumo = custosHoje?.consumo;
-  const custoOk = !!(custosHoje?.consumo && custosHoje?.custos);
-  const demandaMax = consumo?.demanda_maxima_kw ?? bundle?.pm_hoje?.pt_max_kw ?? null;
 
   const subtitulo = [bundle?.status_fonte?.rele_nome && `via ${bundle.status_fonte.rele_nome}`, bundle?.pm?.nome && `PM ${bundle.pm.nome}`].filter(Boolean).join(' · ') || (ehSoft ? 'Soft-starter' : 'Disjuntor');
 
@@ -398,22 +549,7 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
       ? `Medição declarada como IED, mas nenhum relé vinculado a este ${oQue} na Topologia.`
       : !temPm && !temIed ? `Sem medição declarada neste ${oQue}.` : null;
 
-  // Cartão "Consumida / Injetada hoje" (PM) — na coluna da medição, acima da potência.
-  const blocoEnergia = (
-                    <Bloco style={{ padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 16 }}>
-                      <div style={{ flex: 1, display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
-                        {[['Consumida', consumo?.energia_total_kwh], ['Injetada', null]].map(([k, v]) => (
-                          <span key={String(k)} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                            <span style={{ fontSize: 13, color: NX.mudo }}>{k} · hoje</span>
-                            <span style={{ fontSize: 24, lineHeight: '30px', fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: v == null ? NX.mudo : NX.texto }}>
-                              {fmt(v, 1)}<span style={{ fontSize: 14, fontWeight: 700, color: NX.mudo, marginLeft: 4 }}>kWh</span>
-                            </span>
-                          </span>
-                        ))}
-                      </div>
-                      {custosHoje?.aviso && <Exclama title={custosHoje.aviso} />}
-                    </Bloco>
-  );
+  // ---- Coluna da direita: Potência ----
   const colunaMedicao = (
     <>
       {velha && temPm && !pmEhSsu && (
@@ -425,27 +561,132 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
           </span>
         </Bloco>
       )}
-              {pmEhSsu && bundle.pm ? (
-                <Bloco style={{ padding: '4px 16px 12px 16px' }}><SsuOperacao equipamentoId={bundle.pm.equipamento_id} /></Bloco>
-              ) : notaMed || !medOk ? (
-                <Bloco style={{ padding: '14px 16px', fontSize: 13, color: NX.mudo }}>{notaMed ?? 'Sem medição.'}</Bloco>
-              ) : (
-                <>
-                  {temPm && blocoEnergia}
-                  <LinhasNx titulo="Potência" rows={potRows} />
-                </>
-              )}
+      {pmEhSsu && bundle?.pm ? (
+        <Bloco style={{ padding: '4px 16px 12px 16px' }}><SsuOperacao equipamentoId={bundle.pm.equipamento_id} /></Bloco>
+      ) : notaMed || !medOk ? (
+        <Bloco style={{ padding: '14px 16px', fontSize: 13, color: NX.mudo }}>{notaMed ?? 'Sem medição.'}</Bloco>
+      ) : (
+        <CartaoPotencia rows={potRows} />
+      )}
     </>
   );
-  // DJ só com medição (sem status/comando): status em cima e a medição embaixo, em largura total —
-  // em duas colunas o cartão de energia esticava até a altura da potência.
-  const umaColuna = soMedicao;
+
+  // ---- Coluna da esquerda ----
+  // (a) Proteção atuada: só com proteção ativa ou 86 bloqueado — bolinha, título, «Sobretensão (59) · Aberto», Reset.
+  const fasesProt = protecoes.flatMap((p) => p.fases);
+  const textoProtecao = [protecoes.map((p) => p.nome).join(', '), posicao].filter(Boolean).join(' · ');
+  const resetBloqueado = !!cmdReset && !bundle?.reset_remoto_liberado;
+  const resetOff = resetBloqueado || ocupado || semComunicacao;
+  const cartaoProtecao = protecoes.length > 0 ? (
+    <Bloco style={{ padding: '8px 10px 8px 18px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, flexWrap: 'wrap' }}>
+        <span aria-hidden style={{ width: 10, height: 10, borderRadius: 5, background: NX.bad, flex: 'none' }} />
+        <span style={{ fontWeight: 800, fontSize: 16, color: NX.bad, whiteSpace: 'nowrap' }}>Proteção atuada</span>
+        <span title={fasesProt.length ? `Fase ${[...new Set(fasesProt)].join(', ')}` : undefined}
+          style={{ flex: 1, minWidth: 120, fontSize: 15, color: NX.mudo }}>{textoProtecao}</span>
+        {podeComandar && cmdReset && (
+          <button type="button" disabled={resetOff} onClick={() => setConfirmando('Reset')}
+            title={resetBloqueado ? 'Reset remoto bloqueado até a validação em campo' : undefined}
+            style={{ minHeight: 44, padding: '0 16px', borderRadius: 12, border: `1px solid ${NX.borda}`, background: NX.card, fontSize: 14, fontWeight: 800, textAlign: 'center', color: resetOff ? NX.desab : NX.texto, flex: 'none' }}>
+            {enviando.Reset ? 'Executando…' : 'Reset'}
+          </button>
+        )}
+      </div>
+      {podeComandar && resetBloqueado && (
+        <span style={{ fontSize: 12, color: NX.mudo, paddingBottom: 4 }}>Por segurança, o reset remoto do relé está bloqueado até a validação em campo. Faça o reset no painel do relé.</span>
+      )}
+      {podeComandar && !cmdReset && (
+        <span style={{ fontSize: 12, color: NX.mudo, paddingBottom: 4 }}>
+          Para resetar daqui: crie um ponto de comando “Reset” neste {oQue} e vincule em Configurar I/O do relé → “Resetar LEDs” (Reset remoto).
+        </span>
+      )}
+    </Bloco>
+  ) : null;
+
+  // (b) Status: Posição · Comando · Mola em três colunas (mais alto quando não há o cartão de proteção).
+  const statusGrande = !cartaoProtecao;
+  const notaStatus = !cartaoProtecao && tone === 'off' ? stText : null;
+  const cartaoStatus = temStatus ? (
+    <Bloco style={{ padding: statusGrande ? '40px 8px 32px' : '14px 8px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center' }}>
+        <ColunaStatus primeira grande={statusGrande} k="Posição" v={posicao ?? (ultimaPosVelha ? `${ultimaPosVelha}?` : '—')}
+          cor={posicao ? undefined : NX.mudo} />
+        <ColunaStatus grande={statusGrande} k="Comando" v={modoTxt} cor={local === true ? NX.warn : modoTxt === '—' ? NX.mudo : undefined} />
+        <ColunaStatus grande={statusGrande} k="Mola" v={mola == null ? '—' : mola ? 'Carregada' : 'Descarregada'} cor={mola == null ? NX.mudo : mola ? undefined : NX.warn} />
+      </div>
+      {notaStatus && <span style={{ fontSize: 12, color: NX.mudo, textAlign: 'center', padding: '0 8px' }}>{notaStatus}</span>}
+    </Bloco>
+  ) : null;
+
+  // (c) Botão de comando, largura toda: bloqueado «Bloqueio (86)» cinza; aberto «Fechar» verde cheio;
+  // fechado «Abrir» contornado (navy). 86 bloqueado fica cinza até o relé confirmar o rearme.
+  const estiloCmd = (tipo: 'fechar' | 'abrir' | 'off'): CSSProperties => ({
+    ...s.cmd(tipo === 'off' ? 'busy' : 'primary'), borderRadius: 14, fontSize: 17,
+    ...(tipo === 'abrir' ? { background: NX.card, border: `1.5px solid ${NX.texto}`, color: NX.texto } : {}),
+    ...(tipo === 'off' ? { cursor: 'not-allowed' } : {}),
+  });
+  const blocoComando = temComando && podeComandar ? (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {semComunicacao ? (
+        <button type="button" disabled style={estiloCmd('off')}>Comando indisponível</button>
+      ) : local === true ? (
+        <button type="button" disabled style={estiloCmd('off')}>Modo local</button>
+      ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${botoes.length}, minmax(0, 1fr))`, gap: 8 }}>
+          {botoes.map((b) => {
+            const c = b === 'Abrir' ? cmdAbrir : cmdFechar;
+            const bloqueio86 = b === 'Fechar' && bloq86;
+            // Seletora em DESLIGADO (0): o painel corta o circuito de fechar — o relé aceitaria o
+            // coil e diria "sucesso" sem nada acontecer. Abrir segue liberado (trip não passa pela seletora).
+            // 86 bloqueado (RL2 caído) ou qualquer proteção atuada: nunca fecha (NEXON-217; a API também recusa).
+            // Abrir só espera outro Abrir: um Fechar pendente nunca o bloqueia (NEXON-219).
+            const executandoB = b === 'Abrir' ? !!enviando.Abrir || aguardando?.esperado === 'Aberto' : fecharPendente;
+            const off = b === 'Abrir'
+              ? !c || executandoB || abrindo === 'Abrir'
+              : !c || ocupado || !!abrindo || !!aguardando || bloqueiaFechar;
+            return (
+              <button key={b} type="button" disabled={off} onClick={() => void pedirComando(b)}
+                style={estiloCmd(off ? 'off' : b === 'Abrir' ? 'abrir' : 'fechar')}>
+                {bloqueio86 ? 'Bloqueio (86)' : executandoB ? 'Executando…' : b}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {semComunicacao && <span style={{ fontSize: 12, color: NX.mudo, textAlign: 'center' }}>Sem comunicação com o relé: comando bloqueado até a leitura voltar.</span>}
+      {local === true && !semComunicacao && <span style={{ fontSize: 12, color: NX.mudo, textAlign: 'center' }}>Disjuntor em modo local: comando remoto bloqueado.</span>}
+      {seletoraZero && !semComunicacao && <span style={{ fontSize: 12, color: NX.mudo, textAlign: 'center' }}>Seletora em DESLIGADO: o fechamento está bloqueado no painel (abrir continua funcionando).</span>}
+    </div>
+  ) : null;
+
+  // (d) Grandezas por fase (FF | FN).
+  // FF calculada das FN já vem marcada com «≈» no valor.
+  const blocoFases = medOk && bundle ? (
+    <CartaoFase rows={fases} ff={mostraFF} onFF={temFF ? setFf : setFfCalc} temToggle={temFN} />
+  ) : null;
+  const temEsquerda = !!(cartaoProtecao || cartaoStatus || blocoComando || blocoFases);
+
+  const resumoGrafico = pt != null ? (velha && temPm ? `${fmt(pt, 1)} kW em ${velha.quando}` : `${fmt(pt, 1)} kW agora`) : undefined;
+  const esperadoCam = cmdCam ? (cmdCam.acao === 'Fechar' ? 'Fechado' : 'Aberto') : null;
+  const executandoCam = !!cmdCam && (!!enviando[cmdCam.acao] || aguardando?.esperado === esperadoCam);
+  const enviandoConfirmando = !!confirmando && !!enviando[confirmando];
 
   return (
     <NxShell
+      className="nx-lexend"
       title={nome}
       subtitle={subtitulo}
-      right={<span style={s.pill(tone)}><span style={s.pillDot(tone)} />{stLabel}</span>}
+      right={temOsc ? (
+        // Mockup: só ícones no cabeçalho (oscilografias com bolinha vermelha, engrenagem, fechar).
+        <button type="button" onClick={() => setOscAberto(true)} title="Oscilografias"
+          aria-label={naoAnalisadas > 0 ? `Oscilografias · ${naoAnalisadas} não analisada${naoAnalisadas > 1 ? 's' : ''}` : 'Oscilografias'}
+          style={{ position: 'relative', width: 32, height: 32, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none', color: NX.mudo }}>
+          <Activity size={20} strokeWidth={1.8} aria-hidden />
+          {naoAnalisadas > 0 && (
+            <span aria-hidden style={{ position: 'absolute', top: 3, right: 2, width: 8, height: 8, borderRadius: 4, background: NX.bad, boxShadow: `0 0 0 2px ${NX.fundo}` }} />
+          )}
+        </button>
+      ) : undefined}
       tabs={[{ key: 'op', label: 'Operação' }, { key: 'cfg', label: 'Configuração' }]}
       tab={aba}
       onTab={setAba}
@@ -485,173 +726,59 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
           <span style={{ fontSize: 12, color: NX.mudo, marginTop: 6 }}>Comando, status e medição vêm dos pontos ligados às BO/BI da TON e do PM/relé associado (edição do equipamento no unifilar → Configurações SCS).</span>
         </div>
       ) : (
-        <div style={{ padding: '20px 24px 28px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {umaColuna ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <StatusNx tone={tone} label={stLabel} text={stText} />
-              {colunaMedicao}
-            </div>
+        <div className="px-4 pb-6 pt-4 min-[640px]:px-6 min-[640px]:pb-7 min-[640px]:pt-5" style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
+          {temEsquerda ? (
+            <Duas>
+              <Coluna>
+                {cartaoProtecao}
+                {cartaoStatus}
+                {blocoComando}
+                {blocoFases}
+              </Coluna>
+              <Coluna>
+                {colunaMedicao}
+              </Coluna>
+            </Duas>
           ) : (
-          <Duas>
-            <Coluna>
-              <StatusNx tone={tone} label={stLabel} text={stText} />
-              {temStatus && (
-                <Bloco style={{ padding: '14px 0', display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-                    <span style={{ width: 40, height: 40, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', background: fechado ? 'rgba(46,139,71,0.12)' : 'rgba(138,143,163,0.14)' }}>
-                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={posCor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M12 3v5" /><path d="M12 21v-4" /><path d={fechado || !posicao ? 'M12 8v9' : 'M12 17l5-8'} strokeOpacity={posicao ? 1 : 0.4} />
-                      </svg>
-                    </span>
-                    <span style={{ fontSize: 16, fontWeight: 800, color: posicao ? posCor : NX.mudo }}>{posicao ?? (ultimaPosVelha ? `${ultimaPosVelha}?` : '—')}</span>
-                    <span style={{ fontSize: 12, color: NX.mudo }}>Posição</span>
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', gap: 2, borderLeft: `1px solid ${NX.linha}` }}>
-                    <span style={{ fontSize: 16, fontWeight: 800, color: local === true ? NX.warn : modoTxt === '—' ? NX.mudo : NX.texto }}>{modoTxt}</span>
-                    <span style={{ fontSize: 12, color: NX.mudo }}>Comando</span>
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', gap: 2, borderLeft: `1px solid ${NX.linha}` }}>
-                    <span style={{ fontSize: 16, fontWeight: 800, color: mola == null ? NX.mudo : mola ? NX.texto : NX.warn }}>{mola == null ? '—' : mola ? 'Carregada' : 'Descarregada'}</span>
-                    <span style={{ fontSize: 12, color: NX.mudo }}>Mola</span>
-                  </div>
-                </Bloco>
-              )}
-              {protecoes.length > 0 && (
-                <Bloco style={{ padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 8, background: 'rgba(214,40,40,0.08)', borderColor: 'rgba(214,40,40,0.45)' }}>
-                  <span style={{ fontSize: 13, fontWeight: 800, color: NX.bad }}>Proteções atuadas no relé</span>
-                  {protecoes.map((p) => (
-                    <span key={p.nome} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 14 }}>
-                      <b>{p.nome}</b>
-                      <span style={{ color: NX.mudo, fontVariantNumeric: 'tabular-nums' }}>{p.txt ?? (p.fases.length ? `Fase ${p.fases.join(', ')}` : 'atuada')}</span>
-                    </span>
-                  ))}
-                  {podeComandar && (cmdReset && !bundle?.reset_remoto_liberado ? (
-                    <>
-                      <button type="button" disabled style={s.cmd('busy')}>Reset remoto bloqueado</button>
-                      <span style={{ fontSize: 12, color: NX.mudo }}>Por segurança, o reset remoto do relé está bloqueado até a validação em campo. Faça o reset no painel do relé.</span>
-                    </>
-                  ) : cmdReset ? (
-                    <button type="button" disabled={!!enviando} onClick={() => setConfirmando('Reset')} style={s.cmd(enviando ? 'busy' : 'outline')}>
-                      {enviando === 'Reset' ? 'Executando…' : 'Reset do relé'}
-                    </button>
-                  ) : (
-                    <span style={{ fontSize: 12, color: NX.mudo }}>
-                      Para resetar daqui: crie um ponto de comando “Reset” neste {oQue} e vincule em Configurar I/O do relé → “Resetar LEDs” (Reset remoto).
-                    </span>
-                  ))}
-                  <span style={{ fontSize: 12, color: NX.mudo }}>
-                    O reset só limpa o que já normalizou — se a condição continuar (ex.: tensão ainda abaixo do ajuste do 27), a proteção volta a atuar.
-                  </span>
-                </Bloco>
-              )}
-              {temComando && podeComandar && (
-                <>
-                  {semComunicacao ? (
-                    <button type="button" disabled style={s.cmd('busy')}>Comando indisponível</button>
-                  ) : local === true ? (
-                    <button type="button" disabled style={s.cmd('busy')}>Modo local</button>
-                  ) : (
-                    <div style={{ display: 'grid', gridTemplateColumns: `repeat(${botoes.length}, minmax(0, 1fr))`, gap: 8 }}>
-                      {botoes.map((b) => {
-                        const c = b === 'Abrir' ? cmdAbrir : cmdFechar;
-                        // Seletora em DESLIGADO (0): o painel corta o circuito de fechar — o relé aceitaria o
-                        // coil e diria "sucesso" sem nada acontecer. Abrir segue liberado (trip não passa pela seletora).
-                        // 86 bloqueado (RL2 caído) ou qualquer proteção atuada: nunca fecha (NEXON-217; a API também recusa).
-                        const off = !c || !!enviando || (b === 'Fechar' && (seletoraZero || protecoes.length > 0));
-                        return (
-                          <button key={b} type="button" disabled={off} onClick={() => setConfirmando(b)}
-                            style={s.cmd(off ? 'busy' : b === 'Abrir' ? 'outline' : 'primary')}>
-                            {enviando ? 'Executando…' : b}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                  {semComunicacao && <span style={{ fontSize: 12, color: NX.mudo, textAlign: 'center' }}>Sem comunicação com o relé: comando bloqueado até a leitura voltar.</span>}
-                  {local === true && !semComunicacao && <span style={{ fontSize: 12, color: NX.mudo, textAlign: 'center' }}>Disjuntor em modo local: comando remoto bloqueado.</span>}
-                  {protecoes.length > 0 && !semComunicacao && local !== true && <span style={{ fontSize: 12, color: NX.bad, textAlign: 'center', fontWeight: 700 }}>{bloq86 ? '86 bloqueado' : 'Proteção atuada'}: fechamento bloqueado. Normalize a condição e faça o reset do relé antes de fechar.</span>}
-                  {seletoraZero && !semComunicacao && <span style={{ fontSize: 12, color: NX.mudo, textAlign: 'center' }}>Seletora em DESLIGADO: o fechamento está bloqueado no painel (abrir continua funcionando).</span>}
-                  {ultimo && <span style={{ fontSize: 12, fontWeight: 700, color: ultimo.ok ? NX.ok : NX.bad }}>{ultimo.texto}</span>}
-                </>
-              )}
-            </Coluna>
-            <Coluna>
-              {colunaMedicao}
-            </Coluna>
-          </Duas>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>{colunaMedicao}</div>
           )}
 
-          {medOk && temPm && (
-            <button type="button" onClick={() => setCustosAberto(true)}
-              className="grid grid-cols-1 min-[760px]:grid-cols-3"
-              style={{ ...s.card, width: '100%', boxSizing: 'border-box', alignItems: 'center', minHeight: 76, padding: '8px 0' }}>
-              <span style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '4px 20px', minWidth: 0 }}>
-                <span style={{ fontSize: 13, color: NX.mudo, whiteSpace: 'nowrap' }}>Valor da energia hoje</span>
-                <span style={{ fontSize: 22, fontWeight: 800, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{brl(custosHoje?.custos?.custo_total)}</span>
-              </span>
-              <span style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '4px 20px', borderLeft: `1px solid ${NX.linha}`, minWidth: 0 }}>
-                <span style={{ fontSize: 13, color: NX.mudo, whiteSpace: 'nowrap' }}>Demanda máxima</span>
-                <span style={{ fontSize: 22, fontWeight: 800, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{demandaMax != null ? `${fmt(demandaMax, 1)} kW` : '—'}</span>
-              </span>
-              <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '0 20px', borderLeft: `1px solid ${NX.linha}`, height: 44, fontSize: 14, fontWeight: 800, color: NX.acao, whiteSpace: 'nowrap' }}>
-                <span>Custos por horário</span><span>›</span>
-              </span>
-            </button>
-          )}
+          {medOk && <GraficoFluxoDJ equipamentoId={medId} resumo={resumoGrafico} />}
 
-          {medOk && (
-            <GraficoNx equipamentoId={medId} catalogo={catalogo} padrao={['pAt']}
-              resumo={pt != null ? (velha && temPm ? `${fmt(pt, 1)} kW em ${velha.quando}` : `${fmt(pt, 1)} kW agora`) : undefined} />
-          )}
-
-          {/* Cartão "Cadastro" removido da visão (24/11 — pedido do usuário); segue na aba de configuração. */}
-          {medOk ? (
-            <FasesNx rows={fases} ff={mostraFF} onFF={temFF ? setFf : setFfCalc} temToggle={temFN}
-              nota={(temPm ? `PM: ${bundle.pm?.nome ?? bundle.pm?.equipamento_id}` : `IED: ${bundle.status_fonte?.rele_nome ?? bundle.status_fonte?.rele_equipamento_id}`)
-                + (mostraFF && !temFF ? ' · FF calculada pelas tensões FN' : '') + (velha && temPm ? ` · última leitura ${velha.quando}` : '')} />
-          ) : null}
-
-          <OscilografiasCard equipamentoId={equipamentoId} />
-
-          <HistoricoEventosCard equipamentoId={equipamentoId} recarga={recargaHist} />
+          <HistoricoEventosCard equipamentoId={equipamentoId} recarga={recargaHist} variante="compacta" />
         </div>
       )}
 
-      <NxDialog open={!!confirmando} onClose={() => { if (!enviando) setConfirmando(null); }} label="Confirmar comando">
+      {/* Sem câmera vinculada (ou Reset): o diálogo pequeno de sempre. */}
+      <NxDialog open={!!confirmando} onClose={() => { if (!enviandoConfirmando) setConfirmando(null); }} label="Confirmar comando" className="nx-lexend">
         <span style={{ fontSize: 18, fontWeight: 800 }}>{confirmando} {nome}?</span>
-        <span style={{ fontSize: 14, color: NX.mudo }}>{nota}</span>
+        <span style={{ fontSize: 14, color: NX.mudo }}>{notaDe(confirmando)}</span>
         <span style={{ fontSize: 13, color: NX.mudo }}>O comando vai para o equipamento real.</span>
-        <NxDialogButtons onCancel={() => setConfirmando(null)} busy={!!enviando} onConfirm={() => { if (confirmando) void executar(confirmando); }} />
+        {confirmando === 'Fechar' && motivoBloqueioFechar && !enviandoConfirmando && (
+          <span role="alert" style={{ fontSize: 13, color: NX.bad, fontWeight: 700 }}>{motivoBloqueioFechar}</span>
+        )}
+        <NxDialogButtons onCancel={() => setConfirmando(null)} busy={enviandoConfirmando}
+          disabled={confirmando === 'Fechar' && bloqueiaFechar}
+          onConfirm={() => { if (confirmando) void executar(confirmando); }} />
       </NxDialog>
 
-      <NxDialog open={custosAberto} onClose={() => setCustosAberto(false)} label="Custos por horário" width={520}>
-        <NxDialogHead title="Custos por horário" sub={`${nome} · hoje${custosHoje?.unidade?.nome ? ` · tarifa da UC ${custosHoje.unidade.nome}` : ''}`} onClose={() => setCustosAberto(false)} />
-        {!custoOk ? (
-          <span style={{ fontSize: 14, color: NX.mudo, padding: '12px 0' }}>Sem custo calculado para hoje (confira a unidade e a tarifa do PM).</span>
-        ) : (
-          <>
-            <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr 1fr 1fr', fontSize: 11, fontWeight: 700, color: NX.mudo, letterSpacing: 0.4, padding: '6px 0' }}>
-              <span>POSTO</span><span style={{ textAlign: 'right' }}>kWh</span><span style={{ textAlign: 'right' }}>R$/kWh</span><span style={{ textAlign: 'right' }}>R$</span>
-            </div>
-            {linhasPosto(custosHoje as CustosEnergiaResponseDto).map((r) => (
-              <div key={r.k} style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr 1fr 1fr', fontSize: 14, padding: '8px 0', borderTop: `1px solid ${NX.linha}` }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span className={`w-2.5 h-2.5 rounded-[3px] ${r.cor}`} />{r.k}</span>
-                <span style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{fmt(r.kwh, 0)}</span>
-                <span style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{r.tarifa != null ? fmt(r.tarifa, 2) : '—'}</span>
-                <span style={{ textAlign: 'right', fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{brl(r.rs)}</span>
-              </div>
-            ))}
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 16, fontWeight: 800, borderTop: `2px solid ${NX.texto}`, paddingTop: 10, marginTop: 2 }}>
-              <span>Total</span><span>{brl(custosHoje?.custos?.custo_total)}</span>
-            </div>
-            <span style={{ fontSize: 13, color: NX.mudo }}>
-              {fmt(consumo?.energia_total_kwh, 0)} kWh · demanda máxima {demandaMax != null ? `${fmt(demandaMax, 1)} kW` : '—'}
-            </span>
-          </>
-        )}
-        {custosHoje?.aviso && <span style={{ fontSize: 13, color: NX.warn }}>{custosHoje.aviso}</span>}
-        <button type="button" onClick={() => setCustosAberto(false)} style={{ height: 44, borderRadius: 12, background: NX.acao, color: '#FFFFFF', fontWeight: 800, textAlign: 'center', marginTop: 8 }}>Fechar</button>
-      </NxDialog>
+      {/* Com câmera: vídeo ao vivo + confirmação; fica aberto até o relé confirmar a posição. */}
+      <DialogoComandoCamera
+        camera={cmdCam?.camera ?? null}
+        acao={cmdCam?.acao ?? null}
+        nome={nome}
+        oQue={oQue}
+        nota={notaDe(cmdCam?.acao)}
+        executando={executandoCam}
+        concluido={concluido}
+        bloqueio={cmdCam?.acao === 'Fechar' ? motivoBloqueioFechar : null}
+        onAbrirAgora={executandoCam && cmdCam?.acao === 'Fechar' && cmdAbrir ? abrirAgora : undefined}
+        // Fechar o diálogo só para de assistir: o comando segue e o resultado chega no aviso/histórico.
+        onCancelar={() => { setCmdCam(null); setConcluido(null); }}
+        onConfirmar={() => { if (cmdCam) void executar(cmdCam.acao, true); }}
+      />
+
+      {temOsc && <PainelOscilografias equipamentoId={equipamentoId} aberto={oscAberto} onFechar={() => setOscAberto(false)} />}
     </NxShell>
   );
 }
