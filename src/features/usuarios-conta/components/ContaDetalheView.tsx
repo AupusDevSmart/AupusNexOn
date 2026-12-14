@@ -122,7 +122,7 @@ export function ContaDetalheView({ contaId, onVoltar }: Props) {
             {!!detalhe?.pode_cadastrar.length && (
               <button type="button" className="btn-minimal-primary flex-1 sm:flex-none" onClick={() => setNovoAberto(true)}>
                 <Plus className="h-4 w-4 mr-2" />
-                Novo usuário
+                Adicionar usuário
               </button>
             )}
           </>
@@ -208,7 +208,7 @@ export function ContaDetalheView({ contaId, onVoltar }: Props) {
             onCriado={(r) => {
               setNovoAberto(false);
               if (r.existente) {
-                toast({ title: 'Usuário já existia; agora também tem acesso aqui', description: r.email });
+                toast({ title: `${r.nome} agora também está neste proprietário`, description: 'Continua entrando com o mesmo e-mail e senha.' });
               } else {
                 toast({ title: 'Usuário cadastrado', description: `A senha foi enviada para ${r.email}.` });
               }

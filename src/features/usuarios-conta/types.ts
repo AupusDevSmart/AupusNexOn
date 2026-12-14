@@ -85,6 +85,10 @@ export interface UsuarioPorEmail {
   email?: string;
   telefone?: string | null;
   papel?: PapelNovoMembro | null;
+  /** Papéis em que ele pode entrar neste proprietário. */
+  papeis?: PapelNovoMembro[];
+  /** Papel que ele já tem no NexON. */
+  papelAtual?: 'proprietario' | 'admin' | 'operador' | 'morador' | null;
   jaNaConta?: boolean;
   outrosProprietarios?: number;
   podeAdicionar?: boolean;
