@@ -98,6 +98,18 @@ export function useBaixarOscilografia(equipamentoId: string) {
   return { ...m, erro, limparErro: () => setErro(null) };
 }
 
+/** «Acertar relógio do relé» — o carimbo das oscilografias vem do relógio dele. */
+export function useAcertarRelogioRele(equipamentoId: string) {
+  return useMutation({
+    mutationFn: () => OscilografiasService.acertarRelogio(equipamentoId),
+    onSuccess: (r) =>
+      toast.success(r?.agendado
+        ? 'Download em curso: o relógio do relé será acertado assim que terminar.'
+        : 'Relógio do relé acertado com a hora de Brasília.'),
+    onError: (e) => toast.error(mensagemErroSync(e, 'Não foi possível acertar o relógio do relé.')),
+  });
+}
+
 /** Exportar COMTRADE (.zip) e salvar no computador. */
 export function useExportarComtrade(id: string) {
   return useMutation({

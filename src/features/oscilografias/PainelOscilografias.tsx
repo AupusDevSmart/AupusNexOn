@@ -3,7 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { IcoX, NX, NxStyle } from '@/features/supervisorio/v2/components/sheets/nxMock';
 import { dataHora } from './formato';
-import { useBaixarOscilografia, useListaOscilografias } from './hooks';
+import { useAcertarRelogioRele, useBaixarOscilografia, useListaOscilografias } from './hooks';
+import { usePapel } from '@/store/useUserStore';
+import { isGlobal } from '@/store/papeis';
 import type { OscilografiaItem, StatusOscilografia } from './tipos';
 
 export interface PainelOscilografiasProps {
@@ -22,6 +24,8 @@ export function PainelOscilografias({ equipamentoId, aberto, onFechar }: PainelO
   const navigate = useNavigate();
   const lista = useListaOscilografias(equipamentoId, aberto);
   const baixar = useBaixarOscilografia(equipamentoId);
+  const relogio = useAcertarRelogioRele(equipamentoId);
+  const equipeAupus = isGlobal(usePapel());
   const itens = lista.data?.itens ?? [];
   const emDownload = itens.find((i) => i.status === 'baixando');
   const bloqueado = !!emDownload || baixar.isPending;
@@ -58,6 +62,20 @@ export function PainelOscilografias({ equipamentoId, aberto, onFechar }: PainelO
               <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14" />
             </svg>
           </button>
+          {equipeAupus && (
+            <button
+              type="button"
+              onClick={() => relogio.mutate()}
+              disabled={relogio.isPending}
+              aria-label="Acertar relógio do relé"
+              title="Acertar o relógio do relé com a hora de Brasília (as oscilografias usam o relógio dele)"
+              style={{ ...icone, color: relogio.isPending ? NX.desab : NX.mudo }}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" />
+              </svg>
+            </button>
+          )}
           <button type="button" aria-label="Fechar" onClick={onFechar} style={icone}>
             <IcoX size={16} />
           </button>

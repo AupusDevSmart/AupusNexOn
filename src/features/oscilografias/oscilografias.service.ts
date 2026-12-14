@@ -34,6 +34,12 @@ export const OscilografiasService = {
   },
 
   /** «Baixar nova do relé». */
+  /** Acerta o relógio do relé com a hora de Brasília (só equipe Aupus; com download em curso, fica agendado). */
+  async acertarRelogio(equipamentoId: string): Promise<{ agendado: boolean; motivo?: string }> {
+    const { data } = await api.post(`/rele-oscilografia/equipamento/${encodeURIComponent(equipamentoId.trim())}/relogio`);
+    return data?.data?.data ?? data?.data ?? data;
+  },
+
   async baixar(equipamentoId: string): Promise<{ id: string; status: 'baixando' }> {
     const { data } = await api.post('/oscilografias/baixar', { equipamento_id: equipamentoId.trim() });
     return unwrap<{ id: string; status: 'baixando' }>(data);
