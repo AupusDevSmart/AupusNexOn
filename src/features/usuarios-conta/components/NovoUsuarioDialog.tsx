@@ -239,7 +239,7 @@ export function NovoUsuarioDialog({ aberto, contaId, podeCadastrar, plantas, pap
 
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && !salvando && onFechar()}>
-      <DialogContent className="w-full max-w-[calc(100vw-2rem)] sm:max-w-lg overflow-y-auto max-h-[90dvh]">
+      <DialogContent className="w-full max-w-[calc(100vw-2rem)] sm:max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Adicionar usuário</DialogTitle>
           <DialogDescription>Comece pelo e-mail. Se a pessoa já usa o NexON, o cadastro dela vem pronto.</DialogDescription>
