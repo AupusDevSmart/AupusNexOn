@@ -999,7 +999,10 @@ static const char* _work_state_text(uint16_t s) {
 // so' por Ethernet (WiFi.mode(OFF) -> isConnected() == false -> retornava sempre falha
 // sem nem tentar conectar TCP). Agora funciona em ambas as interfaces.
 static Client* _active_tcp_client() {
-    if (eth_connected()) return &eth_get_client();
+    // Socket PROPRIO do Modbus TCP: o eth_get_client() e' o transport do MQTT. Dividir o
+    // mesmo EthernetClient fazia cada stop()/connect() do Modbus derrubar o MQTT (rc=-3 a
+    // cada ~32 s com medidor TCP mudo, NEXON-223). W5500 tem 8 sockets.
+    if (eth_connected()) return &eth_get_modbus_client();
     if (WiFi.isConnected()) return &_wifiTcpClient;
     return nullptr;
 }
@@ -4006,7 +4009,8 @@ void eth_hw_reset();          // B4: pulso no pino RST (IO14) + reinit; o DHCP r
 bool eth_link_up();           // Cabo plugado e link UP?
 bool eth_has_ip();            // Temos IP atribuido (DHCP ou estatico)?
 bool eth_check_dhcp();        // Tenta DHCP se link UP e ainda sem IP. true = temos IP no fim.
-EthernetClient& eth_get_client();
+EthernetClient& eth_get_client();         // transport do MQTT (exclusivo)
+EthernetClient& eth_get_modbus_client();  // Modbus TCP (socket proprio)
 IPAddress       eth_local_ip();
 
 // Compat antigos
@@ -4029,7 +4033,8 @@ void eth_maintain();
 static byte _mac[6];
 static bool _hwReady = false;
 static bool _hasIp   = false;
-static EthernetClient _ethClient;
+static EthernetClient _ethClient;        // MQTT
+static EthernetClient _ethModbusClient;  // Modbus TCP (NEXON-223)
 
 // Deriva MAC unico da TON a partir do eFuse (MAC WiFi base + 1).
 // Evita colisao quando mais de uma TON estao na mesma rede.
@@ -4157,6 +4162,7 @@ bool eth_check_dhcp() {
 }
 
 EthernetClient& eth_get_client() { return _ethClient; }
+EthernetClient& eth_get_modbus_client() { return _ethModbusClient; }
 
 IPAddress eth_local_ip() { return Ethernet.localIP(); }
 
