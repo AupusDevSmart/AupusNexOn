@@ -3134,12 +3134,25 @@ void mqtt_loop() {
     const char* willMsg = "{\\"online\\":false}";
 
     bool ok;
-    if (strlen(MQTT_USER) > 0) {
+    // Usuario/senha proprios da TON (NEXON-208, a API grava no config.h ao compilar).
+    // Broker recusou a senha (credencial ainda nao chegou nele)? Tenta anonimo na proxima,
+    // enquanto o broker aceitar; recusou o anonimo, volta para a senha.
+    static bool _mqttAnon = false;
+    const bool _comSenha = strlen(MQTT_USER) > 0 && !_mqttAnon;
+    if (_comSenha) {
         ok = _mqtt.connect(MQTT_CLIENT_ID, MQTT_USER, MQTT_PASS,
                            willTopic.c_str(), 1, true, willMsg);
     } else {
         ok = _mqtt.connect(MQTT_CLIENT_ID, nullptr, nullptr,
                            willTopic.c_str(), 1, true, willMsg);
+    }
+    if (strlen(MQTT_USER) > 0) {
+        if (!ok && (_mqtt.state() == MQTT_CONNECT_BAD_CREDENTIALS || _mqtt.state() == MQTT_CONNECT_UNAUTHORIZED)) {
+            _mqttAnon = !_mqttAnon;
+            bb_log("mqtt recusou %s rc=%d", _comSenha ? "senha" : "anonimo", _mqtt.state());
+        } else if (ok && !_comSenha) {
+            _mqttAnon = false;  // entrou anonimo: na proxima reconexao tenta a senha primeiro
+        }
     }
 
     if (!ok) {
