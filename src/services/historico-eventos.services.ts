@@ -11,6 +11,8 @@ export type TomPasso = 'ok' | 'alerta' | 'erro';
 export type ConfirmacaoEvento = 'confirmado' | 'confirmado_atrasado' | 'sem_confirmacao';
 export type CriticidadeEvento = 'alta' | 'media';
 export type CategoriaEvento = 'comando' | 'parada_automatica' | 'alarme' | 'energia' | 'painel' | 'comunicacao';
+/** NEXON-219: cor da bolinha da linha — trip vermelho, DJ fechado verde, falta de energia amarelo, demais cinza. */
+export type MarcadorEvento = 'erro' | 'ok' | 'alerta' | 'neutro';
 
 export interface PassoEvento {
   em: string;
@@ -34,7 +36,15 @@ export interface EventoHistorico {
   criticidade: CriticidadeEvento | null;
   linha_do_tempo: PassoEvento[];
   resumo: Array<{ rotulo: string; valor: string }> | null;
-  chamado: { id: string; numero: number | null; titulo: string | null; status: string | null } | null;
+  chamado: {
+    id: string; numero: number | null; titulo: string | null; status: string | null;
+    /** NEXON-219: protocolo da concessionária (falta de energia), quando houver. */
+    protocolo?: string | null;
+  } | null;
+  /** NEXON-219: cor da bolinha (API nova; ausente na antiga → deriva da etiqueta). */
+  marcador?: MarcadorEvento | null;
+  /** NEXON-219: oscilografia ligada ao trip, quando houver. */
+  oscilografia_id?: string | null;
 }
 
 export interface PaginaEventos {

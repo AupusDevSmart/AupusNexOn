@@ -1,6 +1,6 @@
 import type { Tom } from '@/core/components/common/padrao';
 import type {
-  ConfirmacaoEvento, CriticidadeEvento, EventoHistorico, TomEtiqueta, TomPasso,
+  ConfirmacaoEvento, CriticidadeEvento, EventoHistorico, MarcadorEvento, TomEtiqueta, TomPasso,
 } from '@/services/historico-eventos.services';
 
 /**
@@ -32,6 +32,16 @@ export function tomDoEvento(e: Pick<EventoHistorico, 'etiqueta' | 'criticidade'>
   if (e.criticidade === 'alta') return 'perigo';
   if (e.criticidade === 'media') return 'aviso';
   return 'neutro';
+}
+
+/** NEXON-219: cor da bolinha da linha compacta (modal do DJ) pelo `marcador` da API. */
+export const TOM_MARCADOR: Record<MarcadorEvento, Tom> = { erro: 'perigo', ok: 'sucesso', alerta: 'aviso', neutro: 'neutro' };
+
+/** `marcador` da API; na API antiga (sem o campo) sai da cor do evento. */
+export function tomDoMarcador(e: Pick<EventoHistorico, 'marcador' | 'etiqueta' | 'criticidade'>): Tom {
+  if (e.marcador && TOM_MARCADOR[e.marcador]) return TOM_MARCADOR[e.marcador];
+  const t = tomDoEvento(e);
+  return t === 'info' ? 'neutro' : t;
 }
 
 export interface Selo {

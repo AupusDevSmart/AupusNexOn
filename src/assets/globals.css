@@ -127,6 +127,15 @@
     --chart-3: #B87400;
     --chart-4: #7C5CE6;
     --chart-5: #0C8794;
+    /* Fases e faixas da oscilografia (NEXON-219, ADR 0013): A = --chart-2 azul, B cinza, C vermelho */
+    --chart-fase-b: #6B7086;
+    --chart-fase-c: #D33A3A;
+    --chart-fase-n: #161633;
+    --chart-faixa-pre: rgba(61, 139, 34, 0.08);
+    --chart-faixa-falta: rgba(211, 58, 58, 0.09);
+    --chart-faixa-aberto: rgba(107, 112, 134, 0.12);
+    --chart-cursor-2: #7C5CE6;
+    --chart-selecao: rgba(47, 111, 237, 0.14);
 
     --sidebar-background: 0 0% 100%;
     --sidebar-foreground: 240 40% 14%;
@@ -280,6 +289,14 @@
     --chart-3: #F5B132;
     --chart-4: #A78BFA;
     --chart-5: #2FC4D2;
+    --chart-fase-b: #B4B7CC;
+    --chart-fase-c: #FF6E6E;
+    --chart-fase-n: #ECECF5;
+    --chart-faixa-pre: rgba(112, 192, 75, 0.08);
+    --chart-faixa-falta: rgba(255, 110, 110, 0.10);
+    --chart-faixa-aberto: rgba(180, 183, 204, 0.09);
+    --chart-cursor-2: #A78BFA;
+    --chart-selecao: rgba(91, 155, 255, 0.18);
 
     --sidebar-background: 240 45% 9%;
     --sidebar-foreground: 0 0% 100%;

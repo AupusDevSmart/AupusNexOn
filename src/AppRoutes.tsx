@@ -127,6 +127,9 @@ const HistoricoEventosPage = lazy(() =>
   }))
 );
 
+// NEXON-219: análise do trip (oscilografia do relé)
+const AnaliseTripPage = lazy(() => import("@/features/oscilografias/AnaliseTripPage"));
+
 const RelatoriosPage = lazy(() => import("@/features/relatorios/RelatoriosPage"));
 // NEXON-33: folhas A4 do relatório de operação, sem o layout do app, para "Salvar como PDF".
 const ImprimirRelatorioOperacaoPage = lazy(() => import("@/features/relatorios/operacao/ImprimirRelatorioOperacaoPage"));
@@ -336,6 +339,16 @@ export const appRoutes = createBrowserRouter(comErroDeRota([
           <FeatureWrapper feature="supervisorio">
             <Suspense fallback={<SinopticoSkeleton />}>
               <SinopticoPage />
+            </Suspense>
+          </FeatureWrapper>
+        ),
+      },
+      {
+        path: "supervisorio/analise-trip/:id",
+        element: (
+          <FeatureWrapper feature="supervisorio">
+            <Suspense fallback={<PaginaSkeleton />}>
+              <AnaliseTripPage />
             </Suspense>
           </FeatureWrapper>
         ),

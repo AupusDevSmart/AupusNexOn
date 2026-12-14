@@ -35,11 +35,14 @@ export const NX = {
 } as const;
 
 export const NX_FONT = 'Nunito, system-ui, sans-serif';
+/** Números de medição (tensão, corrente, hora) em fonte de largura fixa. */
+export const NX_MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
 /** Variáveis do tema (claro = mockup; escuro = mesma hierarquia na paleta Aupus). */
 export const NX_CSS = `
 .nx-eq{--nx-fundo:#F1F2F6;--nx-card:#FFFFFF;--nx-texto:#1A1D3A;--nx-mudo:#6B6F86;--nx-borda:#DCDFE7;--nx-linha:#EEF0F4;--nx-linha2:#E8EAF0;--nx-trilho:#E3E5EC;--nx-seg:#EEF0F4;--nx-caixa:#F6F7FA;--nx-caixa-tx:#3A3D58;--nx-ro:#F1F2F6;--nx-off:#C9CDD8;--nx-desab:#A9ADBC;--nx-acao-off:#8DBA9A;font-family:${NX_FONT};color:var(--nx-texto)}
 .dark .nx-eq,.nx-eq.dark{--nx-fundo:#0E0E24;--nx-card:#161633;--nx-texto:#FFFFFF;--nx-mudo:#A9ACC4;--nx-borda:#34345A;--nx-linha:#26264A;--nx-linha2:#2A2A52;--nx-trilho:#20203F;--nx-seg:#20203F;--nx-caixa:#20203F;--nx-caixa-tx:#D7D7E8;--nx-ro:#20203F;--nx-off:#4A4A72;--nx-desab:#5E6080;--nx-acao-off:#2E4A3A}
+.nx-eq.nx-lexend{font-family:Lexend,ui-sans-serif,system-ui,sans-serif}
 .nx-eq button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:left}
 .nx-eq button:disabled{cursor:default}
 .nx-eq input,.nx-eq select{font:inherit}
@@ -134,6 +137,28 @@ export function NxSeg<T extends string>({ value, options, onChange, disabled, to
   );
 }
 
+/**
+ * Abas sublinhadas (FF | FN, Hoje | Semana | Mês): texto com traço embaixo na ativa, sem trilho.
+ * Usadas nos cartões do modal do DJ (NEXON-219).
+ */
+export function NxTabsLinha<T extends string>({ value, options, onChange, label }: {
+  value: T; options: Array<{ v: NoInfer<T>; label: string; aria?: string }>; onChange: (v: NoInfer<T>) => void; label: string;
+}) {
+  return (
+    <div role="group" aria-label={label} style={{ display: 'flex', gap: 2 }}>
+      {options.map((o) => {
+        const on = value === o.v;
+        return (
+          <button key={o.v} type="button" aria-pressed={on} aria-label={o.aria} onClick={() => onChange(o.v)}
+            style={{ minHeight: 32, padding: '0 8px', fontSize: 13, fontWeight: on ? 700 : 500, whiteSpace: 'nowrap', textAlign: 'center', color: on ? NX.texto : NX.mudo, boxShadow: `inset 0 -2px 0 ${on ? NX.texto : 'transparent'}` }}>
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export const IcoX = ({ size = 18 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={NX.mudo} strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
 );
@@ -151,10 +176,12 @@ export const IcoCheck2 = () => (
  * Casca do modal: sheet lateral de altura total (padrão do Dialog do projeto), com o
  * cabeçalho, as abas e o divisor exatamente como no mockup.
  */
-export function NxShell({ title, subtitle, right, tabs, tab, onTab, onClose, children }: {
+export function NxShell({ title, subtitle, right, tabs, tab, onTab, onClose, children, className }: {
   title: string; subtitle?: ReactNode; right?: ReactNode;
   tabs?: Array<{ key: string; label: string }>; tab?: string; onTab?: (k: string) => void;
   onClose: () => void; children: ReactNode;
+  /** Classe extra no conteúdo (ex.: `nx-lexend` para a fonte do NexON). */
+  className?: string;
 }) {
   // Operação é a tela principal; Configuração abre pela engrenagem (canto superior direito)
   // e volta pela seta à esquerda do título.
@@ -164,7 +191,7 @@ export function NxShell({ title, subtitle, right, tabs, tab, onTab, onClose, chi
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent
-        className="nx-eq max-w-[820px] w-full p-0 gap-0 overflow-hidden flex flex-col sm:rounded-l-[18px] [&>button:last-child]:hidden"
+        className={`nx-eq max-w-[820px] w-full p-0 gap-0 overflow-hidden flex flex-col sm:rounded-l-[18px] [&>button:last-child]:hidden ${className ?? ''}`}
         style={{ background: NX.fundo }}
       >
         <NxStyle />
@@ -205,8 +232,11 @@ export function NxShell({ title, subtitle, right, tabs, tab, onTab, onClose, chi
 }
 
 /** Diálogo por cima do modal (Confirmar comando, Irrigação avançada, Custos, Exportar, Revisão). */
-export function NxDialog({ open, onClose, label, width = 380, altura, children }: {
+export function NxDialog({ open, onClose, label, width = 380, altura, children, className, semPadding }: {
   open: boolean; onClose: () => void; label: string; width?: number; children: ReactNode;
+  className?: string;
+  /** Conteúdo encostado na borda (ex.: vídeo de ponta a ponta no topo); o filho cuida do espaçamento. */
+  semPadding?: boolean;
   /** Altura FIXA (px, limitada a 92 % da tela): o diálogo não muda de tamanho com o conteúdo;
    *  quem rola é o conteúdo, por dentro. Sem ela, a altura acompanha o conteúdo. */
   altura?: number;
@@ -216,12 +246,12 @@ export function NxDialog({ open, onClose, label, width = 380, altura, children }
       <DialogContent
         aria-label={label}
         posicao="centro"
-        className="nx-eq max-h-[92dvh] p-0 border-0 gap-0 [&>button:last-child]:hidden"
+        className={`nx-eq max-h-[92dvh] p-0 border-0 gap-0 [&>button:last-child]:hidden ${semPadding ? 'overflow-hidden' : ''} ${className ?? ''}`}
         style={{ width: `min(${width}px, 94vw)`, maxWidth: width, background: NX.card, borderRadius: 18, boxShadow: '0 20px 50px rgba(10,12,30,0.3)', ...(altura ? { height: `min(${altura}px, 92dvh)` } : {}) }}
       >
         <NxStyle />
         <DialogTitle className="sr-only">{label}</DialogTitle>
-        <div style={{ padding: 22, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 8, ...(altura ? { height: '100%', overflow: 'hidden' } : { overflowY: 'auto', maxHeight: '92dvh' }) }}>
+        <div style={{ padding: semPadding ? 0 : 22, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 8, ...(altura ? { height: '100%', overflow: 'hidden' } : { overflowY: 'auto', maxHeight: '92dvh' }) }}>
           {children}
         </div>
       </DialogContent>

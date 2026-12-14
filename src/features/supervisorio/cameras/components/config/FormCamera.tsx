@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
+import { MultiSelect } from '@/components/ui/multi-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
@@ -33,6 +34,7 @@ interface Estado {
   modelo: string;
   agente_id: string;
   equipamento_id: string;
+  equipamentos_vigiados: string[];
   ordem: string;
   analise_ativa: boolean;
   sensibilidade: ValorSensibilidade;
@@ -66,6 +68,7 @@ function estadoInicial(c: Camera | null, proximaOrdem: number, sugestao?: Sugest
     modelo: c?.modelo ?? d?.modelo ?? '',
     agente_id: c?.agente_id ?? sugestao?.agente.id ?? NENHUM,
     equipamento_id: c?.equipamento_id ?? NENHUM,
+    equipamentos_vigiados: c?.equipamentos_vigiados ? [...c.equipamentos_vigiados] : [],
     ordem: String(c?.ordem ?? proximaOrdem),
     analise_ativa: c?.analise?.ativa ?? true,
     sensibilidade: nivelSensibilidade(c?.analise?.sensibilidade),
@@ -144,6 +147,7 @@ export function FormCamera({ unidadeId, camera, sugestao, agentes, equipamentos,
         modelo: f.modelo.trim() || null,
         agente_id: f.agente_id === NENHUM ? null : f.agente_id,
         equipamento_id: f.equipamento_id === NENHUM ? null : f.equipamento_id,
+        equipamentos_vigiados: f.equipamentos_vigiados,
         ordem: inteiro(f.ordem, proximaOrdem, 0),
         stream: { continuo: f.continuo },
         gravacao: { ativa: f.gravacao_ativa, dias: inteiro(f.gravacao_dias, 7, 1, 30), stream: f.gravacao_stream },
@@ -348,6 +352,21 @@ export function FormCamera({ unidadeId, camera, sugestao, agentes, equipamentos,
           onDepois={campo('clipe_depois')}
         />
       </div>
+
+      {equipamentos.length > 0 && (
+        <div className="flex flex-col gap-3">
+          <TituloBloco>Comando</TituloBloco>
+          <Campo rotulo="Equipamentos que a câmera mostra" dica="Ao comandar um disjuntor desta lista, o vídeo desta câmera aparece na confirmação.">
+            <MultiSelect
+              options={equipamentos.map((eq) => ({ value: eq.id, label: eq.tag ? `${eq.nome} (${eq.tag})` : eq.nome }))}
+              selected={f.equipamentos_vigiados}
+              onChange={campo('equipamentos_vigiados')}
+              placeholder="Nenhum equipamento"
+              maxCount={equipamentos.length}
+            />
+          </Campo>
+        </div>
+      )}
 
       <Collapsible open={avancado} onOpenChange={setAvancado}>
         <CollapsibleTrigger asChild>
