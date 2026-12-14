@@ -5098,13 +5098,15 @@ static const _OscDev _osc_devs[] = {
 ${linhas}
 };
 static const int _osc_ndev = ${od.length};
-#define OSC_BLOCO 120     // regs por leitura (max Modbus 125)
+#define OSC_BLOCO 60      // regs por leitura: ModbusMaster guarda 64 palavras; cai p/ metade se o rele recusar
 #define OSC_MSG   480     // regs por mensagem MQTT (1920 chars hex)
 static const _OscDev* _osc_d = nullptr;
 static uint8_t  _osc_job = 0;                 // 0 livre, 1 lista, 2 ler
 static unsigned long _osc_jid = 0, _osc_ult = 0, _osc_hs_ms = 0;
 static int _osc_idx = 0, _osc_ini = 0, _osc_cur = 0, _osc_fim = 0, _osc_falhas = 0, _osc_li = 0, _osc_bn = 0, _osc_boff = 0;
 static uint32_t _osc_soma = 0;
+static int _osc_blk = OSC_BLOCO;
+static uint8_t _osc_rc = 0;
 static uint16_t _osc_buf[OSC_MSG];
 static String _osc_lst;
 
@@ -5117,7 +5119,8 @@ static bool _osc_rd(uint16_t reg, uint16_t n, uint16_t* out) {
     for (int t = 0; t < 2; t++) {
         _select(_osc_d->addr);
         if (t || millis() - _osc_hs_ms > 1500UL) { if (t) delay(40); _osc_hs(); }
-        if (_mb.readHoldingRegisters(reg, n) == _mb.ku8MBSuccess) {
+        _osc_rc = _mb.readHoldingRegisters(reg, n);
+        if (_osc_rc == _mb.ku8MBSuccess) {
             for (uint16_t i = 0; i < n; i++) out[i] = _mb.getResponseBuffer(i);
             return true;
         }
@@ -5216,15 +5219,20 @@ void modbus_osc_tick(modbus_publish_fn publish) {
         return;
     }
     int n = _osc_fim - _osc_cur;
-    if (n > OSC_BLOCO) n = OSC_BLOCO;
+    if (n > _osc_blk) n = _osc_blk;
     if (n > OSC_MSG - _osc_bn) n = OSC_MSG - _osc_bn;
     if (_osc_rd((uint16_t)(_osc_d->ini + _osc_cur), (uint16_t)n, &_osc_buf[_osc_bn])) {
         for (int i = 0; i < n; i++) _osc_soma += _osc_buf[_osc_bn + i];
         _osc_bn += n; _osc_cur += n; _osc_falhas = 0;
         if (_osc_bn >= OSC_MSG) _osc_pub_dados(publish);
+    } else if (_osc_blk > 8) {                 // rele recusou o tamanho: tenta com bloco menor
+        Serial.printf("[OSC] leitura de %d regs falhou (rc=0x%02X) - bloco %d\\n", n, _osc_rc, _osc_blk / 2);
+        _osc_blk /= 2;
     } else if (++_osc_falhas >= 4) {
+        char em[48];
+        snprintf(em, sizeof(em), "leitura_falhou rc=0x%02X bloco=%d", _osc_rc, _osc_blk);
         _osc_pub_dados(publish);
-        _osc_pub_erro(publish, "leitura_falhou");
+        _osc_pub_erro(publish, em);
     }
 }
 
