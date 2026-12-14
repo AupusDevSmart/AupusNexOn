@@ -69,6 +69,8 @@ type Acao = 'Abrir' | 'Fechar' | 'Reset';
  * Relé de proteção usado como medição (URP6000: va/ia/pa_total/freq/cosfi_*) publica nomes
  * diferentes do contrato do medidor (Va/Ia/Pt/Freq/FPt). Normaliza para o contrato do medidor
  * sem sobrescrever o que já vier nele. Potências do relé já vêm em W/var (manual, reg 0815).
+ * O reativo total do URP6000 (reg 0816) não tem sinal → `_qSemSinal`: não dá para dizer
+ * indutivo/capacitivo (antes, injetando com Q ≥ 0 virava sempre "capacitivo").
  */
 function medicaoNormalizada<T extends Record<string, unknown> | null | undefined>(d: T): T {
   if (!d || d.Pt != null || d.pa_total == null && d.va == null && d.ia == null) return d;
@@ -83,6 +85,7 @@ function medicaoNormalizada<T extends Record<string, unknown> | null | undefined
   set('Freq', n('freq'));
   (['a', 'b', 'c'] as const).forEach((f) => { set(`I${f}`, n(`i${f}`)); set(`V${f}`, n(`v${f}`)); });
   set('In', n('in'));
+  if (Q != null && d.Qt == null) out._qSemSinal = true;
   return out as T;
 }
 
@@ -354,7 +357,7 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
   // Natureza do FP pelo quadrante: P·Q > 0 indutivo (Q1/Q3), < 0 capacitivo (Q2/Q4); FP ≥ 0,995 ou Q ≈ 0 = resistivo
   const naturezaFp = (() => {
     const P = num('Pt'), Q = num('Qt'), fp = num('FPt');
-    if (Q == null) return null;
+    if (Q == null || medDados?._qSemSinal) return null;
     const S = Math.hypot(P ?? 0, Q);
     if ((fp != null && Math.abs(fp) >= 0.995) || S <= 0 || Math.abs(Q) < 0.01 * S) return 'resistivo';
     return (P ?? 0) * Q >= 0 ? 'indutivo' : 'capacitivo';
