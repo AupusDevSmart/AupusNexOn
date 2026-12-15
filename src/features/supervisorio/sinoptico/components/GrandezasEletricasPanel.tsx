@@ -39,7 +39,7 @@ function ValoresScs({ d }: { d: Record<string, unknown> | null }) {
   }
   const f = lido(d, "Freq", "freq");
   return (
-    <div className="grid flex-1 grid-cols-2 content-evenly gap-x-4 gap-y-2">
+    <div className="grid flex-1 grid-cols-2 content-center gap-x-6 gap-y-3">
       <Bloco titulo="Tensões (L-N)">
         <Grandeza rotulo="Van" valor={v(va)} unidade={kv ? "kV" : "V"} />
         <Grandeza rotulo="Vbn" valor={v(vb)} unidade={kv ? "kV" : "V"} />
@@ -50,11 +50,11 @@ function ValoresScs({ d }: { d: Record<string, unknown> | null }) {
         <Grandeza rotulo="IB" valor={fmt(ib, 1)} unidade="A" />
         <Grandeza rotulo="IC" valor={fmt(ic, 1)} unidade="A" />
       </Bloco>
-      <div className="col-span-2 grid grid-cols-2 gap-x-4">
+      <div className="col-span-2 grid grid-cols-2 gap-x-6 border-t pt-3">
         <Grandeza rotulo="Desequilíbrio Tensão" valor={fmt(fdProdist(va, vb, vc), 2)} unidade="%" />
         <Grandeza rotulo="Desequilíbrio Corrente" valor={fmt(desequilibrio(ia, ib, ic), 1)} unidade="%" />
       </div>
-      <div className="col-span-2 grid grid-cols-2 gap-x-4 border-t pt-2">
+      <div className="col-span-2 grid grid-cols-2 gap-x-6 border-t pt-3">
         <div className="flex flex-col gap-0.5">
           <Grandeza rotulo="Ativa" valor={fmt(P == null ? null : P / 1000, 1)} unidade="kW" />
           <Grandeza rotulo="Reativa" valor={fmt(Q == null ? null : Q / 1000, 1)} unidade="kvar" />
@@ -81,16 +81,15 @@ function fmt(v: number | null | undefined, dec = 0): string | undefined {
 /** Linha rotulo + valor para a grade de grandezas. */
 function Grandeza({ rotulo, valor, unidade, carregando }: { rotulo: string; valor?: string; unidade?: string; carregando?: boolean }) {
   return (
-    <div className="flex items-baseline justify-between gap-2">
-      <span className="text-xs text-muted-foreground">{rotulo}</span>
+    // Unidade em coluna de largura fixa: os números alinham pela direita mesmo com kW × kvar × % × (sem unidade).
+    <div className="grid grid-cols-[minmax(0,1fr)_auto_2rem] items-baseline gap-x-1.5">
+      <span className="truncate text-xs text-muted-foreground">{rotulo}</span>
       {carregando ? (
         <Skeleton className="h-3.5 w-12 rounded-sm" />
       ) : (
-      <span className="text-sm font-medium text-foreground tabular-nums">
-        {valor ?? "--"}
-        {unidade && <span className="ml-1 text-xs font-normal text-muted-foreground">{unidade}</span>}
-      </span>
+        <span className="text-right text-sm font-medium text-foreground tabular-nums">{valor ?? "--"}</span>
       )}
+      <span className="text-xs text-muted-foreground">{unidade ?? ""}</span>
     </div>
   );
 }
@@ -186,7 +185,7 @@ export function GrandezasEletricasPanel({ unidadeId }: GrandezasEletricasPanelPr
       >
       {atual.elemento ? <ValoresScs d={atual.elemento.dados} /> : <>
       {cap.semComunicacao("grandezas_eletricas") && <AvisoSemComunicacao capacidade={cap.get("grandezas_eletricas")} />}
-      <div className="grid grid-cols-2 gap-x-4 gap-y-2">
+      <div className="grid grid-cols-2 gap-x-6 gap-y-3">
         <Bloco titulo="Tensões (L-N)">
           <Grandeza carregando={sk} rotulo="Van" valor={fmt(t?.AN, 0)} unidade="V" />
           <Grandeza carregando={sk} rotulo="Vbn" valor={fmt(t?.BN, 0)} unidade="V" />
@@ -198,7 +197,7 @@ export function GrandezasEletricasPanel({ unidadeId }: GrandezasEletricasPanelPr
           <Grandeza carregando={sk} rotulo="IC" valor={fmt(c?.IC, 1)} unidade="A" />
         </Bloco>
         {/* Desequilibrio (sem titulo de bloco): Tensao a esquerda, Corrente a direita */}
-        <div className="col-span-2 grid grid-cols-2 gap-x-4">
+        <div className="col-span-2 grid grid-cols-2 gap-x-6">
           <Grandeza carregando={sk} rotulo="Desequilíbrio Tensão" valor={fmt(grandezas?.desequilibrioTensao, 2)} unidade="%" />
           <Grandeza carregando={sk} rotulo="Desequilíbrio Corrente" valor={fmt(grandezas?.desequilibrioCorrente, 1)} unidade="%" />
         </div>
