@@ -65,14 +65,14 @@ const ColunaPaineis = memo(function ColunaPaineis({
       <KpiRow unidadeId={unidadeId} />
 
       {/* Grandezas e Demanda lado a lado */}
-      <div className={`grid gap-1.5 empty:hidden ${duas ? "sm:grid-cols-2" : ""}`}>
+      <div className={`grid gap-1.5 empty:hidden lg:min-h-[200px] lg:flex-[2] ${duas ? "sm:grid-cols-2" : ""}`}>
         <GrandezasEletricasPanel unidadeId={unidadeId} />
         <DemandaFluxoPanel unidadeId={unidadeId} />
       </div>
 
       {/* Grafico — entre Demanda e Alarmes; fica com tudo o que sobra (via de
           regra o maior bloco da coluna), nunca abaixo de uma altura util. */}
-      <div className="flex min-h-[230px] flex-1 flex-col lg:min-h-[320px]">
+      <div className="flex min-h-[230px] flex-[3] flex-col lg:min-h-[280px]">
         <GraficoConfiguravelPanel unidadeId={unidadeId} />
       </div>
 

@@ -55,9 +55,9 @@ function GaugeDemanda({
       </span>
 
       <Velocimetro
-        size={100}
+        size={128}
         value={p}
-        totalNotches={32}
+        totalNotches={36}
         activeFill={acimaDaContratada ? COR.consumo : cor}
         valor={valor}
         unidade="kW"
@@ -129,7 +129,7 @@ export function DemandaFluxoPanel({ unidadeId }: DemandaFluxoPanelProps) {
           ))}
         </div>
         ) : (
-        <div className={`grid ${colunas} gap-3`}>
+        <div className={`grid flex-1 content-center ${colunas} gap-3`}>
           {mostraCarga && (
           <GaugeDemanda
             rotulo="Carga"

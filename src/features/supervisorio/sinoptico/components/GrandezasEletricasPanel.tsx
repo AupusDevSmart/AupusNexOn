@@ -39,7 +39,7 @@ function ValoresScs({ d }: { d: Record<string, unknown> | null }) {
   }
   const f = lido(d, "Freq", "freq");
   return (
-    <div className="grid grid-cols-2 gap-x-4 gap-y-2">
+    <div className="grid flex-1 grid-cols-2 content-evenly gap-x-4 gap-y-2">
       <Bloco titulo="Tensões (L-N)">
         <Grandeza rotulo="Van" valor={v(va)} unidade={kv ? "kV" : "V"} />
         <Grandeza rotulo="Vbn" valor={v(vb)} unidade={kv ? "kV" : "V"} />

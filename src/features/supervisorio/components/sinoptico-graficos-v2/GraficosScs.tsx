@@ -10,6 +10,7 @@ import { Grid } from '@/components/charts/grid';
 import { XAxis } from '@/components/charts/x-axis';
 import { YAxis } from '@/components/charts/y-axis';
 import { ChartTooltip } from '@/components/charts/tooltip';
+import { niceYDomain } from '@/components/charts/y-domain-utils';
 import { weekdayDateFmt } from '@/components/charts/chart-formatters';
 import { corSerie } from '@/components/graficos/cores';
 import { TooltipDestaque } from '@/components/graficos/tooltip-destaque';
@@ -40,7 +41,7 @@ const GRUPOS: Grupo[] = [
   { titulo: 'Frequência', unidade: 'Hz', casas: 2, series: [{ chave: 'F', rotulo: 'Frequência', campos: ['Freq', 'freq'] }] },
 ];
 
-const MARGEM = { top: 10, right: 12, bottom: 24, left: 52 };
+const MARGEM = { top: 10, right: 16, bottom: 24, left: 64 };
 const fmt = (v: number, casas: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
 
 function valor(d: Record<string, unknown>, campos: string[]): number | null {
@@ -68,18 +69,46 @@ function useCurvaDia(fonteId: string | undefined, data?: string) {
   });
 }
 
-function GraficoGrupo({ grupo, linhas, chaves }: { grupo: Grupo; linhas: Linha[]; chaves: Serie[] }) {
+/** Grandezas que não fazem sentido a partir do 0 (eixo ajustado à faixa dos valores). */
+const SEM_ZERO = new Set(['Tensão', 'Fator de potência', 'Frequência']);
+
+function GraficoGrupo({ grupo: g0, linhas: l0, chaves }: { grupo: Grupo; linhas: Linha[]; chaves: Serie[] }) {
   const cores = chaves.map((_, i) => corSerie(i));
+  // Média tensão (relé): em kV.
+  const { grupo, linhas } = useMemo(() => {
+    const kv = g0.unidade === 'V' && l0.some((l) => chaves.some((s) => typeof l[s.chave] === 'number' && (l[s.chave] as number) >= 1000));
+    if (!kv) return { grupo: g0, linhas: l0 };
+    return {
+      grupo: { ...g0, unidade: 'kV', casas: 2 },
+      linhas: l0.map((l) => {
+        const n: Linha = { ...l };
+        for (const s of chaves) if (typeof n[s.chave] === 'number') n[s.chave] = (n[s.chave] as number) / 1000;
+        return n;
+      }),
+    };
+  }, [g0, l0, chaves]);
+  const incluiZero = !SEM_ZERO.has(grupo.titulo);
+  // Piso do eixo Y (mesma conta do gráfico): o rótulo dele some para não cair em cima da 1ª hora.
+  const piso = useMemo(() => {
+    const vs = linhas.flatMap((l) => chaves.map((s) => l[s.chave])).filter((v): v is number => typeof v === 'number');
+    if (!vs.length) return null;
+    const mn = Math.min(...vs), mx = Math.max(...vs);
+    if (mn >= 0 && incluiZero) return 0;
+    const pad = (mx - mn) * 0.05 || 1;
+    return niceYDomain([mn - pad, mx + pad])[0];
+  }, [linhas, chaves, incluiZero]);
+  const rotuloY = (v: number) =>
+    piso != null && Math.abs(v - piso) < 1e-9 ? '' : `${fmt(v, grupo.casas)}${grupo.unidade && !grupo.unidade.includes('·') ? ` ${grupo.unidade}` : ''}`;
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1">
       <div className="h-[220px] min-h-[220px] flex-1">
-        <LineChart data={linhas} aspectRatio="auto" className="h-full" margin={MARGEM} animationDuration={0}>
+        <LineChart data={linhas} aspectRatio="auto" className="h-full" margin={MARGEM} animationDuration={0} yIncluiZero={incluiZero}>
           <Grid horizontal numTicksRows={4} />
           {chaves.map((s, i) => (
             <Line key={s.chave} dataKey={s.chave} stroke={cores[i]} strokeWidth={1.75} curve={curveMonotoneX} fadeEdges={false} animate={false} />
           ))}
           <XAxis numTicks={6} tickMode="domain" />
-          <YAxis numTicks={4} formatValue={(v) => fmt(v, grupo.casas)} />
+          <YAxis numTicks={4} formatValue={rotuloY} />
           <ChartTooltip
             showDots
             content={({ point }) => {
