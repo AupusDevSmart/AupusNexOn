@@ -28,6 +28,7 @@ import { YAxis } from '@/components/charts/y-axis';
 import { ChartTooltip } from '@/components/charts/tooltip';
 import { ReferenceArea } from '@/components/charts/reference-area';
 import { COR } from '@/components/graficos/cores';
+import { diaComPonta } from '@/utils/feriados-ponta';
 import { TooltipDestaque } from '@/components/graficos/tooltip-destaque';
 import { LINHA_SO_DOMINIO } from '@/components/graficos/linhas-de-buckets';
 
@@ -261,7 +262,7 @@ function Fluxo({ v }: { v: Vista }) {
   // Teto do eixo acima da contratada e do maior valor: o bklit não tem yDomain, a série `teto` é invisível.
   const teto = Math.max((contr ?? 0) * 1.05, maior, 1);
   linhas.forEach((l) => { l.teto = teto; });
-  const util = new Date().getDay() !== 0 && new Date().getDay() !== 6;
+  const util = diaComPonta(new Date());
   const [p0, p1] = horarios.ponta;
   const ponta = (per as Per) === 'hoje' && util && p1 > p0;
   const vazio = ((per as Per) === 'hoje' ? hoje : ciclo) != null && !linhas.some((l) => l.lido);
@@ -983,7 +984,7 @@ function MedidorConfig({ equipamentoId, ssuId }: { equipamentoId: string; ssuId:
       </div>
       <span style={{ ...s.label, marginTop: 12 }}>POSTOS TARIFÁRIOS</span>
       <div style={{ ...s.card, padding: '0 18px' }}>
-        <CfgRow first t="Ponta" h="Dias úteis" v={`${fmtHora(horarios.ponta[0])} – ${fmtHora(horarios.ponta[1])}`} />
+        <CfgRow first t="Ponta" h="Dias úteis (sem sábado, domingo e feriado)" v={`${fmtHora(horarios.ponta[0])} – ${fmtHora(horarios.ponta[1])}`} />
         <CfgRow t="Reservado (HR)" h="Todos os dias" v={horarios.reservado ? `${fmtHora(horarios.reservado[0])} – ${fmtHora(horarios.reservado[1])}` : '—'} />
         <CfgRow t="Fora de ponta" h="Todo o restante do dia" v="—" />
       </div>

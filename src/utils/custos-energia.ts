@@ -116,7 +116,7 @@ export function getLabelTipoHorario(tipo: TipoHorario): string {
  */
 export function getDescricaoTipoHorario(tipo: TipoHorario): string {
   const descricoes: Record<TipoHorario, string> = {
-    PONTA: '18h-21h (Todos os dias)',
+    PONTA: '18h-21h (dias úteis, exceto feriados)',
     FORA_PONTA: '06h-18h / 21h-21:30',
     RESERVADO: '21:30-06:00 (HR = FP Verde)',
     IRRIGANTE: '21:30-06:00 (80% desc. TE)',
