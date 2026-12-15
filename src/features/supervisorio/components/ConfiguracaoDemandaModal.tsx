@@ -81,6 +81,15 @@ interface ConfiguracaoDemandaModalProps {
   configuracao: ConfiguracaoDemanda;
   onSalvar: (config: ConfiguracaoDemanda) => void | Promise<void>;
   equipamentosDisponiveis: EquipamentoConfig[];
+  /**
+   * Equipamentos com SCS da instalação: os marcados viram medidores (card de cima) e gráficos
+   * (tudo o que a leitura tiver). Vale na hora, salva no navegador por instalação.
+   */
+  scs?: {
+    elementos: Array<{ equipamento_id: string; rotulo: string; tipo: string | null; dados: Record<string, unknown> | null }>;
+    selecionados: string[];
+    onChange: (ids: string[]) => void;
+  };
 }
 
 /** Campo vazio = sem demanda (null); número negativo ou inválido também. */
@@ -95,6 +104,7 @@ export function ConfiguracaoDemandaModal({
   configuracao,
   onSalvar,
   equipamentosDisponiveis,
+  scs,
 }: ConfiguracaoDemandaModalProps) {
   const [config, setConfig] = useState<ConfiguracaoDemanda>(configuracao);
   const [tabAtiva, setTabAtiva] = useState("equipamentos");
@@ -202,6 +212,31 @@ export function ConfiguracaoDemandaModal({
           </TabsList>
 
           <TabsContent value="equipamentos" className="space-y-4">
+            {scs && scs.elementos.length > 0 && (
+              <div className="space-y-2 rounded-[2px] border p-3">
+                <div>
+                  <p className="text-sm font-medium">Equipamentos SCS</p>
+                  <p className="text-xs text-muted-foreground">Os marcados aparecem nos medidores e nos gráficos, com tudo o que a leitura deles tiver.</p>
+                </div>
+                <div className="grid gap-1.5 sm:grid-cols-2">
+                  {scs.elementos.map((e) => {
+                    const marcado = scs.selecionados.includes(e.equipamento_id);
+                    return (
+                      <label key={e.equipamento_id} className="flex cursor-pointer items-center gap-2 rounded-[2px] px-1 py-1 text-sm hover:bg-muted/50">
+                        <Checkbox
+                          checked={marcado}
+                          onCheckedChange={(v) =>
+                            scs.onChange(v ? [...scs.selecionados, e.equipamento_id] : scs.selecionados.filter((x) => x !== e.equipamento_id))
+                          }
+                        />
+                        <span className="truncate">{e.rotulo}</span>
+                        {!e.dados && <span className="ml-auto shrink-0 text-xs text-muted-foreground">sem leitura</span>}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <div className="rounded-[2px] border p-3 flex flex-wrap gap-2">
               <Badge variant="outline" className="gap-1">
                 <TrendingUp className="h-3 w-3 text-green-500" />

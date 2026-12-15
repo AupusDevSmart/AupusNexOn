@@ -8,7 +8,8 @@ import { ConfiguracaoDemandaModal } from "@/features/supervisorio/components/Con
 import { PanelCard } from "./PanelCard";
 import { useDemandaFluxo } from "../hooks/useDemandaFluxo";
 import { useConfiguracaoDemanda } from "../hooks/useConfiguracaoDemanda";
-import { useCapacidadesInstalacao, textoSemComunicacao, type CapacidadeChave } from "../hooks/useCapacidadesInstalacao";
+import { useCapacidadesInstalacao } from "../hooks/useCapacidadesInstalacao";
+import { ORDEM_GRANDEZAS, grandezasScs, useElementosScs, useSelecaoScs } from "../hooks/useElementosScs";
 
 interface DemandaFluxoPanelProps {
   unidadeId: string;
@@ -95,14 +96,19 @@ export function DemandaFluxoPanel({ unidadeId }: DemandaFluxoPanelProps) {
   const mostraRede = cap.capacidades ? cap.existe("rede") : temRede;
   const n = [mostraCarga, mostraGeracao, mostraRede].filter(Boolean).length;
   const colunas = n >= 3 ? 'grid-cols-3' : n === 2 ? 'grid-cols-2' : 'grid-cols-1';
-  const aviso = (k: CapacidadeChave) => (cap.semComunicacao(k) ? textoSemComunicacao(cap.get(k)) : undefined);
+  // Medidores dos equipamentos SCS escolhidos na engrenagem (V, I, P, Q, FP, f — o que a leitura tiver).
+  const scs = useElementosScs(unidadeId);
+  const selecaoScs = useSelecaoScs(unidadeId, scs.data);
+  const scsVisiveis = (scs.data ?? [])
+    .filter((e) => selecaoScs.selecionados.includes(e.equipamento_id))
+    .map((e) => ({ e, g: grandezasScs(e.dados) }))
+    .filter((x) => Object.keys(x.g).length > 0);
 
-  if (cap.carregando || n === 0) return null;
+  if (cap.carregando || (n === 0 && scsVisiveis.length === 0)) return null;
 
   return (
     <>
       <PanelCard
-        titulo="Demanda"
         className="xl:min-h-0"
         action={
           <Button
@@ -135,7 +141,6 @@ export function DemandaFluxoPanel({ unidadeId }: DemandaFluxoPanelProps) {
             pct={pctDe(cargaKw, demandaCarga)}
             cor={COR.potencia}
             contratada={fmt(demandaCarga)}
-            aviso={aviso("carga")}
           />
           )}
           {mostraGeracao && (
@@ -145,12 +150,10 @@ export function DemandaFluxoPanel({ unidadeId }: DemandaFluxoPanelProps) {
             pct={pctDe(geracaoKw, demandaGeracao)}
             cor={COR.geracao}
             contratada={fmt(demandaGeracao)}
-            aviso={aviso("geracao")}
           />
           )}
           {mostraRede && (
             <GaugeDemanda
-              aviso={aviso("rede")}
               rotulo={redeKw == null ? 'Rede' : redeImporta ? 'Rede · importa' : 'Rede · exporta'}
               valor={redeAbs}
               pct={pctDe(redeAbs, redeContratada)}
@@ -160,6 +163,30 @@ export function DemandaFluxoPanel({ unidadeId }: DemandaFluxoPanelProps) {
           )}
         </div>
         )}
+        {scsVisiveis.map(({ e, g }) => (
+          <div key={e.equipamento_id} className="flex flex-col gap-1 border-t pt-2 first:border-t-0 first:pt-0">
+            <span className="truncate text-[11px] font-medium text-muted-foreground" title={e.rotulo}>{e.rotulo}</span>
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(92px,1fr))] gap-2">
+              {ORDEM_GRANDEZAS.filter((k) => g[k]).map((k) => {
+                const x = g[k]!;
+                return (
+                  <div key={k} className="flex min-w-0 flex-col items-center gap-1">
+                    <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{x.rotulo}</span>
+                    <Velocimetro
+                      size={88}
+                      value={Math.min(100, Math.max(0, x.pct ?? 0))}
+                      totalNotches={28}
+                      activeFill={COR.tensao}
+                      valor={x.valor}
+                      unidade={x.unidade}
+                      casas={x.casas}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </PanelCard>
 
       <ConfiguracaoDemandaModal
@@ -168,6 +195,7 @@ export function DemandaFluxoPanel({ unidadeId }: DemandaFluxoPanelProps) {
         configuracao={configuracao}
         equipamentosDisponiveis={equipamentosDisponiveis}
         onSalvar={salvar}
+        scs={{ elementos: scs.data ?? [], selecionados: selecaoScs.selecionados, onChange: selecaoScs.definir }}
       />
     </>
   );

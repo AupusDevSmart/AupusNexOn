@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Check, ChevronRight, TriangleAlert } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -8,6 +7,9 @@ import { PanelCard } from "./PanelCard";
 import { useAlarmesUnidade } from "../hooks/useAlarmesUnidade";
 import { classeTom, type Tom } from "@/core/components/common/padrao/tom";
 import { dataHoraCurta } from "@/features/historico-eventos/historico";
+import { textoAlarmeProtecao } from "@/features/logs-mqtt/config/protecao";
+import { useEscreverParamsUrl } from "@/hooks/useParamUrl";
+import { useElementosScs } from "../hooks/useElementosScs";
 import { LogsMqttService } from "@/services/logs-mqtt.services";
 import { useToast } from "@/hooks/use-toast";
 
@@ -37,6 +39,9 @@ export function AlarmesAtivosPanel({ unidadeId, unidadeNome, className }: Alarme
   const { toast } = useToast();
   const { data: alarmes = [], isLoading } = useAlarmesUnidade(unidadeId);
   const [ackedIds, setAckedIds] = useState<Set<string>>(new Set());
+  const escreverUrl = useEscreverParamsUrl();
+  // Relé de proteção não está no unifilar: o alarme dele abre o DJ que ele lê (fonte do SCS).
+  const scs = useElementosScs(unidadeId);
 
   // Reconhecer (marcar como visto) — limpa o vermelho do trip no COA.
   const handleReconhecer = async (id: string) => {
@@ -55,31 +60,41 @@ export function AlarmesAtivosPanel({ unidadeId, unidadeNome, className }: Alarme
     }
   };
 
+  // Clicar no alarme abre o equipamento (o modal tem o histórico de alarmes dele) — `?equipamento=`
+  // no unifilar (NEXON-108). Sem equipamento para abrir (ex.: TON), vai para as ocorrências.
+  const abrir = (equipamentoId?: string | null) => {
+    const id = equipamentoId?.trim();
+    if (!id) return verTodas();
+    const dj = (scs.data ?? []).find((e) => e.fonte_id?.trim() === id && e.equipamento_id.trim() !== id);
+    escreverUrl({ aba: "unifilar", equipamento: (dj?.equipamento_id ?? id).trim() });
+  };
+
   const verTodas = () => {
     navigate("/eventos", {
       state: { filters: { unidadeId: unidadeId?.trim() }, unidadeNome },
     });
   };
 
+  // Sem alarme (ou ainda carregando): o painel nem aparece.
+  if (isLoading || alarmes.length === 0) return null;
+
   return (
     <PanelCard titulo="Alarmes ativos" className={cn("xl:min-h-0", className)}>
-      {isLoading ? (
-        <div className="flex min-h-[3rem] flex-col justify-center gap-2" role="status" aria-label="Carregando alarmes">
-          <Skeleton className="h-3 w-3/4 rounded-sm" />
-          <Skeleton className="h-3 w-1/2 rounded-sm" />
-        </div>
-      ) : alarmes.length === 0 ? (
-        <div className="flex min-h-[3rem] items-center justify-center text-xs text-muted-foreground">
-          Nenhum alarme ativo
-        </div>
-      ) : (
+      {(
         <ul className="-mx-3 flex flex-col">
           {alarmes.map((a, i) => {
             const sev = sevDe(a.severidade);
             const visto = !!a.reconhecido_em || ackedIds.has(a.id);
             return (
               <li key={a.id} className={cn(i > 0 && "border-t border-border/60")}>
-                <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-2.5">
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => abrir(a.equipamento_id)}
+                  onKeyDown={(ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); abrir(a.equipamento_id); } }}
+                  title="Abrir o equipamento"
+                  className="grid cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-2.5 transition-colors hover:bg-muted/40"
+                >
                   <span
                     aria-hidden
                     className={cn("nx-tom-fundo inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border", classeTom(visto ? "neutro" : sev.tom))}
@@ -87,7 +102,9 @@ export function AlarmesAtivosPanel({ unidadeId, unidadeNome, className }: Alarme
                     <TriangleAlert className="h-4 w-4" strokeWidth={2} />
                   </span>
                   <span className="flex min-w-0 flex-col gap-1">
-                    <span className="truncate text-sm font-semibold leading-snug text-foreground" title={a.mensagem}>{a.mensagem}</span>
+                    <span className="truncate whitespace-nowrap text-sm font-semibold leading-snug text-foreground" title={a.mensagem}>
+                      {textoAlarmeProtecao(a) ?? a.mensagem}
+                    </span>
                     <span className="flex min-w-0 items-center gap-x-2">
                       {sev.texto && (
                         <span className={cn("inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-foreground", classeTom(sev.tom))}>
@@ -112,7 +129,7 @@ export function AlarmesAtivosPanel({ unidadeId, unidadeNome, className }: Alarme
                     ) : (
                       <button
                         type="button"
-                        onClick={() => handleReconhecer(a.id)}
+                        onClick={(ev) => { ev.stopPropagation(); handleReconhecer(a.id); }}
                         className="rounded border px-1.5 py-0.5 touch:px-3 touch:py-2 text-[11px] touch:text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                         title="Marcar alarme como visto (reconhecer)"
                       >

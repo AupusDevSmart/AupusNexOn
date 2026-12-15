@@ -1,5 +1,6 @@
 import type { Tom } from '@/core/components/common/padrao/tom';
 import type { LogMqtt } from '../types';
+import { textoAlarmeProtecao } from './protecao';
 
 /**
  * Leitura humana de um evento (NEXON-197): natureza (o que aconteceu), motivo
@@ -68,9 +69,7 @@ export function naturezaEvento(log: LogMqtt): string {
   const s = log.dados_snapshot ?? {};
   if (ehComando(log)) return `Comando: ${acaoDoComando(log)}`;
   if (ehReconhecimento(log)) return 'Reconhecimento de evento';
-  if (s.kind === 'protecao_rele') {
-    return String(s.codigo ?? '').startsWith('86') ? 'Bloqueio do relé de proteção (86)' : 'Trip do relé de proteção';
-  }
+  if (s.kind === 'protecao_rele') return textoAlarmeProtecao(log) ?? 'Trip';
   if (s.kind === 'trip') return 'Trip do disjuntor';
   if (s.origem === 'comunicacao') return 'Falha de comunicação';
   if (log.regra?.nome) return log.regra.nome;
@@ -101,6 +100,9 @@ export function descricaoEvento(log: LogMqtt): string {
     return `${naturezaEvento(log)}${quem}`;
   }
   if (ehReconhecimento(log)) return log.mensagem;
+  // Proteção de relé: «Trip: Sobretensão (59)», uma linha (fases e detalhes ficam no modal).
+  const prot = textoAlarmeProtecao(log);
+  if (prot) return prot;
   const motivo = motivoEvento(log);
   const nat = naturezaEvento(log);
   return motivo && motivo !== log.mensagem ? `${nat} · ${motivo}` : log.mensagem || nat;

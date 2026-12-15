@@ -1,0 +1,154 @@
+import { useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { curveMonotoneX } from '@visx/curve';
+import { api } from '@/config/api';
+import { LineChart } from '@/components/charts/line-chart';
+import { Line } from '@/components/charts/line';
+import { Grid } from '@/components/charts/grid';
+import { XAxis } from '@/components/charts/x-axis';
+import { YAxis } from '@/components/charts/y-axis';
+import { ChartTooltip } from '@/components/charts/tooltip';
+import { weekdayDateFmt } from '@/components/charts/chart-formatters';
+import { corSerie } from '@/components/graficos/cores';
+import { TooltipDestaque } from '@/components/graficos/tooltip-destaque';
+import { GraficoSkeleton } from '@/components/graficos/grafico-skeleton';
+import { LegendaSeries } from './Legenda';
+import type { ElementoScs } from '@/features/supervisorio/sinoptico/hooks/useElementosScs';
+
+/**
+ * Gráficos do dia de cada equipamento SCS marcado na engrenagem: tudo o que a leitura dele tiver
+ * (tensão e corrente por fase, potência ativa/reativa, FP, frequência). Fonte: a curva bruta do
+ * dia do equipamento que publica a leitura (GET /equipamentos-dados/:fonte/grafico-dia).
+ */
+interface Serie { chave: string; rotulo: string; campos: string[]; fator?: number }
+interface Grupo { titulo: string; unidade: string; casas: number; series: Serie[] }
+
+const GRUPOS: Grupo[] = [
+  { titulo: 'Tensão', unidade: 'V', casas: 0, series: [
+    { chave: 'Va', rotulo: 'Fase A', campos: ['Va', 'va'] }, { chave: 'Vb', rotulo: 'Fase B', campos: ['Vb', 'vb'] }, { chave: 'Vc', rotulo: 'Fase C', campos: ['Vc', 'vc'] },
+  ] },
+  { titulo: 'Corrente', unidade: 'A', casas: 1, series: [
+    { chave: 'Ia', rotulo: 'Fase A', campos: ['Ia', 'ia'] }, { chave: 'Ib', rotulo: 'Fase B', campos: ['Ib', 'ib'] }, { chave: 'Ic', rotulo: 'Fase C', campos: ['Ic', 'ic'] },
+  ] },
+  { titulo: 'Potência', unidade: 'kW · kvar', casas: 1, series: [
+    { chave: 'P', rotulo: 'Ativa (kW)', campos: ['Pt', 'pa_total'], fator: 1 / 1000 },
+    { chave: 'Q', rotulo: 'Reativa (kvar)', campos: ['Qt', 'pr_total'], fator: 1 / 1000 },
+  ] },
+  { titulo: 'Fator de potência', unidade: '', casas: 2, series: [{ chave: 'FP', rotulo: 'FP', campos: ['FPt'] }] },
+  { titulo: 'Frequência', unidade: 'Hz', casas: 2, series: [{ chave: 'F', rotulo: 'Frequência', campos: ['Freq', 'freq'] }] },
+];
+
+const MARGEM = { top: 10, right: 12, bottom: 24, left: 52 };
+const fmt = (v: number, casas: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
+
+function valor(d: Record<string, unknown>, campos: string[]): number | null {
+  for (const c of campos) {
+    const v = d[c];
+    if (v == null || v === '') continue;
+    const n = Number(v);
+    if (Number.isFinite(n)) return n;
+  }
+  return null;
+}
+
+type Linha = Record<string, unknown> & { date: Date };
+
+function useCurvaDia(fonteId: string | undefined, data?: string) {
+  return useQuery({
+    queryKey: ['scs-curva-dia', fonteId, data ?? 'hoje'],
+    enabled: !!fonteId,
+    refetchInterval: data ? false : 60_000,
+    queryFn: async (): Promise<Array<{ dados: Record<string, unknown>; hora: string }>> => {
+      const r = await api.get(`/equipamentos-dados/${fonteId!.trim()}/grafico-dia`, { params: data ? { data } : {} });
+      const corpo = r?.data?.data?.dados ? r.data.data : r?.data;
+      return Array.isArray(corpo?.dados) ? corpo.dados : [];
+    },
+  });
+}
+
+function GraficoGrupo({ grupo, linhas, chaves }: { grupo: Grupo; linhas: Linha[]; chaves: Serie[] }) {
+  const cores = chaves.map((_, i) => corSerie(i));
+  return (
+    <div className="flex min-w-0 flex-col gap-1 rounded-sm border p-2">
+      <span className="text-xs font-medium text-muted-foreground">{grupo.titulo}{grupo.unidade ? ` (${grupo.unidade})` : ''}</span>
+      <div className="h-[150px]">
+        <LineChart data={linhas} aspectRatio="auto" className="h-full" margin={MARGEM} animationDuration={0}>
+          <Grid horizontal numTicksRows={3} />
+          {chaves.map((s, i) => (
+            <Line key={s.chave} dataKey={s.chave} stroke={cores[i]} strokeWidth={1.75} curve={curveMonotoneX} fadeEdges={false} animate={false} />
+          ))}
+          <XAxis numTicks={4} tickMode="domain" />
+          <YAxis numTicks={3} formatValue={(v) => fmt(v, grupo.casas)} />
+          <ChartTooltip
+            showDots
+            content={({ point }) => {
+              const p = point as Linha;
+              return (
+                <TooltipDestaque
+                  titulo={weekdayDateFmt.format(p.date)}
+                  linhas={chaves.map((s, i) => ({ label: s.rotulo, value: typeof p[s.chave] === 'number' ? fmt(p[s.chave] as number, grupo.casas) : '—', cor: cores[i] }))}
+                />
+              );
+            }}
+          />
+        </LineChart>
+      </div>
+      {chaves.length > 1 && <LegendaSeries itens={chaves.map((s, i) => ({ rotulo: s.rotulo, cor: cores[i] }))} />}
+    </div>
+  );
+}
+
+function GraficosDoElemento({ elemento, data }: { elemento: ElementoScs; data?: string }) {
+  const curva = useCurvaDia(elemento.fonte_id ?? elemento.equipamento_id, data);
+  const grupos = useMemo(() => {
+    const leituras = (curva.data ?? [])
+      .map((r) => ({ date: new Date(r.hora), d: (r.dados ?? {}) as Record<string, unknown> }))
+      .filter((x) => !Number.isNaN(x.date.getTime()))
+      .sort((a, b) => a.date.getTime() - b.date.getTime());
+    return GRUPOS.map((g) => {
+      const chaves = g.series.filter((s) => leituras.some((x) => valor(x.d, s.campos) != null));
+      if (!chaves.length) return null;
+      const linhas: Linha[] = leituras
+        .map((x) => {
+          const l: Linha = { date: x.date };
+          let algum = false;
+          for (const s of chaves) {
+            const v = valor(x.d, s.campos);
+            if (v != null) { l[s.chave] = v * (s.fator ?? 1); algum = true; }
+          }
+          return algum ? l : null;
+        })
+        .filter((l): l is Linha => !!l)
+        // A série precisa de número em toda linha: completa com o último valor conhecido.
+        .map((l, i, arr) => {
+          for (const s of chaves) if (typeof l[s.chave] !== 'number') l[s.chave] = (i > 0 ? arr[i - 1][s.chave] : 0) ?? 0;
+          return l;
+        });
+      return linhas.length > 1 ? { grupo: g, chaves, linhas } : null;
+    }).filter((x): x is { grupo: Grupo; chaves: Serie[]; linhas: Linha[] } => !!x);
+  }, [curva.data]);
+
+  return (
+    <section className="flex flex-col gap-1.5" aria-label={`Gráficos de ${elemento.rotulo}`}>
+      <span className="text-sm font-semibold">{elemento.rotulo}</span>
+      {curva.isLoading ? (
+        <GraficoSkeleton className="h-[150px]" />
+      ) : grupos.length === 0 ? (
+        <p className="text-xs text-muted-foreground">Sem leituras neste dia.</p>
+      ) : (
+        <div className="grid gap-2 md:grid-cols-2">
+          {grupos.map((x) => <GraficoGrupo key={x.grupo.titulo} grupo={x.grupo} linhas={x.linhas} chaves={x.chaves} />)}
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function GraficosScs({ elementos, data }: { elementos: ElementoScs[]; data?: string }) {
+  if (!elementos.length) return null;
+  return (
+    <div className="flex flex-col gap-3">
+      {elementos.map((e) => <GraficosDoElemento key={e.equipamento_id} elemento={e} data={data} />)}
+    </div>
+  );
+}

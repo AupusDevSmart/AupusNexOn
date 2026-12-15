@@ -14,7 +14,6 @@ import { useDadosM160 } from "@/hooks/useDadosM160";
 import { ConfiguracaoDemandaModal } from "./ConfiguracaoDemandaModal";
 import { useEquipamentosDemanda } from "./sinoptico-graficos-v2/use-equipamentos-demanda";
 import {
-  analisarQualidadeDados,
   deslocarPeriodo,
   ehDiaAtual,
   hojeLocalISO,
@@ -41,6 +40,8 @@ import { GraficoFases as GraficoFasesBase } from "./sinoptico-graficos-v2/Grafic
 import { GraficoSkeleton } from "@/components/graficos/grafico-skeleton";
 import { ControlesFases } from "./sinoptico-graficos-v2/ControlesFases";
 import { useCapacidadesInstalacao } from '@/features/supervisorio/sinoptico/hooks/useCapacidadesInstalacao';
+import { useElementosScs, useSelecaoScs } from '@/features/supervisorio/sinoptico/hooks/useElementosScs';
+import { GraficosScs } from './sinoptico-graficos-v2/GraficosScs';
 
 // memo: os gráficos só redesenham quando os pontos/props mudam — abrir um modal,
 // trocar a pílula ou o poll de outro gráfico não refaz o SVG inteiro.
@@ -200,6 +201,10 @@ export function SinopticoGraficosV2({
   const [ver, setVer] = useState<Record<Serie, boolean>>({ carga: true, geracao: true, rede: true });
   // NEXON-110: série só se existe na instalação (medidor de entrada → Carga, concessionária → Rede).
   const capInst = useCapacidadesInstalacao(unidadeId);
+  // Equipamentos SCS marcados na engrenagem: gráficos do dia com tudo o que a leitura tiver.
+  const scs = useElementosScs(unidadeId);
+  const selecaoScs = useSelecaoScs(unidadeId, scs.data);
+  const scsSelecionados = (scs.data ?? []).filter((e) => selecaoScs.selecionados.includes(e.equipamento_id));
   const disponivel: Record<Serie, boolean> = {
     carga: temConsumo && capInst.existe('carga'),
     geracao: temGeracao && capInst.existe('geracao'),
@@ -225,7 +230,6 @@ export function SinopticoGraficosV2({
       return algumaLigada ? prox : v; // não deixa desligar a última
     });
   };
-  const dados = mostraGeracao ? ger.dados : mostraCarga ? con.dados : rede.dados;
   const energiaPeriodo = ger.energiaPeriodo;
   const energiaConsumida = Math.abs(con.energiaPeriodo);
   const energiaRede = rede.energiaPeriodo; // líquido exportado (+) / importado (−)
@@ -309,13 +313,7 @@ export function SinopticoGraficosV2({
   // abaixo disso e bottom-sheet e os graficos mantem altura fixa.
   const soDemanda = !!temEquipamentosDisponiveis && !temM160Disponivel;
 
-  // Qualidade só faz sentido para 'dia' (live). Mês/ano/custom são consultas históricas.
-  const qualidadeDados = useMemo(
-    // Só faz sentido avaliar "desatualizado" no dia CORRENTE — num dia passado o
-    // último ponto é sempre antigo.
-    () => (periodo.tipo === 'dia' && ehDiaAtual(periodo) ? analisarQualidadeDados(dados) : { status: 'OK' as const, mensagem: '' }),
-    [dados, periodo],
-  );
+
 
   const ehSeriesPotencia = periodo.tipo === 'dia' || periodo.tipo === 'custom';
   const tipoEnergia: 'mes' | 'ano' = periodo.tipo === 'mes' ? 'mes' : 'ano';
@@ -371,13 +369,11 @@ export function SinopticoGraficosV2({
   return (
     <div className={`w-full flex flex-col gap-4 ${(soDemanda && !apenasGrafico) || apenasGrafico ? 'xl:flex-1 xl:min-h-0' : ''}`}>
       {/* Gráfico de Demanda */}
-      {temEquipamentosDisponiveis && (!apenasGrafico || apenasGrafico === 'demanda') && (
+      {(temEquipamentosDisponiveis || scsSelecionados.length > 0) && (!apenasGrafico || apenasGrafico === 'demanda') && (
       <Card className={(soDemanda && !apenasGrafico) || apenasGrafico ? 'xl:flex-1 xl:min-h-0 xl:flex xl:flex-col' : undefined}>
         <CardHeader className={apenasGrafico ? 'p-1.5 space-y-1' : 'p-2 space-y-2'}>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Zap className={apenasGrafico ? 'h-4 w-4 text-yellow-500' : 'h-5 w-5 text-yellow-500'} />
-              <CardTitle className={apenasGrafico ? 'text-base' : undefined}>Demanda</CardTitle>
               {controleVariavel}
               {nDisponiveis > 1 && (
                 <div className="ml-1 flex items-center gap-1 border-l pl-2" role="group" aria-label="Séries do gráfico">
@@ -541,21 +537,14 @@ export function SinopticoGraficosV2({
         </CardHeader>
 
         <CardContent className={`p-2 ${(soDemanda && !apenasGrafico) || apenasGrafico ? 'xl:flex-1 xl:min-h-0 xl:flex xl:flex-col' : ''}`}>
-          {/* Alerta de qualidade — só em modo 'dia' */}
-          {periodo.tipo === 'dia' && qualidadeDados.status !== 'OK' && (
-            <div className="mb-3 p-2 rounded-md bg-black/5 dark:bg-white/5">
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="h-3.5 w-3.5 text-muted-foreground opacity-70" />
-                <p className="text-xs text-muted-foreground">
-                  {qualidadeDados.status === 'SEM_DADOS' && <>Nenhum dado disponível · <span className="text-muted-foreground opacity-60">Verifique serviço MQTT</span></>}
-                  {qualidadeDados.status === 'DESATUALIZADO' && <>Dados desatualizados ({qualidadeDados.mensagem}) · <span className="text-muted-foreground opacity-60">Conexão MQTT interrompida ou equipamentos offline</span></>}
-                </p>
-              </div>
-            </div>
-          )}
-
           {isInitialLoading ? (
             <GraficoSkeleton className={alturaVazioDemanda} />
+          ) : !temDadosDemanda && scsSelecionados.length > 0 ? (
+            <div className="overflow-y-auto xl:min-h-0 xl:flex-1">
+              {ehSeriesPotencia
+                ? <GraficosScs elementos={scsSelecionados} data={periodo.tipo === 'dia' && !ehDiaAtual(periodo) ? periodo.data : undefined} />
+                : <p className="p-2 text-xs text-muted-foreground">Os gráficos dos equipamentos SCS são por dia: escolha «Dia».</p>}
+            </div>
           ) : !temDadosDemanda ? (
             <div className={`flex flex-col items-center justify-center space-y-3 ${alturaVazioDemanda}`}>
               <AlertTriangle className="h-8 w-8 text-muted-foreground" />
@@ -583,6 +572,11 @@ export function SinopticoGraficosV2({
             />
           ) : (
             <GraficoEnergia pontos={energia} tipo={tipoEnergia} className={alturaDemanda} serie={serieUnica} />
+          )}
+          {temDadosDemanda && ehSeriesPotencia && scsSelecionados.length > 0 && !apenasGrafico && (
+            <div className="mt-3 border-t pt-3">
+              <GraficosScs elementos={scsSelecionados} data={periodo.tipo === 'dia' && !ehDiaAtual(periodo) ? periodo.data : undefined} />
+            </div>
           )}
         </CardContent>
       </Card>
@@ -935,6 +929,7 @@ export function SinopticoGraficosV2({
         configuracao={configuracaoModal}
         onSalvar={handleSalvarConfiguracao}
         equipamentosDisponiveis={equipamentosData || []}
+        scs={{ elementos: scs.data ?? [], selecionados: selecaoScs.selecionados, onChange: selecaoScs.definir }}
       />
     </div>
   );
