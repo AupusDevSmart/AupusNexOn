@@ -55,13 +55,35 @@ function soma(vals: Array<number | null | undefined>): number | null {
   return ok.length ? ok.reduce((a, b) => a + b, 0) : null;
 }
 
-/** Desequilibrio percentual: (max - min) / media. */
-function desequilibrio(a: number | null, b: number | null, c: number | null): number | null {
+/** Desequilibrio percentual: (max - min) / media (corrente; tensão usa o FD% do PRODIST). */
+export function desequilibrio(a: number | null, b: number | null, c: number | null): number | null {
   const ok = [a, b, c].filter((v): v is number => v != null);
   if (ok.length < 2) return null;
   const avg = ok.reduce((x, y) => x + y, 0) / ok.length;
   if (avg <= 0) return null;
   return ((Math.max(...ok) - Math.min(...ok)) / avg) * 100;
+}
+
+/**
+ * Desequilíbrio de tensão FD% (PRODIST Módulo 8, eq. 15/16):
+ *   β = (Vab⁴ + Vbc⁴ + Vca⁴) / (Vab² + Vbc² + Vca²)²
+ *   FD% = 100 · √[(1 − √(3 − 6β)) / (1 + √(3 − 6β))]
+ * Usa tensões de LINHA. Os medidores/relé mandam só fase-neutro (módulo, sem ângulo): a de linha é
+ * estimada supondo 120° entre fases, Vxy = √(Vx² + Vy² + Vx·Vy).
+ */
+export function fdProdist(va: number | null | undefined, vb: number | null | undefined, vc: number | null | undefined): number | null {
+  if (va == null || vb == null || vc == null || !(va > 0 && vb > 0 && vc > 0)) return null;
+  const ll = (x: number, y: number) => Math.sqrt(x * x + y * y + x * y);
+  return fdProdistLinha(ll(va, vb), ll(vb, vc), ll(vc, va));
+}
+
+/** FD% (PRODIST Módulo 8) a partir das tensões de linha medidas. */
+export function fdProdistLinha(vab: number, vbc: number, vca: number): number | null {
+  const q2 = vab ** 2 + vbc ** 2 + vca ** 2;
+  if (!(q2 > 0)) return null;
+  const beta = (vab ** 4 + vbc ** 4 + vca ** 4) / q2 ** 2;
+  const r = Math.sqrt(Math.max(0, 3 - 6 * beta));
+  return 100 * Math.sqrt(Math.max(0, (1 - r) / (1 + r)));
 }
 
 export function agregarGrandezas(leituras: LeituraPM[]): GrandezasAgregadas {
@@ -81,7 +103,7 @@ export function agregarGrandezas(leituras: LeituraPM[]): GrandezasAgregadas {
     fatorPotencia: somaPt != null && somaSt != null && somaSt > 0 ? Math.abs(somaPt / somaSt) : null,
     tensoes: { AN, BN, CN },
     correntes: { IA, IB, IC },
-    desequilibrioTensao: desequilibrio(AN, BN, CN),
+    desequilibrioTensao: fdProdist(AN, BN, CN),
     desequilibrioCorrente: desequilibrio(IA, IB, IC),
   };
 }

@@ -9,6 +9,7 @@ import { useGrandezasAgregadas } from "../hooks/useGrandezasAgregadas";
 import { useCapacidadesInstalacao } from "../hooks/useCapacidadesInstalacao";
 import { AvisoSemComunicacao } from "./AvisoSemComunicacao";
 import { useUserStore } from "@/store/useUserStore";
+import { desequilibrio, fdProdist } from "../utils/aggregations";
 import { useElementosScs, useSelecaoScs, type ElementoScs } from "../hooks/useElementosScs";
 
 /** Número da leitura (primeiro campo presente). */
@@ -21,13 +22,6 @@ function lido(d: Record<string, unknown> | null | undefined, ...ks: string[]): n
     if (Number.isFinite(n)) return n;
   }
   return null;
-}
-/** Desequilíbrio (%): maior desvio da média / média. */
-function deseq(xs: Array<number | null>): number | null {
-  const v = xs.filter((x): x is number => x != null);
-  if (v.length < 3) return null;
-  const m = v.reduce((a, b) => a + b, 0) / v.length;
-  return m > 0.5 ? (Math.max(...v.map((x) => Math.abs(x - m))) / m) * 100 : null;
 }
 /** Equipamento SCS (relé, medidor) com tensão ou corrente na leitura. */
 const temGrandezas = (e: ElementoScs) => lido(e.dados, "Va", "va", "Ia", "ia") != null;
@@ -57,8 +51,8 @@ function ValoresScs({ d }: { d: Record<string, unknown> | null }) {
         <Grandeza rotulo="IC" valor={fmt(ic, 1)} unidade="A" />
       </Bloco>
       <div className="col-span-2 grid grid-cols-2 gap-x-4">
-        <Grandeza rotulo="Desequilíbrio Tensão" valor={fmt(deseq([va, vb, vc]), 1)} unidade="%" />
-        <Grandeza rotulo="Desequilíbrio Corrente" valor={fmt(deseq([ia, ib, ic]), 1)} unidade="%" />
+        <Grandeza rotulo="Desequilíbrio Tensão" valor={fmt(fdProdist(va, vb, vc), 2)} unidade="%" />
+        <Grandeza rotulo="Desequilíbrio Corrente" valor={fmt(desequilibrio(ia, ib, ic), 1)} unidade="%" />
       </div>
       <div className="col-span-2 grid grid-cols-2 gap-x-4 border-t pt-2">
         <div className="flex flex-col gap-0.5">
@@ -205,7 +199,7 @@ export function GrandezasEletricasPanel({ unidadeId }: GrandezasEletricasPanelPr
         </Bloco>
         {/* Desequilibrio (sem titulo de bloco): Tensao a esquerda, Corrente a direita */}
         <div className="col-span-2 grid grid-cols-2 gap-x-4">
-          <Grandeza carregando={sk} rotulo="Desequilíbrio Tensão" valor={fmt(grandezas?.desequilibrioTensao, 1)} unidade="%" />
+          <Grandeza carregando={sk} rotulo="Desequilíbrio Tensão" valor={fmt(grandezas?.desequilibrioTensao, 2)} unidade="%" />
           <Grandeza carregando={sk} rotulo="Desequilíbrio Corrente" valor={fmt(grandezas?.desequilibrioCorrente, 1)} unidade="%" />
         </div>
       </div>
