@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Check, ChevronRight } from "lucide-react";
+import { Check, ChevronRight, TriangleAlert } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
 import { PanelCard } from "./PanelCard";
 import { useAlarmesUnidade } from "../hooks/useAlarmesUnidade";
-import { formatarHoraLocal } from "../utils/tempo";
+import { classeTom, type Tom } from "@/core/components/common/padrao/tom";
+import { dataHoraCurta } from "@/features/historico-eventos/historico";
 import { LogsMqttService } from "@/services/logs-mqtt.services";
 import { useToast } from "@/hooks/use-toast";
 
@@ -16,12 +17,14 @@ interface AlarmesAtivosPanelProps {
   className?: string;
 }
 
-const SEV_DOT: Record<string, string> = {
-  BAIXA: "bg-blue-500",
-  MEDIA: "bg-yellow-500",
-  ALTA: "bg-orange-500",
-  CRITICA: "bg-red-500",
+/** Severidade → tom e rótulo, no mesmo padrão do Histórico de eventos (NEXON-203/205). */
+const SEV: Record<string, { tom: Tom; texto: string }> = {
+  BAIXA: { tom: "info", texto: "Baixa" },
+  MEDIA: { tom: "aviso", texto: "Média" },
+  ALTA: { tom: "perigo", texto: "Alta" },
+  CRITICA: { tom: "perigo", texto: "Crítica" },
 };
+const sevDe = (s?: string | null) => SEV[s?.toUpperCase() ?? ""] ?? { tom: "neutro" as Tom, texto: "" };
 
 /**
  * Painel Alarmes Ativos (R5): ativos + reconhecidos ("visto", vindo do banco) da unidade.
@@ -70,47 +73,57 @@ export function AlarmesAtivosPanel({ unidadeId, unidadeNome, className }: Alarme
           Nenhum alarme ativo
         </div>
       ) : (
-        <ul className="flex flex-col">
-          {alarmes.map((a) => (
-            <li
-              key={a.id}
-              className="flex items-start gap-2 border-b border-border/50 py-1 last:border-0"
-            >
-              <span
-                className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${
-                  SEV_DOT[a.severidade?.toUpperCase()] ?? "bg-muted-foreground"
-                }`}
-              />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="truncate text-xs font-medium text-foreground">
-                    {a.equipamento?.nome ?? "Equipamento"}
+        <ul className="-mx-3 flex flex-col">
+          {alarmes.map((a, i) => {
+            const sev = sevDe(a.severidade);
+            const visto = !!a.reconhecido_em || ackedIds.has(a.id);
+            return (
+              <li key={a.id} className={cn(i > 0 && "border-t border-border/60")}>
+                <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-2.5">
+                  <span
+                    aria-hidden
+                    className={cn("nx-tom-fundo inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border", classeTom(visto ? "neutro" : sev.tom))}
+                  >
+                    <TriangleAlert className="h-4 w-4" strokeWidth={2} />
                   </span>
-                  <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
-                    {formatarHoraLocal(a.created_at)}
+                  <span className="flex min-w-0 flex-col gap-1">
+                    <span className="truncate text-sm font-semibold leading-snug text-foreground" title={a.mensagem}>{a.mensagem}</span>
+                    <span className="flex min-w-0 items-center gap-x-2">
+                      {sev.texto && (
+                        <span className={cn("inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-foreground", classeTom(sev.tom))}>
+                          <span className="nx-tom-ponto h-2 w-2 shrink-0 rounded-full" aria-hidden />
+                          {sev.texto}
+                        </span>
+                      )}
+                      <span className="truncate text-xs text-muted-foreground">{a.equipamento?.nome ?? "Equipamento"}</span>
+                    </span>
+                  </span>
+                  <span className="flex flex-col items-end gap-1 self-start pt-0.5">
+                    <time dateTime={a.created_at} className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
+                      {dataHoraCurta(a.created_at)}
+                    </time>
+                    {visto ? (
+                      <span
+                        className="flex items-center gap-0.5 text-[11px] text-muted-foreground"
+                        title={a.reconhecido_por_texto ? `Reconhecido por ${a.reconhecido_por_texto}` : "Reconhecido"}
+                      >
+                        <Check className="h-3 w-3" /> visto
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleReconhecer(a.id)}
+                        className="rounded border px-1.5 py-0.5 touch:px-3 touch:py-2 text-[11px] touch:text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        title="Marcar alarme como visto (reconhecer)"
+                      >
+                        Reconhecer
+                      </button>
+                    )}
                   </span>
                 </div>
-                <div className="truncate text-[11px] text-muted-foreground">{a.mensagem}</div>
-              </div>
-              {a.reconhecido_em || ackedIds.has(a.id) ? (
-                <span
-                  className="flex shrink-0 items-center gap-0.5 self-center text-[10px] text-muted-foreground"
-                  title={a.reconhecido_por_texto ? `Reconhecido por ${a.reconhecido_por_texto}` : "Reconhecido"}
-                >
-                  <Check className="h-3 w-3" /> visto
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => handleReconhecer(a.id)}
-                  className="shrink-0 self-center rounded border px-1.5 py-0.5 touch:px-3 touch:py-2 text-[10px] touch:text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                  title="Marcar alarme como visto (reconhecer)"
-                >
-                  Reconhecer
-                </button>
-              )}
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
 

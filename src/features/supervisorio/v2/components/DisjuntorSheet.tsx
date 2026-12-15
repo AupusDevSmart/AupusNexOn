@@ -86,13 +86,14 @@ function medicaoNormalizada<T extends Record<string, unknown> | null | undefined
 }
 
 // Bandeirolas de proteção publicadas pelo relé (URP6000: f27a, f51n, f86…). Fase no sufixo.
+// Nomes curtos: o cartão mostra «Trip: <nome>» numa linha só.
 const PROTECOES: Array<[RegExp, string]> = [
   [/^f27([abcn])?$/, 'Subtensão (27)'], [/^f59([abcn])?$/, 'Sobretensão (59)'],
-  [/^f50([abcn])?$/, 'Sobrecorrente instantânea (50)'], [/^f51([abcn])?$/, 'Sobrecorrente temporizada (51)'],
-  [/^f67([abcn])?$/, 'Sobrecorrente direcional (67)'], [/^f32([abcn])?$/, 'Potência direcional (32)'],
-  [/^f46()$/, 'Desequilíbrio de corrente (46)'], [/^f47()$/, 'Sequência de fase (47)'],
-  [/^f78()$/, 'Oscilação de potência (78)'], [/^f81()$/, 'Frequência (81)'],
-  [/^f86()$/, 'Bloqueio por selo de trip (86)'], [/^fba()$/, 'Falha da bobina de abertura'],
+  [/^f50([abcn])?$/, 'Sobrecorrente Inst. (50)'], [/^f51([abcn])?$/, 'Sobrecorrente Temp. (51)'],
+  [/^f67([abcn])?$/, 'Sobrecorrente Dir. (67)'], [/^f32([abcn])?$/, 'Potência Dir. (32)'],
+  [/^f46()$/, 'Deseq. Corrente (46)'], [/^f47()$/, 'Seq. de Fase (47)'],
+  [/^f78()$/, 'Osc. Potência (78)'], [/^f81()$/, 'Frequência (81)'],
+  [/^f86()$/, 'Bloqueio (86)'], [/^fba()$/, 'Falha Bobina Abertura'],
 ];
 function protecoesAtuadas(d: Record<string, unknown> | null): Array<{ nome: string; fases: string[] }> {
   if (!d) return [];
@@ -574,16 +575,22 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
   // ---- Coluna da esquerda ----
   // (a) Proteção atuada: só com proteção ativa ou 86 bloqueado — bolinha, título, «Sobretensão (59) · Aberto», Reset.
   const fasesProt = protecoes.flatMap((p) => p.fases);
-  const textoProtecao = [protecoes.map((p) => p.nome).join(', '), posicao].filter(Boolean).join(' · ');
+  // «Trip: Sobretensão (59)» numa linha. As bandeirolas do relé (Modbus) são de ATUAÇÃO (ficam acesas
+  // até o reset), então é sempre «Trip»; «Partida:» (pickup sem trip) só existe nos pontos DNP3 do
+  // URP6000 — quando houver fonte, entra aqui. 86/bloqueio só aparece se for o único sinal.
+  const principais = protecoes.filter((p) => !/\(86\)/.test(p.nome));
+  const nomesTrip = (principais.length ? principais : protecoes).map((p) => p.nome);
+  const textoProtecao = `Trip: ${nomesTrip.join(' + ')}`;
   const resetBloqueado = !!cmdReset && !bundle?.reset_remoto_liberado;
   const resetOff = resetBloqueado || ocupado || semComunicacao;
   const cartaoProtecao = protecoes.length > 0 ? (
     <Bloco style={{ padding: '8px 10px 8px 18px', display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44 }}>
         <span aria-hidden style={{ width: 10, height: 10, borderRadius: 5, background: NX.bad, flex: 'none' }} />
-        <span style={{ fontWeight: 800, fontSize: 16, color: NX.bad, whiteSpace: 'nowrap' }}>Proteção atuada</span>
-        <span title={fasesProt.length ? `Fase ${[...new Set(fasesProt)].join(', ')}` : undefined}
-          style={{ flex: 1, minWidth: 120, fontSize: 15, color: NX.mudo }}>{textoProtecao}</span>
+        <span title={`${textoProtecao}${fasesProt.length ? ` · fase ${[...new Set(fasesProt)].join(', ')}` : ''}${posicao ? ` · ${posicao}` : ''}`}
+          style={{ flex: 1, minWidth: 0, fontWeight: 800, fontSize: 16, color: NX.bad, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          {textoProtecao}
+        </span>
         {podeComandar && cmdReset && (
           <button type="button" disabled={resetOff} onClick={() => setConfirmando('Reset')}
             title={resetBloqueado ? 'Reset remoto bloqueado até a validação em campo' : undefined}
