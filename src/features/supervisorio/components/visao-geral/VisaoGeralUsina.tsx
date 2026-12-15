@@ -5,7 +5,7 @@ import { formatEnergy } from '@/utils/formatEnergy';
 import { GeracaoHistoricoChart } from './GeracaoHistoricoChart';
 import { CartaoEnergia } from '@/features/geracao/CartaoEnergia';
 import { KpiRow } from '@/features/supervisorio/sinoptico/components/KpiRow';
-import { GrandezasEletricasPanel } from '@/features/supervisorio/sinoptico/components/GrandezasEletricasPanel';
+import { GrandezasEletricasPanel, useTemGrandezas } from '@/features/supervisorio/sinoptico/components/GrandezasEletricasPanel';
 import { DemandaFluxoPanel } from '@/features/supervisorio/sinoptico/components/DemandaFluxoPanel';
 import { GraficoConfiguravelPanel } from '@/features/supervisorio/sinoptico/components/GraficoConfiguravelPanel';
 import { ElementosScsCards } from './ElementosScsCards';
@@ -87,7 +87,7 @@ export function VisaoGeralUsina({ unidadeId, unidadeNome }: { unidadeId: string;
   const temTon = cap.capacidades
     ? cap.existe('medicao_entrada') || cap.get('geracao')?.fonte === 'ton'
     : u?.fonteDados === 'ton';
-  const mostraGrandezas = cap.existe('grandezas_eletricas');
+  const mostraGrandezas = useTemGrandezas(unidadeId);
   const mostraDemanda = cap.existe('carga') || cap.existe('geracao') || cap.existe('rede');
   // NEXON-37: de onde saiu a energia de hoje (só quando o COA manda).
   const seloHoje = seloDaFonte(u?.fonteGeracao, !!u?.fontesDivergem);

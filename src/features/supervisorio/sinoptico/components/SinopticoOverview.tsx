@@ -1,7 +1,7 @@
 import { memo } from "react";
 import type { ReactNode } from "react";
 import { KpiRow } from "./KpiRow";
-import { GrandezasEletricasPanel } from "./GrandezasEletricasPanel";
+import { GrandezasEletricasPanel, useTemGrandezas } from "./GrandezasEletricasPanel";
 import { DemandaFluxoPanel } from "./DemandaFluxoPanel";
 import { AlarmesAtivosPanel } from "./AlarmesAtivosPanel";
 import { GraficoConfiguravelPanel } from "./GraficoConfiguravelPanel";
@@ -56,7 +56,8 @@ const ColunaPaineis = memo(function ColunaPaineis({
 }) {
   // NEXON-110: cada painel some sozinho se a instalação não tem o medidor; a grade se ajusta.
   const cap = useCapacidadesInstalacao(unidadeId);
-  const duas = cap.existe("grandezas_eletricas") && (cap.existe("carga") || cap.existe("geracao") || cap.existe("rede"));
+  const temGrandezas = useTemGrandezas(unidadeId);
+  const duas = temGrandezas && (cap.existe("carga") || cap.existe("geracao") || cap.existe("rede"));
   // Rola quando nao couber (telas baixas / notebook); em telas altas o grafico
   // (flex-1) preenche e nao aparece scroll.
   return (

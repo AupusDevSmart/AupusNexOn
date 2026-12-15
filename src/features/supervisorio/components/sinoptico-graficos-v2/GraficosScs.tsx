@@ -1,4 +1,6 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { useQuery } from '@tanstack/react-query';
 import { curveMonotoneX } from '@visx/curve';
 import { api } from '@/config/api';
@@ -69,16 +71,15 @@ function useCurvaDia(fonteId: string | undefined, data?: string) {
 function GraficoGrupo({ grupo, linhas, chaves }: { grupo: Grupo; linhas: Linha[]; chaves: Serie[] }) {
   const cores = chaves.map((_, i) => corSerie(i));
   return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-sm border p-2">
-      <span className="text-xs font-medium text-muted-foreground">{grupo.titulo}{grupo.unidade ? ` (${grupo.unidade})` : ''}</span>
-      <div className="h-[150px]">
+    <div className="flex min-w-0 flex-col gap-1">
+      <div className="h-[220px]">
         <LineChart data={linhas} aspectRatio="auto" className="h-full" margin={MARGEM} animationDuration={0}>
-          <Grid horizontal numTicksRows={3} />
+          <Grid horizontal numTicksRows={4} />
           {chaves.map((s, i) => (
             <Line key={s.chave} dataKey={s.chave} stroke={cores[i]} strokeWidth={1.75} curve={curveMonotoneX} fadeEdges={false} animate={false} />
           ))}
-          <XAxis numTicks={4} tickMode="domain" />
-          <YAxis numTicks={3} formatValue={(v) => fmt(v, grupo.casas)} />
+          <XAxis numTicks={6} tickMode="domain" />
+          <YAxis numTicks={4} formatValue={(v) => fmt(v, grupo.casas)} />
           <ChartTooltip
             showDots
             content={({ point }) => {
@@ -86,7 +87,7 @@ function GraficoGrupo({ grupo, linhas, chaves }: { grupo: Grupo; linhas: Linha[]
               return (
                 <TooltipDestaque
                   titulo={weekdayDateFmt.format(p.date)}
-                  linhas={chaves.map((s, i) => ({ label: s.rotulo, value: typeof p[s.chave] === 'number' ? fmt(p[s.chave] as number, grupo.casas) : '—', cor: cores[i] }))}
+                  linhas={chaves.map((s, i) => ({ label: s.rotulo, value: typeof p[s.chave] === 'number' ? `${fmt(p[s.chave] as number, grupo.casas)}${grupo.unidade && !grupo.unidade.includes('·') ? ` ${grupo.unidade}` : ''}` : '—', cor: cores[i] }))}
                 />
               );
             }}
@@ -98,7 +99,9 @@ function GraficoGrupo({ grupo, linhas, chaves }: { grupo: Grupo; linhas: Linha[]
   );
 }
 
-function GraficosDoElemento({ elemento, data }: { elemento: ElementoScs; data?: string }) {
+type GrupoPronto = { grupo: Grupo; chaves: Serie[]; linhas: Linha[] };
+
+function useGruposDoElemento(elemento: ElementoScs, data?: string) {
   const curva = useCurvaDia(elemento.fonte_id ?? elemento.equipamento_id, data);
   const grupos = useMemo(() => {
     const leituras = (curva.data ?? [])
@@ -125,30 +128,72 @@ function GraficosDoElemento({ elemento, data }: { elemento: ElementoScs; data?: 
           return l;
         });
       return linhas.length > 1 ? { grupo: g, chaves, linhas } : null;
-    }).filter((x): x is { grupo: Grupo; chaves: Serie[]; linhas: Linha[] } => !!x);
+    }).filter((x): x is GrupoPronto => !!x);
   }, [curva.data]);
-
-  return (
-    <section className="flex flex-col gap-1.5" aria-label={`Gráficos de ${elemento.rotulo}`}>
-      <span className="text-sm font-semibold">{elemento.rotulo}</span>
-      {curva.isLoading ? (
-        <GraficoSkeleton className="h-[150px]" />
-      ) : grupos.length === 0 ? (
-        <p className="text-xs text-muted-foreground">Sem leituras neste dia.</p>
-      ) : (
-        <div className="grid gap-2 md:grid-cols-2">
-          {grupos.map((x) => <GraficoGrupo key={x.grupo.titulo} grupo={x.grupo} linhas={x.linhas} chaves={x.chaves} />)}
-        </div>
-      )}
-    </section>
-  );
+  return { grupos, carregando: curva.isLoading };
 }
 
+/**
+ * Um gráfico por vez: setas trocam o equipamento marcado, abas trocam a grandeza (só as que a
+ * leitura dele tem). A aba escolhida fica ao trocar de equipamento, se ele também tiver.
+ */
 export function GraficosScs({ elementos, data }: { elementos: ElementoScs[]; data?: string }) {
-  if (!elementos.length) return null;
+  const [elIdx, setElIdx] = useState(0);
+  const [grupoSel, setGrupoSel] = useState<string>('Tensão');
+  const el = elementos.length ? elementos[Math.min(elIdx, elementos.length - 1)] : null;
+  if (!el) return null;
+  const passo = (d: number) => setElIdx((i) => (Math.min(i, elementos.length - 1) + d + elementos.length) % elementos.length);
+  return <GraficoDoElemento key={el.equipamento_id} elemento={el} data={data} total={elementos.length} passo={passo} grupoSel={grupoSel} setGrupoSel={setGrupoSel} />;
+}
+
+function GraficoDoElemento({ elemento, data, total, passo, grupoSel, setGrupoSel }: {
+  elemento: ElementoScs; data?: string; total: number; passo: (d: number) => void; grupoSel: string; setGrupoSel: (g: string) => void;
+}) {
+  const { grupos, carregando } = useGruposDoElemento(elemento, data);
+  const atual = grupos.find((g) => g.grupo.titulo === grupoSel) ?? grupos[0];
   return (
-    <div className="flex flex-col gap-3">
-      {elementos.map((e) => <GraficosDoElemento key={e.equipamento_id} elemento={e} data={data} />)}
-    </div>
+    <section className="flex flex-col gap-2" aria-label={`Gráfico de ${elemento.rotulo}`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-0.5">
+          {total > 1 && (
+            <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Equipamento anterior" onClick={() => passo(-1)}>
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+          )}
+          <span className="text-sm font-semibold">{elemento.rotulo}</span>
+          {total > 1 && (
+            <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Próximo equipamento" onClick={() => passo(1)}>
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
+        {grupos.length > 1 && (
+          <div className="ml-auto flex flex-wrap gap-1" role="tablist" aria-label="Grandeza">
+            {grupos.map((g) => {
+              const ativo = g === atual;
+              return (
+                <button
+                  key={g.grupo.titulo}
+                  type="button"
+                  role="tab"
+                  aria-selected={ativo}
+                  onClick={() => setGrupoSel(g.grupo.titulo)}
+                  className={`rounded-sm px-2 py-0.5 text-xs font-medium transition-colors ${ativo ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-muted'}`}
+                >
+                  {g.grupo.titulo}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      {carregando ? (
+        <GraficoSkeleton className="h-[220px]" />
+      ) : !atual ? (
+        <p className="py-8 text-center text-xs text-muted-foreground">Sem leituras neste dia.</p>
+      ) : (
+        <GraficoGrupo grupo={atual.grupo} linhas={atual.linhas} chaves={atual.chaves} />
+      )}
+    </section>
   );
 }
