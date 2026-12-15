@@ -783,7 +783,7 @@ export function SinopticoGraficosV2({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Zap className="h-5 w-5 text-yellow-500" />
-              Demanda — Expandido
+              {!temDadosDemanda && scsSelecionados.length > 0 ? 'Gráficos' : 'Demanda'} — Expandido
               {energiaPeriodo > 0 && (
                 <span className="ml-3 text-sm font-normal text-muted-foreground">
                   <span className="font-semibold text-foreground">{formatarEnergia(energiaPeriodo)}</span> {temConsumo ? 'gerados' : 'no período'}
@@ -800,6 +800,13 @@ export function SinopticoGraficosV2({
           <div className="w-full flex-1 min-h-0 md:flex-none md:h-[75vh]">
             {isInitialLoading ? (
               <GraficoSkeleton className="h-full" />
+            ) : !temDadosDemanda && scsSelecionados.length > 0 ? (
+              // Mesmo conteúdo do card: gráficos dos equipamentos SCS (relé/medidor), maior.
+              <div className="flex h-full min-h-0 flex-col">
+                {ehSeriesPotencia
+                  ? <GraficosScs elementos={scsSelecionados} data={periodo.tipo === 'dia' && !ehDiaAtual(periodo) ? periodo.data : undefined} />
+                  : <p className="p-2 text-xs text-muted-foreground">Os gráficos dos equipamentos SCS são por dia: escolha «Dia».</p>}
+              </div>
             ) : !temDadosDemanda ? (
               <div className="flex flex-col items-center justify-center h-full space-y-3">
                 <AlertTriangle className="h-8 w-8 text-muted-foreground" />
