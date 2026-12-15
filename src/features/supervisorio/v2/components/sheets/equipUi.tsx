@@ -3,6 +3,7 @@ import { ChevronDown, LineChart } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { equipamentosDadosService } from '@/services/equipamentos-dados.service';
 import type { CustosEnergiaResponseDto } from '@/types/dtos/custos-energia-dto';
+import { diaComPonta } from '@/utils/feriados-ponta';
 
 /**
  * Peças do layout novo das telas de equipamento no web (NEXON-5, mockup
@@ -495,10 +496,10 @@ export function useHorarios(equipamentoId: string | null | undefined): Horarios 
 
 const dentro = (x: number, [a, b]: [number, number]) => (a <= b ? x >= a && x < b : x >= a || x < b);
 
-/** Posto tarifário do horário (dias úteis; fim de semana = fora de ponta). */
+/** Posto tarifário do horário (ponta só em dia útil; fim de semana e feriado = fora de ponta). */
 export function postoEm(d: Date, h: Horarios): 'Ponta' | 'Reservado' | 'Fora de ponta' {
   const x = d.getHours() + d.getMinutes() / 60;
-  const util = d.getDay() !== 0 && d.getDay() !== 6;
+  const util = diaComPonta(d);
   if (util && dentro(x, h.ponta)) return 'Ponta';
   if (h.reservado && dentro(x, h.reservado)) return 'Reservado';
   return 'Fora de ponta';
