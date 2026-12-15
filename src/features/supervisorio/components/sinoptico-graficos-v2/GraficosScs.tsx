@@ -69,9 +69,6 @@ function useCurvaDia(fonteId: string | undefined, data?: string) {
   });
 }
 
-/** Grandezas que não fazem sentido a partir do 0 (eixo ajustado à faixa dos valores). */
-const SEM_ZERO = new Set(['Tensão', 'Fator de potência', 'Frequência']);
-
 function GraficoGrupo({ grupo: g0, linhas: l0, chaves }: { grupo: Grupo; linhas: Linha[]; chaves: Serie[] }) {
   const cores = chaves.map((_, i) => corSerie(i));
   // Média tensão (relé): em kV.
@@ -87,7 +84,8 @@ function GraficoGrupo({ grupo: g0, linhas: l0, chaves }: { grupo: Grupo; linhas:
       }),
     };
   }, [g0, l0, chaves]);
-  const incluiZero = !SEM_ZERO.has(grupo.titulo);
+  // Eixo sempre a partir do 0 (pedido do usuário); só o rótulo do piso some.
+  const incluiZero = true;
   // Piso do eixo Y (mesma conta do gráfico): o rótulo dele some para não cair em cima da 1ª hora.
   const piso = useMemo(() => {
     const vs = linhas.flatMap((l) => chaves.map((s) => l[s.chave])).filter((v): v is number => typeof v === 'number');
