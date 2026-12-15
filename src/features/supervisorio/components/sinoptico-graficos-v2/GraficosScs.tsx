@@ -71,8 +71,8 @@ function useCurvaDia(fonteId: string | undefined, data?: string) {
 function GraficoGrupo({ grupo, linhas, chaves }: { grupo: Grupo; linhas: Linha[]; chaves: Serie[] }) {
   const cores = chaves.map((_, i) => corSerie(i));
   return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <div className="h-[220px]">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1">
+      <div className="h-[220px] min-h-[220px] flex-1">
         <LineChart data={linhas} aspectRatio="auto" className="h-full" margin={MARGEM} animationDuration={0}>
           <Grid horizontal numTicksRows={4} />
           {chaves.map((s, i) => (
@@ -152,7 +152,7 @@ function GraficoDoElemento({ elemento, data, total, passo, grupoSel, setGrupoSel
   const { grupos, carregando } = useGruposDoElemento(elemento, data);
   const atual = grupos.find((g) => g.grupo.titulo === grupoSel) ?? grupos[0];
   return (
-    <section className="flex flex-col gap-2" aria-label={`Gráfico de ${elemento.rotulo}`}>
+    <section className="flex min-h-0 flex-1 flex-col gap-2" aria-label={`Gráfico de ${elemento.rotulo}`}>
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-0.5">
           {total > 1 && (

@@ -540,7 +540,7 @@ export function SinopticoGraficosV2({
           {isInitialLoading ? (
             <GraficoSkeleton className={alturaVazioDemanda} />
           ) : !temDadosDemanda && scsSelecionados.length > 0 ? (
-            <div className="overflow-y-auto xl:min-h-0 xl:flex-1">
+            <div className="flex min-h-0 flex-1 flex-col">
               {ehSeriesPotencia
                 ? <GraficosScs elementos={scsSelecionados} data={periodo.tipo === 'dia' && !ehDiaAtual(periodo) ? periodo.data : undefined} />
                 : <p className="p-2 text-xs text-muted-foreground">Os gráficos dos equipamentos SCS são por dia: escolha «Dia».</p>}

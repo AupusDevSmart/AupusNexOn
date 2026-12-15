@@ -75,8 +75,20 @@ export function AlarmesAtivosPanel({ unidadeId, unidadeNome, className }: Alarme
     });
   };
 
-  // Sem alarme (ou ainda carregando): o painel nem aparece.
-  if (isLoading || alarmes.length === 0) return null;
+  // Sem alarme: o painel some e fica só o botão para o histórico de alarmes da instalação.
+  if (isLoading) return null;
+  if (alarmes.length === 0) {
+    return (
+      <button
+        type="button"
+        onClick={verTodas}
+        className="inline-flex shrink-0 items-center justify-center gap-1 self-end rounded-md border bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+      >
+        Ver todos os alarmes
+        <ChevronRight className="h-3.5 w-3.5" />
+      </button>
+    );
+  }
 
   return (
     <PanelCard titulo="Alarmes ativos" className={cn("xl:min-h-0", className)}>
@@ -149,7 +161,7 @@ export function AlarmesAtivosPanel({ unidadeId, unidadeNome, className }: Alarme
         onClick={verTodas}
         className="mt-1 inline-flex items-center gap-1 self-start text-xs font-medium text-muted-foreground hover:text-foreground hover:underline"
       >
-        Ver todas as ocorrências
+        Ver todos os alarmes
         <ChevronRight className="h-3.5 w-3.5" />
       </button>
     </PanelCard>
