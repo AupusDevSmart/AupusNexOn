@@ -132,8 +132,11 @@ describe('Planejamento de irrigação', () => {
     expect(onEnviar.mock.calls[0][0].config).toMatchObject({ direcao: 'Avanço', percentual: 100, semAgua: false });
   });
 
-  it('seco com percentual 0: voltar para Molhado não vira Parado por tabela', () => {
+  it('última enviada seca: abre SEMPRE com água (16/12) e não vira Parado por tabela', () => {
     const { onEnviar } = abrir({ ultima: { ...CONFIG_PADRAO, semAgua: true, percentual: 0 } });
+    expect(ligada('Água')).toBe(true);
+    fireEvent.click(chave('Água'));
+    expect(ligada('Água')).toBe(false);
     fireEvent.click(chave('Água'));
     expect(ligada('Água')).toBe(true);
     expect(screen.getByLabelText('Percentímetro')).toBeTruthy();

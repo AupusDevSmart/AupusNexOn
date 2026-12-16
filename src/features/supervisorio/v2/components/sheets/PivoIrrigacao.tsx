@@ -404,7 +404,11 @@ export function IrrigacaoAvancada({
   const sanear = (c: ConfigIrrigacao): ConfigIrrigacao => ((!ligado || !podeParado) && !(c.percentual > 0) ? { ...c, percentual: 100, lamina: null } : c);
   const base: ConfigIrrigacao = sanear(ligado && emCurso ? { ...CONFIG_PADRAO, ...emCurso.config, faixasCanhao: emCurso.config.faixasCanhao ?? [] } : ultima);
   const [aba, setAba] = useState<AbaIrrigacao>(abaInicial);
-  const [cfg, setCfg] = useState<ConfigIrrigacao>({ ...base, canhao: ligado ? base.canhao : false });
+  // Abre SEMPRE com água (16/12, pedido do dono): "Seco" só se o operador escolher na hora.
+  const [cfg, setCfg] = useState<ConfigIrrigacao>(() => {
+    const c = { ...base, canhao: ligado ? base.canhao : false };
+    return c.semAgua ? { ...c, semAgua: false, ...(c.percentual > 0 ? {} : { percentual: 100, lamina: null }) } : c;
+  });
   // Trechos onde NÃO irrigar (o complemento das faixas ligadas que a API guarda).
   const [zonas, setZonasRaw] = useState<FaixaCanhao[]>(() => complementoFaixas(base.faixasCanhao));
   // Sem mexer, vão as faixas como vieram (mesma ordem): o "só o percentímetro mudou" compara o JSON.
