@@ -25,7 +25,7 @@ cap. Ekip Com Modbus RTU p. 214 e Ekip Com Actuator p. 259), 1SDH001316R1002 (Ek
 | Bloco | Regs | Campos publicados |
 |---|---|---|
 | Estatística | 20–25 | `desgaste_contato` (%), `n_manobras`, `n_aberturas_cmd`, `n_trips`, `n_trips_falha` |
-| Status 40 (bits) | 40 | `dj_fechado` b0, `dj_inserido` b1, `dj_teste` b2, `dj_trip` b3, `pronto_fechar` b4, `dj_aberto` b6, `falha_trip_cmd` b7, `sel_remoto` b8 (`sel_local` = inverso), `alerta` b9, `alarme` b10, `trip_ativo` b12 |
+| Status 40 (bits) | 40 | `dj_fechado` b0, `dj_inserido` b1, `dj_teste` b2, `dj_trip` b3, `pronto_fechar` b4, `dj_aberto` b6, `falha_trip_cmd` b7, `ekip_remoto` b8 (modo de escrita do Ekip — só informativo; NÃO é a seletora do painel, por isso não vira sel_local/sel_remoto, que travariam o comando na ficha do DJ), `alerta` b9, `alarme` b10, `trip_ativo` b12 |
 | Trips 1 (50) | 50 | `f49_L` b0, `f51_S` b1, `f50_I` b2, `f51G` b3, `f50_Iinst` b4, `f47_IU` b6, `f27` b12, `f59` b13, `f51_S2` b14, `f51G_ext` b15 |
 | Trips 2 (51) | 51 | `f67` b0, `f32` b3 (potência reversa), `f81u` b4, `f81o` b5, `trip_entrada_ext` b8 |
 | Trips 3 (52) | 52 | `f27_2` b7, `f59_2` b8, `f81u_2` b9, `f81o_2` b10 |
@@ -64,3 +64,11 @@ funciona, mas o comando não é gerado (o caminho TCP só tem FC05/06/15).
 
 - Endereço base 0 (planilha "Modbus Address (DEC)"): se tudo vier deslocado/zerado, testar −1/+1.
 - Sentinelas de "medida indisponível" (0xFFFF, 0x7FFF, 2³²−1) não são filtradas no firmware.
+
+## Instalação de referência — UFV SOLAR POWER (QGBT AJEL 1250 A / 800 VCA)
+
+- TON3 (tópico STA_BRANCA/GO/SOLAR_POWER/UFV05): RS485 → XR1 do Ekip; Ethernet → logger Sungrow 192.168.1.77.
+- Comando pelos bornes do painel (sem Ekip Com Actuator): **RL1 → X3:1-2 Liga (52.1 Fechar)**, **RL2 → X3:3-4 Desliga (52.1 Abrir)**, pulso 1 s.
+  YO/YC ≈ 300 VA de pico (< 100 ms) ≈ 1,4 A em 220 VCA; relé da TON MKB-1M-05 5 A/250 VCA.
+- Status do 52.1 pelo Ekip (dj_aberto / dj_fechado / dj_trip).
+- Sensores do trafo TR-02 pelos NF 21-22 de 8KA1/2/3 → **BI1 óleo, BI2 temperatura, BI3 pressão** (invertido: ponto = 1 em alarme; fio partido alarma).

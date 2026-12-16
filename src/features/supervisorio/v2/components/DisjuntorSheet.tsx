@@ -94,6 +94,12 @@ const PROTECOES: Array<[RegExp, string]> = [
   [/^f46()$/, 'Deseq. Corrente (46)'], [/^f47()$/, 'Seq. de Fase (47)'],
   [/^f78()$/, 'Osc. Potência (78)'], [/^f81()$/, 'Frequência (81)'],
   [/^f86()$/, 'Bloqueio (86)'], [/^fba()$/, 'Falha Bobina Abertura'],
+  // ABB Emax 2 (Ekip): funções LSIG e 2º estágio, sem fase no nome.
+  [/^f49_L$/, 'Sobrecarga L (49)'], [/^f51_S2?$/, 'Curto retardado S (51)'],
+  [/^f50_I(?:inst)?$/, 'Curto instantâneo I (50)'], [/^f51G(?:_ext)?$/, 'Falta à terra G (51G)'],
+  [/^f27_2$/, 'Subtensão (27)'], [/^f59_2$/, 'Sobretensão (59)'],
+  [/^f81[uo](?:_2)?$/, 'Frequência (81)'], [/^f47_IU$/, 'Deseq. Tensão (47)'],
+  [/^trip_entrada_ext$/, 'Trip externo'],
 ];
 function protecoesAtuadas(d: Record<string, unknown> | null): Array<{ nome: string; fases: string[] }> {
   if (!d) return [];
@@ -486,6 +492,8 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
   else if (protecoes.length) { tone = 'bad'; stText = protecoes.map((p) => p.nome).join(', ') + (posicao ? ` · ${posicao}` : ''); }
   else if (temStatus && !posicao) { tone = 'warn'; stText = 'Posição indefinida'; }
   else if (temStatus && mola === false && posicao === 'Aberto') { tone = 'warn'; stText = 'Mola descarregada'; }
+  // ABB Emax 2: "ready to close" do Ekip (mola carregada, sem trip pendente/YO acionada).
+  else if (temStatus && flag('pronto_fechar') === false && posicao === 'Aberto') { tone = 'warn'; stText = 'Não pronto para fechar (mola ou reset no DJ)'; }
   else if (temStatus) { tone = 'ok'; stText = posicao === 'Fechado' ? 'Fechado' : porComando ? 'Aberto por comando' : 'Aberto'; }
   else if ((temPm || temIed) && !medDados && !pmEhSsu) { tone = 'off'; stText = 'Sem leitura da medição'; }
   else if (temPm && !pmEhSsu && medVelha) { tone = 'off'; stText = `Última leitura ${medVelha}`; }
