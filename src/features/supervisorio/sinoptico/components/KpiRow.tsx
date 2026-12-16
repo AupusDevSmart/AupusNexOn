@@ -58,7 +58,7 @@ export function KpiRow({ unidadeId }: KpiRowProps) {
   // NEXON-110: os cards vêm dos medidores. Sem medição de entrada, saem do 1º equipamento SCS
   // com tensão/corrente (o relé do DJ, por ex.) — a mesma faixa em toda instalação.
   if (!cap.existe("medicao_entrada")) {
-    const f = fontes.find((x) => x.elemento);
+    const f = fontes.find((x) => x.tipo === "scs");
     if (!f) return null;
     const d = f.dados;
     const kw = (v: number | null) => (v == null ? null : v / 1000);

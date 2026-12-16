@@ -9,8 +9,11 @@ import { useGrandezasAgregadas } from "../hooks/useGrandezasAgregadas";
 import { useCapacidadesInstalacao } from "../hooks/useCapacidadesInstalacao";
 import { AvisoSemComunicacao } from "./AvisoSemComunicacao";
 import { useUserStore } from "@/store/useUserStore";
-import { desequilibrio, fdProdist, type GrandezasAgregadas } from "../utils/aggregations";
-import { useElementosScs, useSelecaoScs, type ElementoScs } from "../hooks/useElementosScs";
+import { desequilibrio, fdProdist, fdProdistLinha, type GrandezasAgregadas } from "../utils/aggregations";
+import { useElementosScs, type ElementoScs } from "../hooks/useElementosScs";
+import { useInversoresUnidade, useSelecaoFontesGrandezas } from "../hooks/useFontesGrandezasExtras";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Checkbox } from "@/components/ui/checkbox";
 
 /** Número da leitura (primeiro campo presente). */
 function lido(d: Record<string, unknown> | null | undefined, ...ks: string[]): number | null {
@@ -23,20 +26,29 @@ function lido(d: Record<string, unknown> | null | undefined, ...ks: string[]): n
   }
   return null;
 }
-/** Equipamento SCS (relé, medidor) com tensão ou corrente na leitura. */
-const temGrandezas = (e: ElementoScs) => lido(e.dados, "Va", "va", "Ia", "ia") != null;
+/** Leitura com tensão (fase-neutro ou entre fases) ou corrente. */
+const temGrandezasD = (d: Record<string, unknown> | null | undefined) => lido(d, "Va", "va", "Vab", "Ia", "ia") != null;
+const temGrandezas = (e: ElementoScs) => temGrandezasD(e.dados);
 
 function ValoresScs({ d }: { d: Record<string, unknown> | null }) {
-  const va = lido(d, "Va", "va"), vb = lido(d, "Vb", "vb"), vc = lido(d, "Vc", "vc");
+  // Inversor manda tensão ENTRE FASES (Vab/Vbc/Vca): mostra L-L e o FD% sai exato, sem estimar.
+  const vab = lido(d, "Vab"), vbc = lido(d, "Vbc"), vca = lido(d, "Vca");
+  const va0 = lido(d, "Va", "va"), vb0 = lido(d, "Vb", "vb"), vc0 = lido(d, "Vc", "vc");
+  const linha = va0 == null && vb0 == null && vc0 == null && (vab != null || vbc != null || vca != null);
+  const [va, vb, vc] = linha ? [vab, vbc, vca] : [va0, vb0, vc0];
   const ia = lido(d, "Ia", "ia"), ib = lido(d, "Ib", "ib"), ic = lido(d, "Ic", "ic");
   const kv = Math.max(va ?? 0, vb ?? 0, vc ?? 0) >= 1000;
   const v = (x: number | null) => fmt(x == null ? null : kv ? x / 1000 : x, kv ? 2 : 0);
+  const fd = linha
+    ? (vab != null && vbc != null && vca != null && vab > 0 && vbc > 0 && vca > 0 ? fdProdistLinha(vab, vbc, vca) : null)
+    : fdProdist(va, vb, vc);
+  const nomes = linha ? ["Vab", "Vbc", "Vca"] : ["Van", "Vbn", "Vcn"];
   return (
     <div className="grid flex-1 grid-cols-2 content-center gap-x-6 gap-y-3">
-      <Bloco titulo="Tensões (L-N)">
-        <Grandeza rotulo="Van" valor={v(va)} unidade={kv ? "kV" : "V"} />
-        <Grandeza rotulo="Vbn" valor={v(vb)} unidade={kv ? "kV" : "V"} />
-        <Grandeza rotulo="Vcn" valor={v(vc)} unidade={kv ? "kV" : "V"} />
+      <Bloco titulo={linha ? "Tensões (L-L)" : "Tensões (L-N)"}>
+        <Grandeza rotulo={nomes[0]} valor={v(va)} unidade={kv ? "kV" : "V"} />
+        <Grandeza rotulo={nomes[1]} valor={v(vb)} unidade={kv ? "kV" : "V"} />
+        <Grandeza rotulo={nomes[2]} valor={v(vc)} unidade={kv ? "kV" : "V"} />
       </Bloco>
       <Bloco titulo="Correntes">
         <Grandeza rotulo="IA" valor={fmt(ia, 1)} unidade="A" />
@@ -44,7 +56,7 @@ function ValoresScs({ d }: { d: Record<string, unknown> | null }) {
         <Grandeza rotulo="IC" valor={fmt(ic, 1)} unidade="A" />
       </Bloco>
       <div className="col-span-2 grid grid-cols-2 gap-x-6 border-t pt-3">
-        <Grandeza rotulo="Deseq. tensão" valor={fmt(fdProdist(va, vb, vc), 2)} unidade="%" />
+        <Grandeza rotulo="Deseq. tensão" valor={fmt(fd, 2)} unidade="%" />
         <Grandeza rotulo="Deseq. corrente" valor={fmt(desequilibrio(ia, ib, ic), 1)} unidade="%" />
       </div>
     </div>
@@ -101,35 +113,99 @@ function leituraDoAgregado(g: GrandezasAgregadas | undefined): Record<string, un
   };
 }
 
-export interface FonteGrandezas { rotulo: string; elemento: ElementoScs | null; dados: Record<string, unknown> | null }
+export interface FonteGrandezas {
+  /** Chave da escolha: "medidores", id do equipamento SCS ou do inversor. */
+  chave: string;
+  rotulo: string;
+  tipo: "medidores" | "scs" | "inversor";
+  elemento: ElementoScs | null;
+  dados: Record<string, unknown> | null;
+}
 
 /**
- * Fontes das grandezas elétricas da instalação: os medidores de entrada (agregado) e os
- * equipamentos SCS marcados na engrenagem do card de demanda que leem tensão/corrente (o relé do
- * DJ, por ex.). O SCS cuja leitura vem de um medidor que já está no agregado não entra de novo
+ * Fontes do quadro de grandezas: o agregado dos medidores de entrada (só se tiver leitura), os
+ * equipamentos SCS com tensão/corrente (o relé do DJ, por ex.) e os inversores — em usina só de
+ * geração são eles que medem. O SCS cuja leitura vem de um medidor já agregado não entra de novo
  * (DJ-Carga do Prevest = o mesmo Power Meter de "Medidores").
+ * `candidatas` = todas com leitura (lista da engrenagem); `fontes` = as escolhidas (null = todas).
  */
 export function useFontesGrandezas(unidadeId: string) {
   const { grandezas, loading, pmIds } = useGrandezasAgregadas(unidadeId);
   const cap = useCapacidadesInstalacao(unidadeId);
   const scs = useElementosScs(unidadeId);
-  const selecao = useSelecaoScs(unidadeId, scs.data);
+  const invs = useInversoresUnidade(unidadeId);
+  const { salva, definir } = useSelecaoFontesGrandezas(unidadeId);
   const temMedidores = !cap.carregando && cap.existe("grandezas_eletricas");
   const jaNoAgregado = new Set(temMedidores ? pmIds.map(semEspaco) : []);
-  const elementos = (scs.data ?? []).filter((e) =>
-    selecao.selecionados.includes(e.equipamento_id) && temGrandezas(e)
-    && !jaNoAgregado.has(semEspaco(e.fonte_id ?? e.equipamento_id)));
-  const fontes: FonteGrandezas[] = [
-    ...(temMedidores ? [{ rotulo: "Medidores", elemento: null, dados: leituraDoAgregado(grandezas) }] : []),
-    ...elementos.map((e) => ({ rotulo: e.rotulo, elemento: e, dados: e.dados })),
+  const agregado = leituraDoAgregado(grandezas);
+  const medidoresComLeitura = temMedidores && (loading && !grandezas ? true : temGrandezasD(agregado));
+  const candidatas: FonteGrandezas[] = [
+    ...(medidoresComLeitura ? [{ chave: "medidores", rotulo: "Medidores", tipo: "medidores" as const, elemento: null, dados: agregado }] : []),
+    ...(scs.data ?? [])
+      .filter((e) => temGrandezas(e) && !jaNoAgregado.has(semEspaco(e.fonte_id ?? e.equipamento_id)))
+      .map((e) => ({ chave: e.equipamento_id, rotulo: e.rotulo, tipo: "scs" as const, elemento: e, dados: e.dados })),
+    ...(invs.data ?? [])
+      .filter((i) => temGrandezasD(i.dados))
+      .map((i) => ({ chave: i.id, rotulo: i.nome, tipo: "inversor" as const, elemento: null, dados: i.dados })),
   ];
-  return { carregando: cap.carregando, fontes, temMedidores, cap, carregandoAgregado: loading && !grandezas };
+  const fontes = salva == null ? candidatas : candidatas.filter((c) => salva.includes(c.chave));
+  return {
+    carregando: cap.carregando || scs.isLoading || invs.isLoading,
+    candidatas, fontes, temMedidores, cap, definir,
+    carregandoAgregado: loading && !grandezas,
+  };
 }
 
-/** O painel aparece? (medidor de entrada ou equipamento SCS marcado com tensão/corrente) — para a grade lado a lado. */
+/** O painel aparece? (há alguma fonte com tensão/corrente) — para a grade lado a lado. */
 export function useTemGrandezas(unidadeId: string): boolean {
-  const { carregando, fontes } = useFontesGrandezas(unidadeId);
-  return !carregando && fontes.length > 0;
+  const { carregando, candidatas } = useFontesGrandezas(unidadeId);
+  return !carregando && candidatas.length > 0;
+}
+
+/** Engrenagem do quadro: marca de quem mostrar as grandezas (medidores, SCS, inversores). */
+function EscolhaFontes({ candidatas, fontes, definir, onMedidores }: {
+  candidatas: FonteGrandezas[]; fontes: FonteGrandezas[]; definir: (ids: string[] | null) => void; onMedidores?: () => void;
+}) {
+  const marcadas = new Set(fontes.map((f) => f.chave));
+  const alternar = (k: string) => {
+    const novo = new Set(marcadas);
+    if (novo.has(k)) novo.delete(k); else novo.add(k);
+    definir(novo.size === candidatas.length ? null : candidatas.filter((c) => novo.has(c.chave)).map((c) => c.chave));
+  };
+  const grupos: Array<[string, FonteGrandezas[]]> = [
+    ["Medição", candidatas.filter((c) => c.tipo !== "inversor")],
+    ["Inversores", candidatas.filter((c) => c.tipo === "inversor")],
+  ];
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="icon" className="h-7 w-7 touch:h-10 touch:w-10" aria-label="Escolher equipamentos">
+          <Settings2 className="h-4 w-4" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-64 p-3">
+        <p className="mb-2 text-xs font-semibold">Mostrar grandezas de</p>
+        <div className="flex max-h-72 flex-col gap-3 overflow-y-auto">
+          {grupos.filter(([, cs]) => cs.length).map(([titulo, cs]) => (
+            <div key={titulo} className="flex flex-col gap-1.5">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{titulo}</span>
+              {cs.map((c) => (
+                <label key={c.chave} className="flex cursor-pointer items-center gap-2 text-sm">
+                  <Checkbox checked={marcadas.has(c.chave)} onCheckedChange={() => alternar(c.chave)} />
+                  <span className="truncate">{c.rotulo}</span>
+                </label>
+              ))}
+            </div>
+          ))}
+        </div>
+        {onMedidores && (
+          <button type="button" onClick={onMedidores} className="mt-3 text-xs font-medium text-muted-foreground hover:text-foreground hover:underline">
+            Medidores que entram no agregado…
+          </button>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 /**
@@ -141,10 +217,10 @@ export function GrandezasEletricasPanel({ unidadeId }: GrandezasEletricasPanelPr
   const [configOpen, setConfigOpen] = useState(false);
   // Escolher os medidores grava no diagrama (PATCH /diagramas/:id): cadastro técnico (NEXON-20).
   const podeConfigurar = useUserStore((s) => s.capacidades.cadastroTecnico);
-  const { carregando, fontes, temMedidores, cap } = useFontesGrandezas(unidadeId);
+  const { carregando, candidatas, fontes, temMedidores, cap, definir } = useFontesGrandezas(unidadeId);
   const [fonteIdx, setFonteIdx] = useState(0);
-  if (carregando || !fontes.length) return null;
-  const atual = fontes[Math.min(fonteIdx, fontes.length - 1)];
+  if (carregando || !candidatas.length) return null;
+  const atual = fontes.length ? fontes[Math.min(fonteIdx, fontes.length - 1)] : null;
   const passo = (d: number) => setFonteIdx((i) => (Math.min(i, fontes.length - 1) + d + fontes.length) % fontes.length);
 
   return (
@@ -154,7 +230,7 @@ export function GrandezasEletricasPanel({ unidadeId }: GrandezasEletricasPanelPr
         className="xl:min-h-0"
         action={
           <div className="flex items-center gap-0.5">
-          {fontes.length > 1 ? (
+          {!atual ? null : fontes.length > 1 ? (
             <div className="flex items-center gap-0.5">
               <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Equipamento anterior" onClick={() => passo(-1)}>
                 <ChevronLeft className="h-4 w-4" />
@@ -167,22 +243,19 @@ export function GrandezasEletricasPanel({ unidadeId }: GrandezasEletricasPanelPr
           ) : (
             <span className="max-w-[9rem] truncate text-xs text-muted-foreground" title={atual.rotulo}>{atual.rotulo}</span>
           )}
-          {podeConfigurar && temMedidores ? (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7 touch:h-10 touch:w-10"
-            aria-label="Configurar medidores"
-            onClick={() => setConfigOpen(true)}
-          >
-            <Settings2 className="h-4 w-4" />
-          </Button>
-          ) : null}
+          <EscolhaFontes candidatas={candidatas} fontes={fontes} definir={definir}
+            onMedidores={podeConfigurar && temMedidores ? () => setConfigOpen(true) : undefined} />
           </div>
         }
       >
-        {!atual.elemento && cap.semComunicacao("grandezas_eletricas") && <AvisoSemComunicacao capacidade={cap.get("grandezas_eletricas")} />}
-        <ValoresScs d={atual.dados} />
+        {!atual ? (
+          <p className="m-auto text-xs text-muted-foreground">Nenhum equipamento marcado. Escolha na engrenagem.</p>
+        ) : (
+          <>
+            {atual.tipo === "medidores" && cap.semComunicacao("grandezas_eletricas") && <AvisoSemComunicacao capacidade={cap.get("grandezas_eletricas")} />}
+            <ValoresScs d={atual.dados} />
+          </>
+        )}
       </PanelCard>
       {podeConfigurar && <ConfigGrandezasModal open={configOpen} onOpenChange={setConfigOpen} unidadeId={unidadeId} />}
     </>
