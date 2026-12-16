@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manual Smart TON</title>
+<meta name="description" content="Manual do usuário da Smart TON (linhas 1–4 e 100–400), equipamento de campo da plataforma NexON.">
+<!-- Gerado por publicar.py a partir deste template. Endereço impresso no QR das etiquetas: /manual/smart-ton (NÃO mover). -->
+<style>
+@font-face { font-family: "Lexend"; font-weight: 300; src: url(data:font/ttf;base64,{{LEX400}}) format("truetype"); }
+@font-face { font-family: "Lexend"; font-weight: 500; src: url(data:font/ttf;base64,{{LEX500}}) format("truetype"); }
+@font-face { font-family: "Lexend"; font-weight: 700; src: url(data:font/ttf;base64,{{LEX700}}) format("truetype"); }
+:root {
+  --tinta: #161633; --sec: #55576b; --linha: #d8dae2; --fundo: #ffffff; --fundo2: #f2f3f7;
+  --verde: #177a3c; --verde-claro: #3fe04f; --azul: #16213e; --alerta-f: #fdeeea; --alerta: #b4372a;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --tinta: #e9eaf2; --sec: #a6a8bb; --linha: #2e3148; --fundo: #11121f; --fundo2: #1a1c2e;
+    --verde: #5fd383; --azul: #c9d2f0; --alerta-f: #3a1d1a; --alerta: #ff8a7a;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--fundo); color: var(--tinta); font: 300 16px/1.6 "Lexend", system-ui, sans-serif; }
+strong, b { font-weight: 500; }
+code { font-family: ui-monospace, "JetBrains Mono", monospace; font-size: .9em; background: var(--fundo2); padding: .05em .35em; border-radius: 4px; }
+a { color: var(--verde); }
+.topo { background: #16213e; color: #fff; padding: 28px 20px 24px; border-bottom: 5px solid var(--verde-claro); }
+.topo .k { font-size: 12px; letter-spacing: .18em; text-transform: uppercase; color: var(--verde-claro); font-weight: 500; }
+.topo h1 { margin: 6px 0 4px; font-size: clamp(28px, 7vw, 40px); font-weight: 500; line-height: 1.1; text-wrap: balance; }
+.topo p { margin: 0; color: #c9cde0; font-size: 15px; }
+.modelos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.modelos span { font-weight: 700; font-size: 14px; background: #fff; color: #16213e; border-radius: 4px; padding: 2px 8px; }
+main { max-width: 760px; margin: 0 auto; padding: 8px 18px 48px; }
+nav.indice { margin: 20px 0 8px; padding: 14px 16px; background: var(--fundo2); border-radius: 8px; font-size: 14px; }
+nav.indice ol { margin: 0; padding-left: 22px; columns: 2; column-gap: 24px; }
+nav.indice li { padding: 2px 0; break-inside: avoid; }
+nav.indice a { color: var(--tinta); text-decoration: none; }
+nav.indice a:hover { text-decoration: underline; }
+h2 { font-size: 20px; font-weight: 500; margin: 36px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--linha); display: flex; gap: 10px; align-items: baseline; text-wrap: balance; scroll-margin-top: 12px; }
+h2 .n { font-size: 13px; color: #fff; background: var(--verde); border-radius: 4px; padding: 1px 7px; font-variant-numeric: tabular-nums; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) h2 .n { color: #11121f; } }
+h3 { font-size: 16px; font-weight: 500; margin: 22px 0 6px; }
+p { margin: 0 0 10px; }
+ul, ol { margin: 0 0 12px; padding-left: 22px; }
+li { padding: 2px 0; }
+.tabela { overflow-x: auto; margin: 8px 0 16px; -webkit-overflow-scrolling: touch; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.45; }
+th { text-align: left; font-weight: 500; font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--sec); border-bottom: 2px solid var(--tinta); padding: 6px 8px; vertical-align: bottom; }
+td { padding: 7px 8px; border-bottom: 1px solid var(--linha); vertical-align: top; }
+td:first-child { font-weight: 400; }
+.c { text-align: center; }
+.ok { color: var(--verde); font-weight: 700; }
+.aviso { margin: 14px 0; padding: 12px 14px; background: var(--alerta-f); border-left: 4px solid var(--alerta); border-radius: 0 6px 6px 0; }
+.aviso p:last-child, .nota p:last-child { margin: 0; }
+.nota { margin: 14px 0; padding: 12px 14px; background: var(--fundo2); border-left: 4px solid var(--verde); border-radius: 0 6px 6px 0; }
+figure { margin: 14px 0 18px; }
+figure .fig { background: #fff; border: 1px solid var(--linha); border-radius: 8px; padding: 10px; overflow-x: auto; }
+figure svg { display: block; width: 100%; height: auto; min-width: 480px; }
+figcaption { font-size: 13px; color: var(--sec); margin-top: 6px; }
+footer { max-width: 760px; margin: 0 auto; padding: 18px; border-top: 4px solid var(--verde-claro); color: var(--sec); font-size: 13px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+@media (max-width: 520px) { nav.indice ol { columns: 1; } body { font-size: 15px; } }
+@media print {
+  .topo { background: #fff; color: #161633; border-bottom-color: #3fe04f; }
+  .topo p { color: #55576b; } .modelos span { border: 1px solid #16213e; }
+  nav.indice { display: none; } h2 { break-after: avoid; } table, figure { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<header class="topo">
+  <div class="k">Manual do usuário · Aupus Energia</div>
+  <h1>Smart TON</h1>
+  <p>Equipamento de campo da plataforma NexON</p>
+  <div class="modelos" aria-label="Modelos cobertos"><span>1</span><span>2</span><span>3</span><span>4</span><span>100</span><span>200</span><span>300</span><span>400</span></div>
+</header>
+
+<main>
+<nav class="indice" aria-label="Índice">
+  <ol>
+    <li><a href="#s1">O que é a Smart TON</a></li>
+    <li><a href="#s2">Linhas e modelos</a></li>
+    <li><a href="#s3">Especificações</a></li>
+    <li><a href="#s4">Segurança</a></li>
+    <li><a href="#s5">Bornes e conectores</a></li>
+    <li><a href="#s6">Instalação</a></li>
+    <li><a href="#s7">Configuração no NexON</a></li>
+    <li><a href="#s8">LoRa: TON sem internet</a></li>
+    <li><a href="#s9">Funcionamento</a></li>
+    <li><a href="#s10">Aplicações típicas</a></li>
+    <li><a href="#s11">Solução de problemas</a></li>
+    <li><a href="#s12">Identificação</a></li>
+  </ol>
+</nav>
+
+<h2 id="s1"><span class="n">1</span>O que é a Smart TON</h2>
+<p>A Smart TON é o equipamento de campo da plataforma <b>NexON</b>. Ela fica no quadro elétrico do cliente e:</p>
+<ul>
+  <li><b>lê</b> inversores solares, medidores de energia, relés de proteção e outros equipamentos por Modbus (RS485 ou rede);</li>
+  <li><b>lê</b> contatos (entradas digitais), sinais analógicos e, na linha 100–400, o medidor da concessionária (SSU);</li>
+  <li><b>comanda</b> cargas pelos relés (modelos 3, 4, 300 e 400);</li>
+  <li><b>envia</b> tudo para o NexON pela internet (Ethernet ou WiFi), ou por rádio LoRa até outra Smart TON que tenha internet (modelos 2, 4, 200 e 400).</li>
+</ul>
+<p>A configuração é feita no NexON: o diagrama IoT da instalação define o que a TON lê e comanda, e o NexON gera e grava o firmware.</p>
+<figure><div class="fig">{{FIG_LINHAS}}</div><figcaption>Smart TON 4 e Smart TON 400 lado a lado. Representação ilustrativa, fora de escala.</figcaption></figure>
+
+<h2 id="s2"><span class="n">2</span>Linhas e modelos</h2>
+<p>Existem duas linhas de hardware. Dentro de cada linha, todos os modelos usam a mesma placa; muda o que vem montado.</p>
+<div class="tabela"><table>
+  <thead><tr><th></th><th>Linha 1–4 (V1)</th><th>Linha 100–400 (V2)</th></tr></thead>
+  <tbody>
+    <tr><td>Entradas digitais (contato seco)</td><td>6</td><td>8</td></tr>
+    <tr><td>Relés (modelos com comando)</td><td>6</td><td>8</td></tr>
+    <tr><td>Entradas analógicas 0–24 V</td><td>2</td><td>2</td></tr>
+    <tr><td>Saídas PWM</td><td>1</td><td>8</td></tr>
+    <tr><td>Saídas a transistor</td><td>4</td><td>4</td></tr>
+    <tr><td>Entrada SU+ (medidor da concessionária / contato)</td><td>—</td><td class="ok">✔</td></tr>
+    <tr><td>Ethernet + WiFi + RS485 + microSD</td><td class="ok">✔</td><td class="ok">✔</td></tr>
+  </tbody>
+</table></div>
+<p>O último dígito (ou a centena) indica o que vem montado, igual nas duas linhas:</p>
+<div class="tabela"><table>
+  <thead><tr><th>Modelo</th><th class="c">V1</th><th class="c">V2</th><th class="c">LoRa</th><th class="c">Relés</th><th>Uso</th></tr></thead>
+  <tbody>
+    <tr><td>Leitura</td><td class="c"><b>1</b></td><td class="c"><b>100</b></td><td class="c">—</td><td class="c">—</td><td>Só leitura, com internet no local</td></tr>
+    <tr><td>Leitura + LoRa</td><td class="c"><b>2</b></td><td class="c"><b>200</b></td><td class="c ok">✔</td><td class="c">—</td><td>Só leitura, sem internet no local (fala por LoRa com outra TON)</td></tr>
+    <tr><td>Comando</td><td class="c"><b>3</b></td><td class="c"><b>300</b></td><td class="c">—</td><td class="c ok">✔</td><td>Leitura e comando, com internet</td></tr>
+    <tr><td>Comando + LoRa</td><td class="c"><b>4</b></td><td class="c"><b>400</b></td><td class="c ok">✔</td><td class="c ok">✔</td><td>Leitura e comando, sem internet</td></tr>
+  </tbody>
+</table></div>
+<p><b>Qual linha escolher:</b> a <b>100–400</b> é a linha atual e atende tudo o que a 1–4 atende. Ela é obrigatória quando a aplicação precisa de mais de 6 entradas ou relés, de saídas PWM, ou de leitura do medidor da concessionária (SSU).</p>
+
+<h2 id="s3"><span class="n">3</span>Especificações</h2>
+<div class="tabela"><table>
+  <thead><tr><th>Item</th><th>Linha 1–4 (V1)</th><th>Linha 100–400 (V2)</th></tr></thead>
+  <tbody>
+    <tr><td>Processador</td><td>ESP32-S3, dual-core 240 MHz, 8 MB de flash</td><td>igual</td></tr>
+    <tr><td>Alimentação</td><td><b>5 V CC</b> (borne J1 ou USB-C). <b>Não ligar 12 V nem 24 V</b></td><td>igual</td></tr>
+    <tr><td>Fonte recomendada</td><td><b>5 V CC, 5 A</b></td><td>igual</td></tr>
+    <tr><td>Ethernet</td><td>RJ45 10/100 Mbit/s</td><td>igual</td></tr>
+    <tr><td>WiFi</td><td>2,4 GHz, 802.11 b/g/n (não opera em 5 GHz). Até 4 redes cadastradas, troca automática</td><td>igual</td></tr>
+    <tr><td>RS485</td><td>half-duplex, Modbus RTU mestre, padrão 9600 bps 8N1</td><td>igual</td></tr>
+    <tr><td>LoRa (2/4 · 200/400)</td><td>850–930 MHz, até 30 dBm (1 W), antena SMA</td><td>igual</td></tr>
+    <tr><td>Relés</td><td>6, bobina 5 V</td><td>8, bobina 5 V</td></tr>
+    <tr><td>Entradas digitais</td><td>6, optoacopladas, <b>contato seco</b></td><td>8, optoacopladas, <b>contato seco</b></td></tr>
+    <tr><td>Entradas analógicas</td><td>2 (AN1, AN2), 0–24 V, 12 bits</td><td>igual</td></tr>
+    <tr><td>Entrada SU+</td><td>—</td><td>SSU do medidor (NBR 14522) ou contato seco</td></tr>
+    <tr><td>Saídas PWM</td><td>1 canal (X8)</td><td>8, open-drain</td></tr>
+    <tr><td>Saídas a transistor</td><td>4 (TR1–TR4), coletor aberto</td><td>igual</td></tr>
+    <tr><td>Memória offline</td><td>microSD: guarda as mensagens enquanto não há conexão</td><td>igual</td></tr>
+    <tr><td>Atualização de firmware</td><td>remota (OTA) pela internet, ou USB-C</td><td>igual</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="s4"><span class="n">4</span>Segurança</h2>
+<div class="aviso"><p><b>Alimente somente com 5 V CC.</b> A placa não tem conversor de 12/24 V: tensão maior queima o regulador e o processador. É o erro mais comum em quadro, onde a fonte disponível costuma ser de 24 V.</p></div>
+<ul>
+  <li><b>Entradas digitais são contato seco.</b> Não aplique tensão nos bornes das entradas: ligue apenas um contato (relé, chave, boia) entre a entrada e o GND da placa.</li>
+  <li><b>Relés comandados remotamente</b> podem ligar e desligar cargas sem aviso local. Sinalize o quadro e desenergize a carga antes de mexer na fiação.</li>
+  <li>Para cargas de potência, o relé da TON comanda a <b>bobina de uma contatora</b>; a carga passa pela contatora.</li>
+  <li>Instalação feita por profissional qualificado, com o quadro desenergizado.</li>
+  <li><b>Não troque firmware entre as linhas.</b> Um firmware da linha 1–4 gravado numa TON 100–400 (ou o contrário) aciona o relé errado, porque a numeração dos relés e das entradas é diferente. O NexON gera o firmware certo pelo modelo escolhido no diagrama.</li>
+</ul>
+
+<h2 id="s5"><span class="n">5</span>Bornes e conectores</h2>
+<figure><div class="fig">{{FIG_V1}}</div><figcaption>Placa V1 (Smart TON 1 a 4). Desenho a partir do layout da placa; confira a identificação de cada pino na serigrafia.</figcaption></figure>
+<figure><div class="fig">{{FIG_V2}}</div><figcaption>Placa V2 (Smart TON 100 a 400). Representação ilustrativa; posição e ordem dos pinos seguem a serigrafia da placa.</figcaption></figure>
+<div class="tabela"><table>
+  <thead><tr><th>Função</th><th>Linha 1–4 (V1)</th><th>Linha 100–400 (V2)</th><th>Observação</th></tr></thead>
+  <tbody>
+    <tr><td>Alimentação 5 V CC</td><td><b>J1</b> (+ / –)</td><td><b>J1</b> (+ / –)</td><td>Respeitar a polaridade</td></tr>
+    <tr><td>Gravação e console</td><td><b>USB-C</b></td><td><b>USB-C</b></td><td>Também alimenta a placa (bancada)</td></tr>
+    <tr><td>Ethernet</td><td><b>RJ45</b></td><td><b>RJ45</b></td><td></td></tr>
+    <tr><td>RS485</td><td><b>X9</b></td><td>borne <b>RS485</b></td><td>A e B conforme a serigrafia</td></tr>
+    <tr><td>Relés</td><td><b>X1 … X6</b> (modelos 3/4)</td><td><b>X1 … X8</b> (modelos 300/400)</td><td>3 terminais por relé, identificados na serigrafia</td></tr>
+    <tr><td>Entradas digitais + GND</td><td><b>X12</b> (1 a 6)</td><td><b>X12</b> (1 a 8)</td><td>Contato seco entre a entrada e o GND</td></tr>
+    <tr><td>Saídas a transistor TR1–TR4 + GND</td><td><b>X11</b></td><td><b>X11</b></td><td>Coletor aberto</td></tr>
+    <tr><td>Analógicas</td><td><b>X7</b> (AN1, AN2, GND)</td><td><b>X77</b>: X77-3 = AN1 · X77-1 = AN2 · X77-2 = GND</td><td>AN_C1/AN_C2 da V2 (4–20 mA) não disponíveis</td></tr>
+    <tr><td>SU+</td><td>—</td><td><b>X14</b>: X14-2 = SU+ · X14-1 = GND</td><td></td></tr>
+    <tr><td>PWM</td><td><b>X8</b> (1 canal)</td><td><b>X88</b> (saídas 1 a 8, open-drain)</td><td></td></tr>
+    <tr><td>Antena LoRa</td><td><b>SMA</b> (modelos 2/4)</td><td><b>SMA</b> (modelos 200/400)</td><td>Nunca transmitir sem antena</td></tr>
+    <tr><td>Cartão de memória</td><td><b>microSD</b></td><td><b>microSD</b></td><td>Guarda mensagens quando falta conexão</td></tr>
+    <tr><td>Botões</td><td><b>RESET / BOOT</b></td><td><b>RESET / BOOT</b></td><td>RESET reinicia; BOOT só em gravação manual</td></tr>
+  </tbody>
+</table></div>
+<div class="aviso"><p><b>O mesmo nome de borne tem funções diferentes nas duas linhas.</b> Na V1, <b>X7 = analógicas</b> e <b>X8 = PWM</b>; na V2, <b>X8 é o relé 8</b>, as analógicas ficam no <b>X77</b> e o PWM no <b>X88</b>. Confira o modelo na etiqueta antes de ligar.</p></div>
+
+<h2 id="s6"><span class="n">6</span>Instalação</h2>
+<h3>6.1 Montagem</h3>
+<ol>
+  <li>Fixe a TON no quadro, longe de contatores de potência e cabos de média tensão.</li>
+  <li>Nos modelos com LoRa, instale a antena <b>antes de ligar</b>, fora do quadro metálico quando possível (o quadro fechado bloqueia o sinal).</li>
+</ol>
+<h3>6.2 Alimentação</h3>
+<ol>
+  <li>Use uma fonte de trilho DIN de <b>5 V CC, 5 A</b>.</li>
+  <li>Ligue com cabo curto e de bitola adequada. Com os relés ligados, a tensão no J1 deve ficar <b>acima de 4,8 V</b>.</li>
+  <li>Onde a TON precisa avisar falta de energia ou manter comando durante quedas, alimente a TON <b>e o roteador</b> por fonte com bateria ou nobreak.</li>
+</ol>
+<h3>6.3 Rede</h3>
+<ul>
+  <li><b>Ethernet</b> é a conexão preferida. Sem cabo, a TON usa o WiFi automaticamente.</li>
+  <li><b>WiFi</b>: somente 2,4 GHz. As redes (até 4) são informadas no NexON e gravadas na TON.</li>
+  <li><b>Sem internet no local</b> (modelos com LoRa): a TON fala por LoRa com outra Smart TON que tenha internet. Ver <a href="#s8">seção 8</a>.</li>
+</ul>
+<h3>6.4 RS485 (Modbus)</h3>
+<ol>
+  <li>Par trançado blindado; A com A, B com B, em barramento (não em estrela).</li>
+  <li>Configure cada equipamento para <b>9600 bps, 8N1</b>, com endereço Modbus único no barramento.</li>
+  <li><b>Nunca ligue a TON num RS485 que já tem outro mestre</b> (por exemplo, o datalogger do fabricante do inversor): os dois mestres colidem e um derruba o outro. Nesses casos a TON lê pelo datalogger, via rede (Modbus TCP).</li>
+</ol>
+<h3>6.5 Entradas digitais (X12)</h3>
+<p>Contato seco entre a entrada (1 a 6 na V1, 1 a 8 na V2) e o GND do X12: fechado = 1, aberto = 0. A placa fornece a própria tensão da entrada; <b>não use fonte externa</b>. A inversão (contato NF) é configurada no NexON.</p>
+<h3>6.6 Entradas analógicas (X7 na V1 · X77 na V2)</h3>
+<p>AN1 e AN2 medem tensão de 0 a 24 V em relação ao GND. Use para sensores com saída em tensão e sinais de presença de tensão CC.</p>
+<h3>6.7 SU+ (X14): medidor da concessionária · só linha 100–400</h3>
+<p>A entrada SU+ lê a <b>saída serial do usuário (SSU, NBR 14522)</b> do medidor da concessionária, para o NexON acompanhar a energia no ponto de entrega. Sem medidor, a SU+ funciona como mais uma entrada de contato seco.</p>
+<h3>6.8 Relés (modelos 3/4 · 300/400)</h3>
+<p>Cada relé tem um contato livre de tensão (comum, NA e NF, conforme a serigrafia). Use para comandar bobinas de contatoras, sinaleiros e botoeiras de comando:</p>
+<ul>
+  <li><b>Ligar</b> (como um botão de liga): comum e NA em paralelo com o botão existente.</li>
+  <li><b>Desligar</b> (como um botão de desliga): comum e NF em série com o circuito.</li>
+  <li>Leve a <b>fase</b> ao comum do relé e o retorno ao <b>A1</b> da bobina; o <b>A2</b> vai ao neutro.</li>
+</ul>
+<h3>6.9 Saídas a transistor (X11) e PWM (X88, só V2)</h3>
+<p>Saídas que <b>comutam o negativo</b> da carga (coletor aberto / open-drain): o positivo da carga vem da fonte externa e o negativo passa pela saída da TON.</p>
+
+<h2 id="s7"><span class="n">7</span>Configuração no NexON</h2>
+<ol>
+  <li>No <b>diagrama IoT</b> da unidade, adicione a Smart TON do modelo certo (1, 2, 3, 4 ou 100, 200, 300, 400).</li>
+  <li>Informe o tópico da instalação, a rede (WiFi ou cabo) e ligue no diagrama os equipamentos que ela vai ler (inversores, medidores, relés).</li>
+  <li>Na configuração de entradas e saídas da TON, associe cada relé e cada entrada ao ponto do equipamento correspondente (ex.: relé 1 = "Bombeamento").</li>
+  <li><b>Gere o firmware</b> e grave:
+    <ul>
+      <li>primeira gravação: pelo cabo USB-C, direto do navegador (Chrome ou Edge no computador);</li>
+      <li>depois: pela internet (OTA), sem ir ao local.</li>
+    </ul>
+  </li>
+  <li>Ao ligar, a TON aparece <b>online</b> no NexON e começa a enviar as leituras.</li>
+</ol>
+<div class="nota"><p>O <b>MAC</b> impresso na etiqueta (o mesmo que o console USB mostra ao ligar) é a identidade da TON no NexON.</p></div>
+
+<h2 id="s8"><span class="n">8</span>LoRa: TON sem internet (modelos 2/4 · 200/400)</h2>
+<ul>
+  <li>Uma Smart TON <b>com internet</b> funciona como <b>gateway</b>; as TONs <b>sem internet</b> (satélites) falam com ela por rádio.</li>
+  <li>O gateway pergunta a cada satélite, em rodízio, pelas leituras e repassa ao NexON. Comandos do NexON fazem o caminho inverso.</li>
+  <li>O satélite não tem relógio de internet: a hora das leituras é dada pelo gateway.</li>
+  <li>Na linha 100–400 os rádios vêm <b>configurados de fábrica</b>, no mesmo canal em toda a rede.</li>
+  <li><b>A atualização remota (OTA) não passa pelo LoRa:</b> um satélite só é regravado pelo cabo USB.</li>
+</ul>
+
+<h2 id="s9"><span class="n">9</span>Funcionamento</h2>
+<ul>
+  <li><b>Leituras:</b> cada equipamento é lido a cada poucos segundos; o NexON recebe o resumo a cada minuto.</li>
+  <li><b>Entradas e relés:</b> qualquer mudança é enviada na hora.</li>
+  <li><b>Sem conexão:</b> as mensagens ficam no cartão microSD e são enviadas, com a hora certa, quando a conexão volta. Sem cartão, as mensagens desse intervalo se perdem.</li>
+  <li><b>Hora:</b> sincronizada pela internet, inclusive pelo cabo Ethernet.</li>
+  <li><b>Auto-recuperação:</b> se perder o servidor por muito tempo, a TON se reinicia sozinha; o NexON também pode reiniciá-la remotamente.</li>
+  <li><b>Atualização:</b> o NexON envia o firmware novo pela internet; a TON grava, reinicia e, se a versão nova não conectar, volta sozinha para a anterior.</li>
+</ul>
+
+<h2 id="s10"><span class="n">10</span>Aplicações típicas</h2>
+<div class="tabela"><table>
+  <thead><tr><th>Aplicação</th><th>Modelos</th></tr></thead>
+  <tbody>
+    <tr><td>Monitoramento de usinas solares (inversores, medidores, relés de proteção)</td><td>todos</td></tr>
+    <tr><td>Leituras de locais sem internet, repassadas por LoRa</td><td>2/4 · 200/400</td></tr>
+    <tr><td>Comando de disjuntores e contatoras</td><td>3/4 · 300/400</td></tr>
+    <tr><td>Controle de injeção e fator de potência de usinas</td><td>3/4 · 300/400</td></tr>
+    <tr><td>Automação de pivô de irrigação, com a sequência rodando na própria TON</td><td>3/4 · 300/400</td></tr>
+    <tr><td>Medição no ponto de entrega pela SSU do medidor da concessionária</td><td>100–400</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="s11"><span class="n">11</span>Solução de problemas</h2>
+<div class="tabela"><table>
+  <thead><tr><th>Sintoma</th><th>Verifique</th></tr></thead>
+  <tbody>
+    <tr><td>TON não liga</td><td>Fonte de 5 V no J1, polaridade, tensão ≥ 4,8 V</td></tr>
+    <tr><td>Reinicia sozinha, relés "piscando"</td><td>Fonte fraca ou cabo fino/longo: a tensão cai quando os relés ligam ou o LoRa transmite. Use a fonte recomendada</td></tr>
+    <tr><td>Offline no NexON</td><td>Cabo de rede, sinal WiFi (só 2,4 GHz), senha cadastrada, internet do local. Pelo USB, o console mostra a conexão</td></tr>
+    <tr><td>Equipamento RS485 sem leitura</td><td>A/B invertidos, 9600 8N1 no equipamento, endereço Modbus, outro mestre no barramento</td></tr>
+    <tr><td>Satélite LoRa sem dados</td><td>Antena, distância e obstáculos, gateway online, quadro metálico fechado</td></tr>
+    <tr><td>Relé errado aciona</td><td>Modelo errado no diagrama (linha 1–4 × 100–400): regravar com o modelo certo</td></tr>
+    <tr><td>Entrada não muda</td><td>Contato ligado ao GND do X12? Não aplicar tensão na entrada</td></tr>
+  </tbody>
+</table></div>
+<p><b>Console USB:</b> conecte o USB-C a um computador (115200 bps). Ao ligar, a TON mostra versão, MAC, rede e conexão com o servidor.</p>
+
+<h2 id="s12"><span class="n">12</span>Identificação</h2>
+<p>Cada Smart TON tem uma etiqueta com:</p>
+<ul>
+  <li><b>Modelo</b> na caixa preta (1 a 4 ou 100 a 400);</li>
+  <li><b>SN</b> no formato <code>TS &lt;modelo&gt;-&lt;número&gt;</code>, por exemplo <code>TS 3-000015</code> ou <code>TS 400-000042</code>;</li>
+  <li><b>MAC</b>, a identidade da TON no NexON;</li>
+  <li>alimentação: <b>5 Vcc</b>, fonte de <b>5 A</b>;</li>
+  <li>QR code que abre este manual.</li>
+</ul>
+</main>
+
+<footer>
+  <span>Aupus Energia · Smart NexON</span>
+  <span>Manual Smart TON · rev. 1.1 · dezembro/2026</span>
+</footer>
+</body>
+</html>

@@ -1,5 +1,7 @@
 # Smart TON — Manual do usuário
 
+> **Versão publicada (rev. 1.1, 16/12/2026):** `manual-publicado.template.html` → `python3 publicar.py` → `/manual/smart-ton` (QR das etiquetas). Itens ⚠ CONFIRMAR ficaram FORA da publicada (relé: capacidade e ordem C/NA/NF; A/B do RS485; pinos do X7; limites PWM; consumo; IP/garantia/Anatel; suporte). Ao confirmar um item, acrescente no template e rode o publicar.py.
+
 **Aupus Energia** · Linhas **Smart TON 1 · 2 · 3 · 4** (hardware V1) e **Smart TON 100 · 200 · 300 · 400** (hardware V2) · Manual rev. 1.0 · dezembro/2026
 
 > **Nota para o layout (remover na versão publicada):** marcadores `🖼 FIGURA` indicam onde entra uma representação visual (ilustração vetorial, não foto). As figuras prontas estão em `imagens/`.
