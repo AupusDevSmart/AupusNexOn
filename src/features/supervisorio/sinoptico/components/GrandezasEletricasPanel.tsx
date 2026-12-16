@@ -9,7 +9,7 @@ import { useGrandezasAgregadas } from "../hooks/useGrandezasAgregadas";
 import { useCapacidadesInstalacao } from "../hooks/useCapacidadesInstalacao";
 import { AvisoSemComunicacao } from "./AvisoSemComunicacao";
 import { useUserStore } from "@/store/useUserStore";
-import { desequilibrio, fdProdist } from "../utils/aggregations";
+import { desequilibrio, fdProdist, type GrandezasAgregadas } from "../utils/aggregations";
 import { useElementosScs, useSelecaoScs, type ElementoScs } from "../hooks/useElementosScs";
 
 /** Número da leitura (primeiro campo presente). */
@@ -105,47 +105,62 @@ function Bloco({ titulo, children }: { titulo: string; children: ReactNode }) {
   );
 }
 
-/** O painel aparece? (medidor de entrada ou equipamento SCS marcado com tensão/corrente) — para a grade lado a lado. */
-export function useTemGrandezas(unidadeId: string): boolean {
+const semEspaco = (id?: string | null) => (id ?? "").trim();
+
+/** Leitura no formato de payload a partir do agregado dos medidores (mesmo layout do SCS). */
+function leituraDoAgregado(g: GrandezasAgregadas | undefined): Record<string, unknown> | null {
+  if (!g) return null;
+  const k = (v: number | null) => (v == null ? null : v * 1000);
+  return {
+    Va: g.tensoes.AN, Vb: g.tensoes.BN, Vc: g.tensoes.CN,
+    Ia: g.correntes.IA, Ib: g.correntes.IB, Ic: g.correntes.IC,
+    Pt: k(g.potenciaKw), Qt: k(g.reativaKvar), FPt: g.fatorPotencia, Freq: g.frequencia,
+  };
+}
+
+export interface FonteGrandezas { rotulo: string; elemento: ElementoScs | null; dados: Record<string, unknown> | null }
+
+/**
+ * Fontes das grandezas elétricas da instalação: os medidores de entrada (agregado) e os
+ * equipamentos SCS marcados na engrenagem do card de demanda que leem tensão/corrente (o relé do
+ * DJ, por ex.). O SCS cuja leitura vem de um medidor que já está no agregado não entra de novo
+ * (DJ-Carga do Prevest = o mesmo Power Meter de "Medidores").
+ */
+export function useFontesGrandezas(unidadeId: string) {
+  const { grandezas, loading, pmIds } = useGrandezasAgregadas(unidadeId);
   const cap = useCapacidadesInstalacao(unidadeId);
   const scs = useElementosScs(unidadeId);
   const selecao = useSelecaoScs(unidadeId, scs.data);
-  if (cap.carregando) return false;
-  return cap.existe("grandezas_eletricas")
-    || (scs.data ?? []).some((e) => selecao.selecionados.includes(e.equipamento_id) && temGrandezas(e));
+  const temMedidores = !cap.carregando && cap.existe("grandezas_eletricas");
+  const jaNoAgregado = new Set(temMedidores ? pmIds.map(semEspaco) : []);
+  const elementos = (scs.data ?? []).filter((e) =>
+    selecao.selecionados.includes(e.equipamento_id) && temGrandezas(e)
+    && !jaNoAgregado.has(semEspaco(e.fonte_id ?? e.equipamento_id)));
+  const fontes: FonteGrandezas[] = [
+    ...(temMedidores ? [{ rotulo: "Medidores", elemento: null, dados: leituraDoAgregado(grandezas) }] : []),
+    ...elementos.map((e) => ({ rotulo: e.rotulo, elemento: e, dados: e.dados })),
+  ];
+  return { carregando: cap.carregando, fontes, temMedidores, cap, carregandoAgregado: loading && !grandezas };
+}
+
+/** O painel aparece? (medidor de entrada ou equipamento SCS marcado com tensão/corrente) — para a grade lado a lado. */
+export function useTemGrandezas(unidadeId: string): boolean {
+  const { carregando, fontes } = useFontesGrandezas(unidadeId);
+  return !carregando && fontes.length > 0;
 }
 
 /**
- * Painel de grandezas elétricas detalhadas (R3), agregado dos mesmos PMs da R2.
- * Campos reais do M160: tensão L-N (Va/Vb/Vc) e correntes (Ia/Ib/Ic);
- * desequilíbrio é calculado. Sem L-L e sem frequência (M160 não reporta).
+ * Painel de grandezas elétricas (R3): tensões, correntes, desequilíbrios, potência, FP e
+ * frequência — o mesmo layout para o agregado dos medidores e para cada equipamento SCS.
+ * Setas trocam entre as fontes.
  */
 export function GrandezasEletricasPanel({ unidadeId }: GrandezasEletricasPanelProps) {
-  const { grandezas, loading } = useGrandezasAgregadas(unidadeId);
-  // Só a primeira carga: nos polls seguintes o valor antigo fica até o novo chegar.
-  const sk = loading && !grandezas;
   const [configOpen, setConfigOpen] = useState(false);
   // Escolher os medidores grava no diagrama (PATCH /diagramas/:id): cadastro técnico (NEXON-20).
   const podeConfigurar = useUserStore((s) => s.capacidades.cadastroTecnico);
-  const cap = useCapacidadesInstalacao(unidadeId);
-  const t = grandezas?.tensoes;
-  const c = grandezas?.correntes;
-
-  // NEXON-110: só com medidor de entrada que mede tensão/corrente. Tensão de inversor não
-  // entra aqui (não é o ponto de conexão).
-  // Fontes: os medidores de entrada (agregado) e os equipamentos SCS marcados na engrenagem do
-  // card de demanda que leem tensão/corrente (o relé do DJ, por ex.). Setas trocam entre elas.
-  const scs = useElementosScs(unidadeId);
-  const selecao = useSelecaoScs(unidadeId, scs.data);
+  const { carregando, fontes, temMedidores, cap } = useFontesGrandezas(unidadeId);
   const [fonteIdx, setFonteIdx] = useState(0);
-  if (cap.carregando) return null;
-  const temMedidores = cap.existe("grandezas_eletricas");
-  const elementosScs = (scs.data ?? []).filter((e) => selecao.selecionados.includes(e.equipamento_id) && temGrandezas(e));
-  const fontes: Array<{ rotulo: string; elemento: ElementoScs | null }> = [
-    ...(temMedidores ? [{ rotulo: "Medidores", elemento: null }] : []),
-    ...elementosScs.map((e) => ({ rotulo: e.rotulo, elemento: e })),
-  ];
-  if (!fontes.length) return null;
+  if (carregando || !fontes.length) return null;
   const atual = fontes[Math.min(fonteIdx, fontes.length - 1)];
   const passo = (d: number) => setFonteIdx((i) => (Math.min(i, fontes.length - 1) + d + fontes.length) % fontes.length);
 
@@ -166,9 +181,9 @@ export function GrandezasEletricasPanel({ unidadeId }: GrandezasEletricasPanelPr
                 <ChevronRight className="h-4 w-4" />
               </Button>
             </div>
-          ) : atual.elemento ? (
+          ) : (
             <span className="max-w-[9rem] truncate text-xs text-muted-foreground" title={atual.rotulo}>{atual.rotulo}</span>
-          ) : null}
+          )}
           {podeConfigurar && temMedidores ? (
           <Button
             variant="ghost"
@@ -183,26 +198,8 @@ export function GrandezasEletricasPanel({ unidadeId }: GrandezasEletricasPanelPr
           </div>
         }
       >
-      {atual.elemento ? <ValoresScs d={atual.elemento.dados} /> : <>
-      {cap.semComunicacao("grandezas_eletricas") && <AvisoSemComunicacao capacidade={cap.get("grandezas_eletricas")} />}
-      <div className="grid grid-cols-2 gap-x-6 gap-y-3">
-        <Bloco titulo="Tensões (L-N)">
-          <Grandeza carregando={sk} rotulo="Van" valor={fmt(t?.AN, 0)} unidade="V" />
-          <Grandeza carregando={sk} rotulo="Vbn" valor={fmt(t?.BN, 0)} unidade="V" />
-          <Grandeza carregando={sk} rotulo="Vcn" valor={fmt(t?.CN, 0)} unidade="V" />
-        </Bloco>
-        <Bloco titulo="Correntes">
-          <Grandeza carregando={sk} rotulo="IA" valor={fmt(c?.IA, 1)} unidade="A" />
-          <Grandeza carregando={sk} rotulo="IB" valor={fmt(c?.IB, 1)} unidade="A" />
-          <Grandeza carregando={sk} rotulo="IC" valor={fmt(c?.IC, 1)} unidade="A" />
-        </Bloco>
-        {/* Desequilibrio (sem titulo de bloco): Tensao a esquerda, Corrente a direita */}
-        <div className="col-span-2 grid grid-cols-2 gap-x-6">
-          <Grandeza carregando={sk} rotulo="Desequilíbrio Tensão" valor={fmt(grandezas?.desequilibrioTensao, 2)} unidade="%" />
-          <Grandeza carregando={sk} rotulo="Desequilíbrio Corrente" valor={fmt(grandezas?.desequilibrioCorrente, 1)} unidade="%" />
-        </div>
-      </div>
-      </>}
+        {!atual.elemento && cap.semComunicacao("grandezas_eletricas") && <AvisoSemComunicacao capacidade={cap.get("grandezas_eletricas")} />}
+        <ValoresScs d={atual.dados} />
       </PanelCard>
       {podeConfigurar && <ConfigGrandezasModal open={configOpen} onOpenChange={setConfigOpen} unidadeId={unidadeId} />}
     </>

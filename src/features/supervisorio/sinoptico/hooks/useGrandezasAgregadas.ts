@@ -41,6 +41,7 @@ export function useGrandezasAgregadas(unidadeId?: string) {
   return {
     grandezas: grandezasQuery.data,
     qtdPms: pmIds.length,
+    pmIds,
     loading: pmsQuery.isLoading || grandezasQuery.isLoading,
   };
 }

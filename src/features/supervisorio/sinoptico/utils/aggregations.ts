@@ -12,6 +12,8 @@ export interface LeituraPM {
   Ia?: number;
   Ib?: number;
   Ic?: number;
+  Freq?: number;
+  FPt?: number;
 }
 
 export interface GrandezasAgregadas {
@@ -23,6 +25,8 @@ export interface GrandezasAgregadas {
   correntes: { IA: number | null; IB: number | null; IC: number | null };
   desequilibrioTensao: number | null; // %
   desequilibrioCorrente: number | null; // %
+  reativaKvar: number | null; // soma de Qt (var) ÷ 1000
+  frequencia: number | null; // média de Freq
 }
 
 function num(v: unknown): number | undefined {
@@ -42,6 +46,8 @@ export function extrairLeituraPM(dados: Record<string, unknown> | null | undefin
     Ia: num(d.Ia),
     Ib: num(d.Ib),
     Ic: num(d.Ic),
+    Freq: num(d.Freq),
+    FPt: num(d.FPt),
   };
 }
 
@@ -95,15 +101,20 @@ export function agregarGrandezas(leituras: LeituraPM[]): GrandezasAgregadas {
   const IC = media(leituras.map((l) => l.Ic));
   const somaPt = soma(leituras.map((l) => l.Pt));
   const somaSt = soma(leituras.map((l) => l.St));
+  const somaQt = soma(leituras.map((l) => l.Qt));
+  // FP: Pt/St; sem St, o FPt que o medidor manda (1 medidor) ou a média deles.
+  const fpMedido = media(leituras.map((l) => l.FPt));
 
   return {
     potenciaKw: somaPt != null ? somaPt / 1000 : null,
     tensaoMediaLN: media([AN, BN, CN]),
     correnteMedia: media([IA, IB, IC]),
-    fatorPotencia: somaPt != null && somaSt != null && somaSt > 0 ? Math.abs(somaPt / somaSt) : null,
+    fatorPotencia: somaPt != null && somaSt != null && somaSt > 0 ? Math.abs(somaPt / somaSt) : fpMedido != null ? Math.abs(fpMedido) : null,
     tensoes: { AN, BN, CN },
     correntes: { IA, IB, IC },
     desequilibrioTensao: fdProdist(AN, BN, CN),
     desequilibrioCorrente: desequilibrio(IA, IB, IC),
+    reativaKvar: somaQt != null ? somaQt / 1000 : null,
+    frequencia: media(leituras.map((l) => (l.Freq != null && l.Freq > 0 ? l.Freq : null))),
   };
 }
