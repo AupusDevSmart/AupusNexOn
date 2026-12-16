@@ -98,7 +98,7 @@ export function FontesDemandaFluxoModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
+      <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>Demanda / Fluxo</DialogTitle>
           <DialogDescription>
@@ -147,7 +147,7 @@ export function FontesDemandaFluxoModal({
           </section>
         </div>
 
-        <DialogFooter className="gap-2 sm:justify-between">
+        <DialogFooter className="mt-auto gap-2 sm:justify-between">
           {escolhidas ? (
             <Button variant="ghost" disabled={salvando} onClick={() => void salvar(null)}>Voltar ao automático</Button>
           ) : <span />}
