@@ -16,20 +16,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
-import {
-  Settings,
-  TrendingUp,
-  TrendingDown,
-  Activity,
-  Info,
-  Save,
-  RotateCcw,
-} from "lucide-react";
-import { useState, useEffect, useMemo } from "react";
+import { ChevronDown } from "lucide-react";
+import React, { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 
 import {
@@ -87,6 +76,8 @@ interface ConfiguracaoDemandaModalProps {
    */
   scs?: {
     elementos: Array<{ equipamento_id: string; rotulo: string; tipo: string | null; dados: Record<string, unknown> | null }>;
+    /** Inversores: marcados, também ganham gráfico próprio (mesma escolha, mesma chave). */
+    inversores?: Array<{ id: string; nome: string; dados: Record<string, unknown> | null }>;
     selecionados: string[];
     onChange: (ids: string[]) => void;
   };
@@ -107,7 +98,9 @@ export function ConfiguracaoDemandaModal({
   scs,
 }: ConfiguracaoDemandaModalProps) {
   const [config, setConfig] = useState<ConfiguracaoDemanda>(configuracao);
-  const [tabAtiva, setTabAtiva] = useState("equipamentos");
+  const [maisOpcoes, setMaisOpcoes] = useState(false);
+  // Escolha dos gráficos por equipamento: só vale ao salvar (Cancelar descarta).
+  const [scsSel, setScsSel] = useState<string[]>(scs?.selecionados ?? []);
 
   // Seleção salva quando o modal abriu: decide quem fica visível mesmo fora do diagrama.
   const selecionadosNaOrigem = useMemo(() => {
@@ -117,7 +110,9 @@ export function ConfiguracaoDemandaModal({
     return ids;
   }, [configuracao, equipamentosDisponiveis]);
   const visivel = (eq: EquipamentoConfig) => equipamentoNaConfig(eq, selecionadosNaOrigem.has(eq.id));
-  const equipamentosVisiveis = config.equipamentos.filter((e) => medeEnergia(e) && visivel(e));
+  const equipamentosVisiveis = config.equipamentos
+    .filter((e) => medeEnergia(e) && visivel(e))
+    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR", { numeric: true }));
 
   // Mescla equipamentos disponíveis com seleção persistida na configuração.
   useEffect(() => {
@@ -132,6 +127,10 @@ export function ConfiguracaoDemandaModal({
     }
   }, [configuracao, equipamentosDisponiveis]);
 
+  useEffect(() => {
+    if (open) setScsSel(scs?.selecionados ?? []);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const handleToggleEquipamento = (id: string) => {
     setConfig(prev => ({
       ...prev,
@@ -140,20 +139,23 @@ export function ConfiguracaoDemandaModal({
       )
     }));
   };
+  const alternarScs = (id: string, marcar: boolean) =>
+    setScsSel((s) => (marcar ? [...new Set([...s, id])] : s.filter((x) => x !== id)));
 
   const [salvando, setSalvando] = useState(false);
 
+  const nCurva = config.equipamentos.filter((e) => e.selecionado).length;
   const handleSalvar = async () => {
-    if (config.equipamentos.filter((e) => e.selecionado).length === 0) {
-      toast.error("Selecione pelo menos um equipamento para o agrupamento");
+    if (nCurva === 0 && scsSel.length === 0) {
+      toast.error("Marque ao menos um equipamento.");
       return;
     }
-    // Só confirma sucesso se o onSalvar (persistência na API) resolver. Antes o
-    // toast de sucesso disparava sem await, escondendo erros 400 da API.
+    // Só confirma sucesso se o onSalvar (persistência na API) resolver.
     setSalvando(true);
     try {
       await onSalvar(config);
-      toast.success("Configuração salva com sucesso!");
+      scs?.onChange(scsSel);
+      toast.success("Gráfico configurado");
       onOpenChange(false);
     } catch (err) {
       toast.error(formatApiError(err));
@@ -175,341 +177,149 @@ export function ConfiguracaoDemandaModal({
     });
   };
 
-  // Resumo do agrupamento — conta cada equipamento selecionado pelo fluxo
-  // efetivo (resolvido via categoria + fluxoManual). NEUTRO eh contado a parte
-  // pra deixar claro que existem equipamentos selecionados mas que nao somam.
-  const resumo = (() => {
-    const selecionados = config.equipamentos.filter((e) => e.selecionado);
-    const fluxoManual = config.fluxoManual ?? {};
-    const contagem = { geracao: 0, consumo: 0, bidirecional: 0, neutro: 0 };
-    for (const eq of selecionados) {
-      const fluxo = resolverFluxoEquipamento(eq.categoria, eq.id, fluxoManual);
-      if (fluxo === 'GERACAO') contagem.geracao++;
-      else if (fluxo === 'CONSUMO') contagem.consumo++;
-      else if (fluxo === 'BIDIRECIONAL') contagem.bidirecional++;
-      else contagem.neutro++;
-    }
-    return { total: selecionados.length, ...contagem };
-  })();
+  const rotuloFluxo = (e: EquipamentoConfig) => {
+    const f = resolverFluxoEquipamento(e.categoria, e.id, config.fluxoManual ?? {});
+    return f === "GERACAO" ? "Geração" : f === "CONSUMO" ? "Carga" : f === "BIDIRECIONAL" ? "Rede" : null;
+  };
+
+  const elementosScs = scs?.elementos ?? [];
+  const inversores = scs?.inversores ?? [];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[95vw] max-w-3xl overflow-y-auto p-4 sm:p-6">
+      <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Settings className="h-5 w-5" />
-            Configuração da Demanda
-          </DialogTitle>
-          <DialogDescription>
-            Configure a fonte de dados e os equipamentos para cálculo da demanda total
-          </DialogDescription>
+          <DialogTitle>Gráfico de demanda</DialogTitle>
+          <DialogDescription>Escolha o que aparece no gráfico. Vale só para este gráfico.</DialogDescription>
         </DialogHeader>
 
-        <Tabs value={tabAtiva} onValueChange={setTabAtiva} className="mt-4">
-          <TabsList className="grid w-full grid-cols-2 gap-1 rounded-[2px] bg-transparent p-0">
-            <TabsTrigger value="equipamentos" className="rounded-[2px] data-[state=active]:bg-accent">Equipamentos</TabsTrigger>
-            <TabsTrigger value="avancado" className="rounded-[2px] data-[state=active]:bg-accent">Avançado</TabsTrigger>
-          </TabsList>
+        <div className="flex flex-col gap-5">
+          {scs && (elementosScs.length > 0 || inversores.length > 0) && (
+            <Secao titulo="Gráficos por equipamento" dica="Cada marcado ganha um gráfico com tudo o que a leitura dele tiver: tensão, corrente, potência, reativo, FP e frequência.">
+              <Lista>
+                {elementosScs.map((e) => (
+                  <Linha key={e.equipamento_id} id={`cdm-scs-${e.equipamento_id}`} nome={e.rotulo} detalhe={e.dados ? "SCS" : "SCS · sem leitura"}
+                    marcado={scsSel.includes(e.equipamento_id)} onChange={(v) => alternarScs(e.equipamento_id, v)} />
+                ))}
+                {inversores.map((i) => (
+                  <Linha key={i.id} id={`cdm-inv-${i.id}`} nome={i.nome} detalhe={i.dados ? "Inversor" : "Inversor · sem leitura"}
+                    marcado={scsSel.includes(i.id)} onChange={(v) => alternarScs(i.id, v)} />
+                ))}
+              </Lista>
+            </Secao>
+          )}
 
-          <TabsContent value="equipamentos" className="space-y-4">
-            {scs && scs.elementos.length > 0 && (
-              <div className="space-y-2 rounded-[2px] border p-3">
-                <div>
-                  <p className="text-sm font-medium">Equipamentos SCS</p>
-                  <p className="text-xs text-muted-foreground">Os marcados aparecem nos medidores e nos gráficos, com tudo o que a leitura deles tiver.</p>
-                </div>
-                <div className="grid gap-1.5 sm:grid-cols-2">
-                  {scs.elementos.map((e) => {
-                    const marcado = scs.selecionados.includes(e.equipamento_id);
-                    return (
-                      <label key={e.equipamento_id} className="flex cursor-pointer items-center gap-2 rounded-[2px] px-1 py-1 text-sm hover:bg-muted/50">
-                        <Checkbox
-                          checked={marcado}
-                          onCheckedChange={(v) =>
-                            scs.onChange(v ? [...scs.selecionados, e.equipamento_id] : scs.selecionados.filter((x) => x !== e.equipamento_id))
-                          }
-                        />
-                        <span className="truncate">{e.rotulo}</span>
-                        {!e.dados && <span className="ml-auto shrink-0 text-xs text-muted-foreground">sem leitura</span>}
+          <Secao titulo="Curva de demanda" dica="Equipamentos somados nas curvas de Geração, Carga e Rede.">
+            {equipamentosVisiveis.length === 0 ? (
+              <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">Nenhum medidor de energia no diagrama desta instalação.</p>
+            ) : (
+              <Lista>
+                {equipamentosVisiveis.map((e) => {
+                  const ambiguo = (CATEGORIA_FLUXO[e.categoria] ?? "NEUTRO") === "AMBIGUO";
+                  const fluxo = rotuloFluxo(e);
+                  return (
+                    <div key={e.id} className="flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted/50">
+                      <Checkbox id={`cdm-eq-${e.id}`} checked={e.selecionado} onCheckedChange={() => handleToggleEquipamento(e.id)} />
+                      <label htmlFor={`cdm-eq-${e.id}`} className="min-w-0 flex-1 cursor-pointer truncate">
+                        {e.nome}
+                        {e.noDiagrama === false && <span className="ml-1.5 text-xs text-amber-600">fora do diagrama</span>}
                       </label>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-            <div className="rounded-[2px] border p-3 flex flex-wrap gap-2">
-              <Badge variant="outline" className="gap-1">
-                <TrendingUp className="h-3 w-3 text-green-500" />
-                {resumo.geracao} Geração
-              </Badge>
-              <Badge variant="outline" className="gap-1">
-                <TrendingDown className="h-3 w-3 text-red-500" />
-                {resumo.consumo} Consumo
-              </Badge>
-              <Badge variant="outline" className="gap-1">
-                <Activity className="h-3 w-3 text-blue-500" />
-                {resumo.bidirecional} Bidirecional
-              </Badge>
-              {resumo.neutro > 0 && (
-                <Badge variant="outline" className="gap-1 text-muted-foreground">
-                  {resumo.neutro} Não somam
-                </Badge>
-              )}
-            </div>
-
-            <div className="space-y-4">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <Label>Equipamentos Disponíveis</Label>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setConfig(prev => ({
-                        ...prev,
-                        equipamentos: prev.equipamentos.map(e => (visivel(e) && medeEnergia(e) ? { ...e, selecionado: true } : e))
-                      }));
-                    }}
-                  >
-                    Selecionar Todos
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setConfig(prev => ({
-                        ...prev,
-                        equipamentos: prev.equipamentos.map(e => ({ ...e, selecionado: false }))
-                      }));
-                    }}
-                  >
-                    Limpar Seleção
-                  </Button>
-                </div>
-              </div>
-
-              <ScrollArea className="h-[300px] rounded-[2px] border">
-                <div className="p-4 space-y-2">
-                  {equipamentosVisiveis.length === 0 ? (
-                    <div className="text-center text-muted-foreground py-8">
-                      <Activity className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                      <p className="font-medium">Nenhum equipamento disponível</p>
-                      <p className="text-sm mt-2">Verifique se há equipamentos com MQTT habilitado no diagrama unifilar da unidade</p>
-                    </div>
-                  ) : (
-                    equipamentosVisiveis.map((equipamento) => {
-                      const fluxoPadrao = CATEGORIA_FLUXO[equipamento.categoria] ?? 'NEUTRO';
-                      const ehAmbiguo = fluxoPadrao === 'AMBIGUO';
-                      const escolhaManual = config.fluxoManual?.[equipamento.id];
-                      return (
-                        <div
-                          key={equipamento.id}
-                          className="flex items-center justify-between p-3 rounded-[2px] hover:bg-muted/50 transition-colors"
+                      {ambiguo ? (
+                        <Select
+                          value={config.fluxoManual?.[e.id] ?? "IGNORAR"}
+                          onValueChange={(v) => setConfig((prev) => ({ ...prev, fluxoManual: { ...(prev.fluxoManual ?? {}), [e.id]: v as FluxoManualSelecao } }))}
                         >
-                          <div className="flex items-center gap-3 flex-1 min-w-0">
-                            <Checkbox
-                              checked={equipamento.selecionado}
-                              onCheckedChange={() => handleToggleEquipamento(equipamento.id)}
-                              disabled={fluxoPadrao === 'NEUTRO'}
-                            />
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span className="font-medium truncate">{equipamento.nome}</span>
-                                <Badge variant="outline" className="text-xs">{equipamento.categoria || equipamento.tipo || '?'}</Badge>
-                                {equipamento.noDiagrama === false && (
-                                  <Badge variant="outline" className="text-xs text-amber-600">Fora do diagrama</Badge>
-                                )}
-                                {!equipamento.online && (
-                                  <Badge variant="destructive" className="text-xs">Offline</Badge>
-                                )}
-                              </div>
-                              <div className="flex items-center gap-1 mt-1 text-xs">
-                                {fluxoPadrao === 'GERACAO' && (
-                                  <span className="flex items-center gap-1 text-green-600">
-                                    <TrendingUp className="h-3 w-3" /> Geração (automático)
-                                  </span>
-                                )}
-                                {fluxoPadrao === 'CONSUMO' && (
-                                  <span className="flex items-center gap-1 text-red-600">
-                                    <TrendingDown className="h-3 w-3" /> Consumo (automático)
-                                  </span>
-                                )}
-                                {fluxoPadrao === 'BIDIRECIONAL' && (
-                                  <span className="flex items-center gap-1 text-blue-600">
-                                    <Activity className="h-3 w-3" /> Bidirecional
-                                  </span>
-                                )}
-                                {fluxoPadrao === 'NEUTRO' && (
-                                  <span className="text-muted-foreground">Não entra no agregado</span>
-                                )}
-                                {ehAmbiguo && !escolhaManual && (
-                                  <span className="text-amber-600">Fluxo não definido — não soma</span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            {ehAmbiguo && (
-                              <Select
-                                value={escolhaManual ?? 'IGNORAR'}
-                                onValueChange={(v) => {
-                                  setConfig(prev => ({
-                                    ...prev,
-                                    fluxoManual: { ...(prev.fluxoManual ?? {}), [equipamento.id]: v as FluxoManualSelecao },
-                                  }));
-                                }}
-                              >
-                                <SelectTrigger className="h-7 text-xs w-[120px] rounded-[2px]">
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="GERACAO">Geração</SelectItem>
-                                  <SelectItem value="CONSUMO">Consumo</SelectItem>
-                                  <SelectItem value="BIDIRECIONAL">Bidirecional</SelectItem>
-                                  <SelectItem value="IGNORAR">Ignorar</SelectItem>
-                                </SelectContent>
-                              </Select>
-                            )}
-                            <span className="text-xs text-muted-foreground">{equipamento.multiplicador}x</span>
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </ScrollArea>
+                          <SelectTrigger className="h-7 w-[110px] text-xs" aria-label={`Fluxo de ${e.nome}`}><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="GERACAO">Geração</SelectItem>
+                            <SelectItem value="CONSUMO">Carga</SelectItem>
+                            <SelectItem value="BIDIRECIONAL">Rede</SelectItem>
+                            <SelectItem value="IGNORAR">Não somar</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <span className="shrink-0 text-xs text-muted-foreground">{fluxo ?? e.categoria}</span>
+                      )}
+                    </div>
+                  );
+                })}
+              </Lista>
+            )}
+          </Secao>
 
-              <div className="rounded-[2px] bg-muted p-3 text-xs space-y-1">
-                <p className="font-medium">Como o cálculo funciona:</p>
-                <p>Aparecem só os equipamentos do diagrama unifilar (TON, gateway A966 e medidores fora dele ficam de fora).</p>
-                <p>Categorias inequívocas (Inversor PV, Motor, etc.) têm fluxo automático.</p>
-                <p>Power Meter entra como consumo; Medidor SSU depende da instalação física — escolha o fluxo ao lado.</p>
-                <p>Medidor de entrada (A966 / SSU da TON V2, bidirecional) tem curva própria, "Rede" (+ importa, − exporta): não soma na geração nem na carga.</p>
-                <p>TON, disjuntores e demais equipamentos que não medem energia não aparecem aqui.</p>
-                <p>Não selecionados ou marcados como "Ignorar" não entram no agregado.</p>
-              </div>
+          <section className="grid grid-cols-2 gap-3">
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="demandaGeracao" className="text-xs">Demanda de geração (kW)</Label>
+              <Input type="number" id="demandaGeracao" inputMode="decimal" min={0} step={0.01} placeholder="—"
+                value={config.demandaGeracao ?? ""} onChange={(e) => setConfig((prev) => ({ ...prev, demandaGeracao: lerKw(e.target.value) }))} />
             </div>
-          </TabsContent>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="demandaCarga" className="text-xs">Demanda de carga (kW)</Label>
+              <Input type="number" id="demandaCarga" inputMode="decimal" min={0} step={0.01} placeholder="—"
+                value={config.demandaCarga ?? ""} onChange={(e) => setConfig((prev) => ({ ...prev, demandaCarga: lerKw(e.target.value) }))} />
+            </div>
+          </section>
 
-          <TabsContent value="avancado" className="space-y-4">
-            <div className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <Label htmlFor="demandaGeracao">Demanda de Geração (kW)</Label>
-                  <Input
-                    type="number"
-                    id="demandaGeracao"
-                    inputMode="decimal"
-                    min={0}
-                    step={0.01}
-                    value={config.demandaGeracao ?? ''}
-                    onChange={(e) =>
-                      setConfig(prev => ({ ...prev, demandaGeracao: lerKw(e.target.value) }))
-                    }
-                    placeholder="Ex: 295"
-                  />
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Contratada para injeção. Linha de referência do gráfico de demanda (limite +1%).
-                  </p>
-                </div>
-                <div>
-                  <Label htmlFor="demandaCarga">Demanda de Carga (kW)</Label>
-                  <Input
-                    type="number"
-                    id="demandaCarga"
-                    inputMode="decimal"
-                    min={0}
-                    step={0.01}
-                    value={config.demandaCarga ?? ''}
-                    onChange={(e) =>
-                      setConfig(prev => ({ ...prev, demandaCarga: lerKw(e.target.value) }))
-                    }
-                    placeholder="Ex: 150"
-                  />
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Contratada para consumo. Usada no medidor de carga do card Demanda (limite +5%).
-                  </p>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <Checkbox
-                    checked={config.aplicarPerdas}
-                    onCheckedChange={(checked) =>
-                      setConfig(prev => ({ ...prev, aplicarPerdas: !!checked }))
-                    }
-                  />
-                  <Label>Aplicar fator de perdas do sistema</Label>
-                </div>
+          <section className="flex flex-col gap-3">
+            <button type="button" onClick={() => setMaisOpcoes((v) => !v)} aria-expanded={maisOpcoes}
+              className="flex w-fit items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
+              <ChevronDown className={`h-3.5 w-3.5 transition-transform ${maisOpcoes ? "rotate-180" : ""}`} />
+              Mais opções
+            </button>
+            {maisOpcoes && (
+              <div className="flex flex-col gap-3 rounded-md border p-3">
+                <label className="flex cursor-pointer items-center gap-2 text-sm">
+                  <Checkbox checked={config.aplicarPerdas} onCheckedChange={(c) => setConfig((prev) => ({ ...prev, aplicarPerdas: !!c }))} />
+                  Aplicar fator de perdas do sistema
+                </label>
                 {config.aplicarPerdas && (
-                  <div className="ml-6">
-                    <Label htmlFor="perdas">Percentual de Perdas (%)</Label>
-                    <Input
-                      type="number"
-                      id="perdas"
-                      min={0}
-                      max={10}
-                      step={0.5}
-                      value={config.fatorPerdas}
-                      onChange={(e) =>
-                        setConfig(prev => ({
-                          ...prev,
-                          fatorPerdas: parseFloat(e.target.value) || 0
-                        }))
-                      }
-                      className="w-24"
-                    />
+                  <div className="ml-6 flex items-center gap-2">
+                    <Input type="number" id="perdas" min={0} max={10} step={0.5} className="h-8 w-20" aria-label="Percentual de perdas"
+                      value={config.fatorPerdas} onChange={(e) => setConfig((prev) => ({ ...prev, fatorPerdas: parseFloat(e.target.value) || 0 }))} />
+                    <span className="text-xs text-muted-foreground">% (típico 2,5–5)</span>
                   </div>
                 )}
+                <label className="flex cursor-pointer items-center gap-2 text-sm">
+                  <Checkbox checked={config.mostrarDetalhes} onCheckedChange={(c) => setConfig((prev) => ({ ...prev, mostrarDetalhes: !!c }))} />
+                  Mostrar detalhes no gráfico
+                </label>
               </div>
+            )}
+          </section>
+        </div>
 
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  checked={config.mostrarDetalhes}
-                  onCheckedChange={(checked) =>
-                    setConfig(prev => ({ ...prev, mostrarDetalhes: !!checked }))
-                  }
-                />
-                <Label>Mostrar detalhes no gráfico</Label>
-              </div>
-
-              <div className="rounded-lg bg-muted p-4 space-y-2">
-                <div className="flex items-start gap-2">
-                  <Info className="h-4 w-4 text-muted-foreground mt-0.5" />
-                  <div className="text-sm text-muted-foreground">
-                    <p className="font-medium">Sobre as perdas:</p>
-                    <ul className="mt-1 space-y-1 list-disc list-inside">
-                      <li>Perdas típicas em cabos: 1-2%</li>
-                      <li>Perdas em transformadores: 1-2%</li>
-                      <li>Consumo auxiliar: 0.5-1%</li>
-                      <li>Total recomendado: 2.5-5%</li>
-                    </ul>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </TabsContent>
-        </Tabs>
-
-        <DialogFooter className="gap-2">
-          <Button
-            variant="outline"
-            onClick={handleResetar}
-            className="mr-auto"
-          >
-            <RotateCcw className="h-4 w-4 mr-2" />
-            Resetar
-          </Button>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancelar
-          </Button>
-          <Button onClick={handleSalvar} disabled={salvando}>
-            <Save className="h-4 w-4 mr-2" />
-            {salvando ? "Salvando..." : "Salvar Configuração"}
-          </Button>
+        <DialogFooter className="mt-auto gap-2 sm:justify-between">
+          <Button variant="ghost" onClick={handleResetar} disabled={salvando}>Resetar</Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={salvando}>Cancelar</Button>
+            <Button onClick={handleSalvar} disabled={salvando}>{salvando ? "Salvando…" : "Salvar"}</Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function Secao({ titulo, dica, children }: { titulo: string; dica: string; children: React.ReactNode }) {
+  return (
+    <section className="flex flex-col gap-1.5">
+      <h3 className="text-sm font-semibold">{titulo}</h3>
+      <p className="text-xs text-muted-foreground">{dica}</p>
+      {children}
+    </section>
+  );
+}
+
+function Lista({ children }: { children: React.ReactNode }) {
+  return <div className="flex flex-col divide-y rounded-md border">{children}</div>;
+}
+
+function Linha({ id, nome, detalhe, marcado, onChange }: { id: string; nome: string; detalhe: string; marcado: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label htmlFor={id} className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm hover:bg-muted/50">
+      <Checkbox id={id} checked={marcado} onCheckedChange={(v) => onChange(v === true)} />
+      <span className="min-w-0 flex-1 truncate">{nome}</span>
+      <span className="shrink-0 text-xs text-muted-foreground">{detalhe}</span>
+    </label>
   );
 }

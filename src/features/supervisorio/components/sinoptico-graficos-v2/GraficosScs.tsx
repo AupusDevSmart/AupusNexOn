@@ -17,6 +17,7 @@ import { TooltipDestaque } from '@/components/graficos/tooltip-destaque';
 import { GraficoSkeleton } from '@/components/graficos/grafico-skeleton';
 import { LegendaSeries } from './Legenda';
 import type { ElementoScs } from '@/features/supervisorio/sinoptico/hooks/useElementosScs';
+import { leituraPlanaInversor } from '@/features/supervisorio/sinoptico/hooks/useFontesGrandezasExtras';
 
 /**
  * Gráficos do dia de cada equipamento SCS marcado na engrenagem: tudo o que a leitura dele tiver
@@ -29,6 +30,8 @@ interface Grupo { titulo: string; unidade: string; casas: number; series: Serie[
 const GRUPOS: Grupo[] = [
   { titulo: 'Tensão', unidade: 'V', casas: 0, series: [
     { chave: 'Va', rotulo: 'Fase A', campos: ['Va', 'va'] }, { chave: 'Vb', rotulo: 'Fase B', campos: ['Vb', 'vb'] }, { chave: 'Vc', rotulo: 'Fase C', campos: ['Vc', 'vc'] },
+    // Inversor: tensão entre fases (só entra quando não há fase-neutro).
+    { chave: 'Vab', rotulo: 'A-B', campos: ['Vab'] }, { chave: 'Vbc', rotulo: 'B-C', campos: ['Vbc'] }, { chave: 'Vca', rotulo: 'C-A', campos: ['Vca'] },
   ] },
   { titulo: 'Corrente', unidade: 'A', casas: 1, series: [
     { chave: 'Ia', rotulo: 'Fase A', campos: ['Ia', 'ia'] }, { chave: 'Ib', rotulo: 'Fase B', campos: ['Ib', 'ib'] }, { chave: 'Ic', rotulo: 'Fase C', campos: ['Ic', 'ic'] },
@@ -132,11 +135,13 @@ function useGruposDoElemento(elemento: ElementoScs, data?: string) {
   const curva = useCurvaDia(elemento.fonte_id ?? elemento.equipamento_id, data);
   const grupos = useMemo(() => {
     const leituras = (curva.data ?? [])
-      .map((r) => ({ date: new Date(r.hora), d: (r.dados ?? {}) as Record<string, unknown> }))
+      // Inversor manda aninhado (voltage/current/power): achata; leitura já plana passa igual.
+      .map((r) => ({ date: new Date(r.hora), d: (leituraPlanaInversor(r.dados) ?? {}) as Record<string, unknown> }))
       .filter((x) => !Number.isNaN(x.date.getTime()))
       .sort((a, b) => a.date.getTime() - b.date.getTime());
     return GRUPOS.map((g) => {
-      const chaves = g.series.filter((s) => leituras.some((x) => valor(x.d, s.campos) != null));
+      let chaves = g.series.filter((s) => leituras.some((x) => valor(x.d, s.campos) != null));
+      if (chaves.some((s) => ['Va', 'Vb', 'Vc'].includes(s.chave))) chaves = chaves.filter((s) => !['Vab', 'Vbc', 'Vca'].includes(s.chave));
       if (!chaves.length) return null;
       const linhas: Linha[] = leituras
         .map((x) => {

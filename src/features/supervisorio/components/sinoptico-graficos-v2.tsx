@@ -40,7 +40,8 @@ import { GraficoFases as GraficoFasesBase } from "./sinoptico-graficos-v2/Grafic
 import { GraficoSkeleton } from "@/components/graficos/grafico-skeleton";
 import { ControlesFases } from "./sinoptico-graficos-v2/ControlesFases";
 import { useCapacidadesInstalacao } from '@/features/supervisorio/sinoptico/hooks/useCapacidadesInstalacao';
-import { useElementosScs, useSelecaoScs } from '@/features/supervisorio/sinoptico/hooks/useElementosScs';
+import { useElementosScs, useSelecaoScs, type ElementoScs } from '@/features/supervisorio/sinoptico/hooks/useElementosScs';
+import { useInversoresUnidade } from '@/features/supervisorio/sinoptico/hooks/useFontesGrandezasExtras';
 import { GraficosScs } from './sinoptico-graficos-v2/GraficosScs';
 
 // memo: os gráficos só redesenham quando os pontos/props mudam — abrir um modal,
@@ -204,7 +205,14 @@ export function SinopticoGraficosV2({
   // Equipamentos SCS marcados na engrenagem: gráficos do dia com tudo o que a leitura tiver.
   const scs = useElementosScs(unidadeId);
   const selecaoScs = useSelecaoScs(unidadeId, scs.data);
-  const scsSelecionados = (scs.data ?? []).filter((e) => selecaoScs.selecionados.includes(e.equipamento_id));
+  // Inversores marcados também ganham gráfico próprio (mesma lista da engrenagem).
+  const inversores = useInversoresUnidade(unidadeId);
+  const scsSelecionados: ElementoScs[] = [
+    ...(scs.data ?? []).filter((e) => selecaoScs.selecionados.includes(e.equipamento_id)),
+    ...(inversores.data ?? [])
+      .filter((i) => selecaoScs.selecionados.includes(i.id))
+      .map((i) => ({ equipamento_id: i.id, fonte_id: i.id, rotulo: i.nome, tipo: 'INVERSOR', comando: false, status: false, medicao: true, dados: i.dados, ts: null })),
+  ];
   const disponivel: Record<Serie, boolean> = {
     carga: temConsumo && capInst.existe('carga'),
     geracao: temGeracao && capInst.existe('geracao'),
@@ -936,7 +944,7 @@ export function SinopticoGraficosV2({
         configuracao={configuracaoModal}
         onSalvar={handleSalvarConfiguracao}
         equipamentosDisponiveis={equipamentosData || []}
-        scs={{ elementos: scs.data ?? [], selecionados: selecaoScs.selecionados, onChange: selecaoScs.definir }}
+        scs={{ elementos: scs.data ?? [], inversores: inversores.data ?? [], selecionados: selecaoScs.selecionados, onChange: selecaoScs.definir }}
       />
     </div>
   );
