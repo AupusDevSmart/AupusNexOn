@@ -487,6 +487,13 @@ var FirmwareGenerator = class FirmwareGenerator {
             if (ov.index != null && ov.index !== '') entry.index = Number(ov.index);
             if (ov.hold === true || ov.hold === 'true') entry.hold = true;   // coil de ESTADO: nao rearma (nao escreve 0)
             if (ov.rearm_ms != null && ov.rearm_ms !== '') entry.rearm_ms = Number(ov.rearm_ms); // duracao do pulso (coil=1) antes do rearme
+            // FC16 (ex.: ABB Emax 2 — reg 0 = [tipo, param]): o modal so' guarda func/register/bo_id,
+            // entao as palavras vem da saida escolhida em bo_outputs (ou de ov.values, se houver).
+            if (Array.isArray(ov.values) && ov.values.length) entry.values = ov.values.slice();
+            else if (Number(entry.func) === 0x10 && !Array.isArray(entry.values) && ov.bo_id && Array.isArray(dev.bo_outputs)) {
+                const out = dev.bo_outputs.find((o) => o && o.id === ov.bo_id);
+                if (out && Array.isArray(out.values)) entry.values = out.values.slice();
+            }
             boMap[cid] = entry;
         }
         return Object.assign({}, dev, { bo_map: boMap });
@@ -5870,6 +5877,18 @@ bool modbus_exec_command(const char* device_name, const char* cmd_id, int addr, 
                     cpp += `        if (strcmp(cmd_id, "${this._escStr(cid)}") == 0) {\n`;
                     cpp += this._guardaValor(m);
                     cpp += `            return _mb_rmw13(${dev.modbus_address}, ${m.start}, ${cnt13}, ${m.index}, ${this._valorExpr(m.value, 0)});\n`;
+                    cpp += `        }\n`;
+                } else if (func === 0x10) {
+                    // Write Multiple Registers com palavras fixas (ex.: ABB Emax 2: reg 0 = [7,0] abre,
+                    // [8,0] fecha, [1,0] trip reset). { func: 16, register: R, values: [...] }
+                    if (m.register === undefined || !Array.isArray(m.values) || m.values.length === 0) {
+                        console.warn(`[gen] bo_map ${cid}: func 0x10 exige register e values[] (cadastro do ${dev.name})`);
+                        return;
+                    }
+                    cpp += `        if (strcmp(cmd_id, "${this._escStr(cid)}") == 0) {\n`;
+                    cpp += this._guardaValor(m);
+                    m.values.forEach((val, i) => { cpp += `            _mb.setTransmitBuffer(${i}, ${this._valorExpr(val, 0)});\n`; });
+                    cpp += `            return _mb.writeMultipleRegisters(${m.register}, ${m.values.length}) == _mb.ku8MBSuccess;\n`;
                     cpp += `        }\n`;
                 } else if (func === 0x0F) {
                     // Write Multiple Coils — DPC double-bit (CB-1 do 7SR5):
