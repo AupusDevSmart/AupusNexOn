@@ -18,6 +18,20 @@ export function estaNoDiagrama(e: { noDiagrama?: unknown; diagramaId?: unknown; 
   return undefined;
 }
 
+/** Fontes do painel Demanda/Fluxo: ids por grupo. */
+export interface FluxoFontes {
+  geracao: string[];
+  carga: string[];
+  rede: string[];
+}
+
+export function normalizarFluxoFontes(v: unknown): FluxoFontes | null {
+  const f = (typeof v === "string" ? (() => { try { return JSON.parse(v); } catch { return null; } })() : v) as Record<string, unknown> | null;
+  if (!f || typeof f !== "object") return null;
+  const l = (x: unknown) => (Array.isArray(x) ? x.map((i) => String(i).trim()).filter(Boolean) : []);
+  return { geracao: l(f.geracao), carga: l(f.carga), rede: l(f.rede) };
+}
+
 /** Demandas contratadas da unidade (geração e carga), na key que card e gráfico já usam. */
 export function useDemandasUnidade(unidadeId?: string) {
   const uid = unidadeId?.trim();
@@ -124,6 +138,24 @@ export function useConfiguracaoDemanda(unidadeId?: string) {
     demandaCarga,
   };
 
+  // Fontes PRÓPRIAS do painel Demanda/Fluxo (null = regra automática por categoria).
+  const fluxoFontes = normalizarFluxoFontes(apiCfg.fluxo_fontes);
+
+  /** Salva só as fontes do painel (e, se vierem, as demandas contratadas). Não mexe no gráfico. */
+  const salvarFluxo = async (
+    fontes: FluxoFontes | null,
+    demandas?: { demandaGeracao: number | null; demandaCarga: number | null },
+  ) => {
+    if (!uid) return;
+    await api.put(`/configuracao-demanda/unidade/${uid}`, {
+      fluxo_fontes: fontes,
+      ...(demandas ? { demanda_geracao: demandas.demandaGeracao, demanda_carga: demandas.demandaCarga } : {}),
+    });
+    qc.invalidateQueries({ queryKey: ["sinoptico-cfgd-config", uid] });
+    qc.invalidateQueries({ queryKey: ["configuracao-demanda", uid] });
+    qc.invalidateQueries({ queryKey: ["unidade-demanda", uid] });
+  };
+
   const salvar = async (novaConfig: ConfiguracaoDemanda) => {
     if (!uid) return;
     await api.put(`/configuracao-demanda/unidade/${uid}`, corpoConfiguracaoDemanda(novaConfig, 5));
@@ -137,6 +169,8 @@ export function useConfiguracaoDemanda(unidadeId?: string) {
   return {
     configuracao,
     equipamentosDisponiveis,
+    fluxoFontes,
+    salvarFluxo,
     salvar,
     loading: equipQuery.isLoading || cfgQuery.isLoading,
   };

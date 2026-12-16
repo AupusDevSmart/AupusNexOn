@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/config/api";
 import equipamentosDadosService from "@/services/equipamentos-dados.service";
 import { resolverFluxoEquipamento } from "@/features/supervisorio/utils/categoria-fluxo";
-import { useConfiguracaoDemanda } from "./useConfiguracaoDemanda";
+import { useConfiguracaoDemanda, type FluxoFontes } from "./useConfiguracaoDemanda";
 
 function numOuNull(v: unknown): number | null {
   const n = parseFloat(String(v));
@@ -48,7 +48,7 @@ function extrairPotenciaKw(dados: Record<string, any> | null | undefined): numbe
  * da última leitura por equipamento bate com o que cada nó do unifilar exibe.
  */
 export function useDemandaFluxo(unidadeId?: string) {
-  const { configuracao } = useConfiguracaoDemanda(unidadeId);
+  const { configuracao, fluxoFontes } = useConfiguracaoDemanda(unidadeId);
 
   const unidadeQuery = useQuery({
     queryKey: ["unidade-demanda", unidadeId?.trim()],
@@ -71,14 +71,18 @@ export function useDemandaFluxo(unidadeId?: string) {
     fluxoEnergia: resolverFluxoEquipamento(e.categoria, e.id, fluxoManual),
   }));
 
-  const gerIds = selected
-    .filter((e) => e.fluxoEnergia === "GERACAO")
-    .map((e) => e.id.trim());
-  // Rede (medidor bidirecional de entrada): medidor próprio — não soma na geração nem na carga.
-  const redeIds = selected.filter((e) => e.fluxoEnergia === "BIDIRECIONAL").map((e) => e.id.trim());
-  const conIds = selected
-    .filter((e) => e.fluxoEnergia === "CONSUMO")
-    .map((e) => e.id.trim());
+  // Regra automática (por categoria): é também o pré-selecionado do modal do painel.
+  const auto: FluxoFontes = {
+    geracao: selected.filter((e) => e.fluxoEnergia === "GERACAO").map((e) => e.id.trim()),
+    carga: selected.filter((e) => e.fluxoEnergia === "CONSUMO").map((e) => e.id.trim()),
+    // Rede (medidor bidirecional de entrada): medidor próprio — não soma na geração nem na carga.
+    rede: selected.filter((e) => e.fluxoEnergia === "BIDIRECIONAL").map((e) => e.id.trim()),
+  };
+  // Escolha do usuário no modal do painel prevalece sobre a regra.
+  const fontes = fluxoFontes ?? auto;
+  const gerIds = fontes.geracao;
+  const redeIds = fontes.rede;
+  const conIds = fontes.carga;
   const allIds = useMemo(
     () => Array.from(new Set([...gerIds, ...conIds, ...redeIds])),
     [gerIds.join(","), conIds.join(","), redeIds.join(",")], // eslint-disable-line react-hooks/exhaustive-deps
@@ -130,6 +134,10 @@ export function useDemandaFluxo(unidadeId?: string) {
     geracaoKw,
     redeKw,
     temRede: redeIds.length > 0,
+    /** Fontes em uso (escolhidas ou automáticas) e a regra automática (p/ o modal). */
+    fontes,
+    fontesAuto: auto,
+    fontesEscolhidas: fluxoFontes != null,
     saldoKw,
     demandaCarga,
     demandaGeracao,

@@ -4,12 +4,11 @@ import { Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Velocimetro } from "@/components/graficos/velocimetro";
 import { COR } from "@/components/graficos/cores";
-import { ConfiguracaoDemandaModal } from "@/features/supervisorio/components/ConfiguracaoDemandaModal";
+import { FontesDemandaFluxoModal } from "./FontesDemandaFluxoModal";
 import { PanelCard } from "./PanelCard";
 import { useDemandaFluxo } from "../hooks/useDemandaFluxo";
 import { useConfiguracaoDemanda } from "../hooks/useConfiguracaoDemanda";
 import { useCapacidadesInstalacao } from "../hooks/useCapacidadesInstalacao";
-import { useElementosScs, useSelecaoScs } from "../hooks/useElementosScs";
 
 interface DemandaFluxoPanelProps {
   unidadeId: string;
@@ -80,26 +79,24 @@ function GaugeDemanda({
  * circulares (% da contratada), lado a lado. Sem saldo.
  */
 export function DemandaFluxoPanel({ unidadeId }: DemandaFluxoPanelProps) {
-  const { cargaKw, geracaoKw, redeKw, temRede, demandaCarga, demandaGeracao, loading } = useDemandaFluxo(unidadeId);
+  const { cargaKw, geracaoKw, redeKw, temRede, fontes, fontesEscolhidas, demandaCarga, demandaGeracao, loading } = useDemandaFluxo(unidadeId);
   // Rede (medidor de entrada): medidor próprio. Importando compara com a demanda de carga;
   // exportando, com a de geração.
   const redeImporta = (redeKw ?? 0) < 0;
   const redeAbs = redeKw == null ? null : Math.abs(redeKw);
   const redeContratada = redeImporta ? demandaCarga : demandaGeracao;
-  const { configuracao, equipamentosDisponiveis, salvar } = useConfiguracaoDemanda(unidadeId);
+  // Config PRÓPRIA do painel (fluxo_fontes): não mexe na seleção do gráfico de demanda.
+  const { equipamentosDisponiveis, salvarFluxo } = useConfiguracaoDemanda(unidadeId);
   const [configOpen, setConfigOpen] = useState(false);
   // NEXON-110: só os medidores que existem na instalação (Inversores → Geração, medidor de
   // entrada → Carga, medidor da concessionária → Rede). Sem resposta da API, como antes.
   const cap = useCapacidadesInstalacao(unidadeId);
-  const mostraCarga = cap.existe("carga");
-  const mostraGeracao = cap.existe("geracao");
-  const mostraRede = cap.capacidades ? cap.existe("rede") : temRede;
+  // Com fontes escolhidas no modal do painel, mostra exatamente os grupos que têm dispositivo.
+  const mostraCarga = fontesEscolhidas ? fontes.carga.length > 0 : cap.existe("carga");
+  const mostraGeracao = fontesEscolhidas ? fontes.geracao.length > 0 : cap.existe("geracao");
+  const mostraRede = fontesEscolhidas ? fontes.rede.length > 0 : cap.capacidades ? cap.existe("rede") : temRede;
   const n = [mostraCarga, mostraGeracao, mostraRede].filter(Boolean).length;
   const colunas = n >= 3 ? 'grid-cols-3' : n === 2 ? 'grid-cols-2' : 'grid-cols-1';
-  // Equipamentos SCS escolhidos na engrenagem (aparecem nos gráficos).
-  const scs = useElementosScs(unidadeId);
-  const selecaoScs = useSelecaoScs(unidadeId, scs.data);
-
   if (cap.carregando || n === 0) return null;
 
   return (
@@ -161,13 +158,15 @@ export function DemandaFluxoPanel({ unidadeId }: DemandaFluxoPanelProps) {
         )}
       </PanelCard>
 
-      <ConfiguracaoDemandaModal
+      <FontesDemandaFluxoModal
         open={configOpen}
         onOpenChange={setConfigOpen}
-        configuracao={configuracao}
-        equipamentosDisponiveis={equipamentosDisponiveis}
-        onSalvar={salvar}
-        scs={{ elementos: scs.data ?? [], selecionados: selecaoScs.selecionados, onChange: selecaoScs.definir }}
+        equipamentos={equipamentosDisponiveis}
+        fontesAtuais={fontes}
+        escolhidas={fontesEscolhidas}
+        demandaGeracao={demandaGeracao}
+        demandaCarga={demandaCarga}
+        onSalvar={salvarFluxo}
       />
     </>
   );
