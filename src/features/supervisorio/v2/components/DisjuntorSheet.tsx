@@ -625,12 +625,13 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
     </Bloco>
   ) : null;
 
-  // (c) Botão de comando, largura toda: bloqueado «Bloqueio (86)» cinza; aberto «Fechar» verde cheio;
-  // fechado «Abrir» contornado (navy). 86 bloqueado fica cinza até o relé confirmar o rearme.
-  const estiloCmd = (tipo: 'fechar' | 'abrir' | 'off'): CSSProperties => ({
+  // (c) Botões de comando, largura toda: «Abrir» vermelho, «Fechar» verde, «Bloqueio (86)» amarelo
+  // (até o relé confirmar o rearme); indisponível/executando fica cinza.
+  const corCmd = { abrir: NX.bad, fechar: NX.ok, bloqueio: NX.warn } as const;
+  const estiloCmd = (tipo: 'fechar' | 'abrir' | 'bloqueio' | 'off'): CSSProperties => ({
     ...s.cmd(tipo === 'off' ? 'busy' : 'primary'), borderRadius: 14, fontSize: 17,
-    ...(tipo === 'abrir' ? { background: NX.card, border: `1.5px solid ${NX.texto}`, color: NX.texto } : {}),
-    ...(tipo === 'off' ? { cursor: 'not-allowed' } : {}),
+    ...(tipo !== 'off' ? { background: corCmd[tipo], border: `1.5px solid ${corCmd[tipo]}`, color: '#fff' } : {}),
+    ...(tipo === 'off' || tipo === 'bloqueio' ? { cursor: 'not-allowed' } : {}),
   });
   const blocoComando = temComando && podeComandar ? (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -653,7 +654,7 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
               : !c || ocupado || !!abrindo || !!aguardando || bloqueiaFechar;
             return (
               <button key={b} type="button" disabled={off} onClick={() => void pedirComando(b)}
-                style={estiloCmd(off ? 'off' : b === 'Abrir' ? 'abrir' : 'fechar')}>
+                style={estiloCmd(bloqueio86 ? 'bloqueio' : off ? 'off' : b === 'Abrir' ? 'abrir' : 'fechar')}>
                 {bloqueio86 ? 'Bloqueio (86)' : executandoB ? 'Executando…' : b}
               </button>
             );

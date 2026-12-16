@@ -31,13 +31,6 @@ function ValoresScs({ d }: { d: Record<string, unknown> | null }) {
   const ia = lido(d, "Ia", "ia"), ib = lido(d, "Ib", "ib"), ic = lido(d, "Ic", "ic");
   const kv = Math.max(va ?? 0, vb ?? 0, vc ?? 0) >= 1000;
   const v = (x: number | null) => fmt(x == null ? null : kv ? x / 1000 : x, kv ? 2 : 0);
-  const P = lido(d, "Pt", "pa_total"), Q = lido(d, "Qt", "pr_total");
-  let fp = lido(d, "FPt");
-  if (fp == null) {
-    const cs = [lido(d, "cosfi_a"), lido(d, "cosfi_b"), lido(d, "cosfi_c")].filter((x): x is number => x != null);
-    fp = cs.length ? cs.reduce((a, b) => a + b, 0) / cs.length : null;
-  }
-  const f = lido(d, "Freq", "freq");
   return (
     <div className="grid flex-1 grid-cols-2 content-center gap-x-6 gap-y-3">
       <Bloco titulo="Tensões (L-N)">
@@ -53,16 +46,6 @@ function ValoresScs({ d }: { d: Record<string, unknown> | null }) {
       <div className="col-span-2 grid grid-cols-2 gap-x-6 border-t pt-3">
         <Grandeza rotulo="Desequilíbrio Tensão" valor={fmt(fdProdist(va, vb, vc), 2)} unidade="%" />
         <Grandeza rotulo="Desequilíbrio Corrente" valor={fmt(desequilibrio(ia, ib, ic), 1)} unidade="%" />
-      </div>
-      <div className="col-span-2 grid grid-cols-2 gap-x-6 border-t pt-3">
-        <div className="flex flex-col gap-0.5">
-          <Grandeza rotulo="Ativa" valor={fmt(P == null ? null : P / 1000, 1)} unidade="kW" />
-          <Grandeza rotulo="Reativa" valor={fmt(Q == null ? null : Q / 1000, 1)} unidade="kvar" />
-        </div>
-        <div className="flex flex-col gap-0.5">
-          <Grandeza rotulo="Fator de potência" valor={fmt(fp, 2)} />
-          <Grandeza rotulo="Frequência" valor={fmt(f != null && f > 0 ? f : null, 2)} unidade="Hz" />
-        </div>
       </div>
     </div>
   );
@@ -82,22 +65,22 @@ function fmt(v: number | null | undefined, dec = 0): string | undefined {
 function Grandeza({ rotulo, valor, unidade, carregando }: { rotulo: string; valor?: string; unidade?: string; carregando?: boolean }) {
   return (
     // Unidade em coluna de largura fixa: os números alinham pela direita mesmo com kW × kvar × % × (sem unidade).
-    <div className="grid grid-cols-[minmax(0,1fr)_auto_2rem] items-baseline gap-x-1.5">
-      <span className="truncate text-xs text-muted-foreground">{rotulo}</span>
+    <div className="grid grid-cols-[minmax(0,1fr)_auto_2.5rem] items-baseline gap-x-1.5">
+      <span className="truncate text-sm text-muted-foreground">{rotulo}</span>
       {carregando ? (
         <Skeleton className="h-3.5 w-12 rounded-sm" />
       ) : (
-        <span className="text-right text-sm font-medium text-foreground tabular-nums">{valor ?? "--"}</span>
+        <span className="text-right text-base font-semibold text-foreground tabular-nums">{valor ?? "--"}</span>
       )}
-      <span className="text-xs text-muted-foreground">{unidade ?? ""}</span>
+      <span className="text-sm text-muted-foreground">{unidade ?? ""}</span>
     </div>
   );
 }
 
 function Bloco({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-0.5">
-      <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground/80">
+    <div className="flex flex-col gap-1">
+      <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground/80">
         {titulo}
       </span>
       {children}
