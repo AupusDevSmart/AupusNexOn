@@ -9,6 +9,7 @@ import { PanelCard } from "./PanelCard";
 import { useDemandaFluxo } from "../hooks/useDemandaFluxo";
 import { useConfiguracaoDemanda } from "../hooks/useConfiguracaoDemanda";
 import { useCapacidadesInstalacao } from "../hooks/useCapacidadesInstalacao";
+import { useElementosScs } from "../hooks/useElementosScs";
 
 interface DemandaFluxoPanelProps {
   unidadeId: string;
@@ -88,6 +89,11 @@ export function DemandaFluxoPanel({ unidadeId }: DemandaFluxoPanelProps) {
   // Config PRÓPRIA do painel (fluxo_fontes): não mexe na seleção do gráfico de demanda.
   const { equipamentosDisponiveis, salvarFluxo } = useConfiguracaoDemanda(unidadeId);
   const [configOpen, setConfigOpen] = useState(false);
+  // Medição dos equipamentos SCS (ex.: DJ-MED pelo relé) pode ser a Rede.
+  const scs = useElementosScs(unidadeId);
+  const extrasRede = (scs.data ?? [])
+    .filter((e) => (e.medicao || e.dados) && e.fonte_id)
+    .map((e) => ({ id: e.fonte_id!.trim(), nome: e.rotulo, detalhe: e.fonte_id!.trim() === e.equipamento_id.trim() ? "SCS" : "SCS · leitura do relé/medidor" }));
   // NEXON-110: só os medidores que existem na instalação (Inversores → Geração, medidor de
   // entrada → Carga, medidor da concessionária → Rede). Sem resposta da API, como antes.
   const cap = useCapacidadesInstalacao(unidadeId);
@@ -166,6 +172,7 @@ export function DemandaFluxoPanel({ unidadeId }: DemandaFluxoPanelProps) {
         escolhidas={fontesEscolhidas}
         demandaGeracao={demandaGeracao}
         demandaCarga={demandaCarga}
+        extrasRede={extrasRede}
         onSalvar={salvarFluxo}
       />
     </>

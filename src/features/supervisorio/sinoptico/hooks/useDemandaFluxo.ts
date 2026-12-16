@@ -28,6 +28,9 @@ function extrairPotenciaKw(dados: Record<string, any> | null | undefined): numbe
   if (dados.power_avg != null) return n(dados.power_avg);
   if (dados.potencia_ativa_kw != null) return n(dados.potencia_ativa_kw);
   if (dados.Pt != null) { const v = n(dados.Pt); return v == null ? null : v / 1000; }
+  // Relé de proteção (URP6000 e afins): pa_total em W, positivo = da rede para a instalação.
+  // Aqui o sinal é o da Rede (+ exporta, − importa), então inverte.
+  if (dados.pa_total != null) { const v = n(dados.pa_total); return v == null ? null : -v / 1000; }
   // A966 / SSU (medidor de entrada, bloco de 15 min): líquido exportado = exportada − importada.
   if (dados.P_rev != null || dados.P_direto != null) return (n(dados.P_rev) ?? 0) - (n(dados.P_direto) ?? 0);
   if (dados.Dados) {

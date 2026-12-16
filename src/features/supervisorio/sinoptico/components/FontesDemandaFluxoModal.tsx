@@ -24,7 +24,7 @@ type Grupo = keyof FluxoFontes;
 const GRUPOS: Array<{ chave: Grupo; titulo: string; dica: string; aceita: (e: EquipamentoConfig) => boolean }> = [
   { chave: "geracao", titulo: "Geração", dica: "Inversores somados como geração.", aceita: (e) => CAT_GERACAO.has(e.categoria) || e.fluxoEnergia === "GERACAO" },
   { chave: "carga", titulo: "Carga", dica: "Power meters somados como consumo.", aceita: (e) => CAT_CARGA.has(e.categoria) },
-  { chave: "rede", titulo: "Rede", dica: "Medição no ponto de entrega (importa/exporta): SSU, medidor da concessionária ou PM.", aceita: (e) => CAT_REDE.has(e.categoria) || e.fluxoEnergia === "BIDIRECIONAL" },
+  { chave: "rede", titulo: "Rede", dica: "Medição no ponto de entrega (importa/exporta): SSU, medidor da concessionária, PM ou relé do DJ de entrada.", aceita: (e) => CAT_REDE.has(e.categoria) || e.fluxoEnergia === "BIDIRECIONAL" },
 ];
 
 function numOuNull(s: string): number | null {
@@ -42,6 +42,7 @@ export function FontesDemandaFluxoModal({
   escolhidas,
   demandaGeracao,
   demandaCarga,
+  extrasRede = [],
   onSalvar,
 }: {
   open: boolean;
@@ -53,6 +54,8 @@ export function FontesDemandaFluxoModal({
   escolhidas: boolean;
   demandaGeracao: number | null;
   demandaCarga: number | null;
+  /** Medição dos equipamentos SCS (ex.: DJ-MED lido pelo relé), oferecida em Rede. id = quem publica a leitura. */
+  extrasRede?: Array<{ id: string; nome: string; detalhe: string }>;
   onSalvar: (fontes: FluxoFontes | null, demandas: { demandaGeracao: number | null; demandaCarga: number | null }) => Promise<void>;
 }) {
   const [sel, setSel] = useState<FluxoFontes>(fontesAtuais);
@@ -71,8 +74,13 @@ export function FontesDemandaFluxoModal({
   const candidatos = useMemo(() => {
     const out = {} as Record<Grupo, EquipamentoConfig[]>;
     for (const g of GRUPOS) out[g.chave] = equipamentos.filter(g.aceita).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    const jaTem = new Set(out.rede.map((e) => e.id));
+    const extras = extrasRede
+      .filter((x) => !jaTem.has(x.id))
+      .map((x): EquipamentoConfig => ({ id: x.id, nome: x.nome, tipo: "", categoria: x.detalhe, fluxoEnergia: "BIDIRECIONAL", selecionado: false, multiplicador: 1, online: true }));
+    out.rede = [...out.rede, ...extras];
     return out;
-  }, [equipamentos]);
+  }, [equipamentos, extrasRede]);
 
   const alternar = (g: Grupo, id: string, marcar: boolean) =>
     setSel((s) => ({ ...s, [g]: marcar ? [...new Set([...s[g], id])] : s[g].filter((x) => x !== id) }));
