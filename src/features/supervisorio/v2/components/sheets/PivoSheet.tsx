@@ -932,6 +932,9 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
 
   // Edição rápida na ficha (layouts Painel e Atalhos): rascunho sobre a irrigação em curso.
   const paradaAtual = paradaValida(irrSrv?.atual?.parada);
+  // A TON do pivô tem a sequência local (reporta status): ela executa e precisa de uma parada
+  // definida — "Sem parar" ela recusa (16/12, Pivô Luciano).
+  const sequenciaNaTon = (estado?.pivo as { ton_local?: unknown } | undefined)?.ton_local != null;
   // Ligado sem irrigação registrada (ligado no painel, ou um reinício que não executou): a
   // direção em curso é a que a TON lê, nunca a da última enviada — senão "mudar só a água"
   // sairia invertendo o sentido sem o operador pedir.
@@ -1216,6 +1219,7 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
             agenda={prog.agenda} onImportarAgenda={prog.importarAgenda} onLimparAgenda={prog.limparAgenda}
             ligado={on} emCurso={on ? { config: cfgBase, parada: irrSrv?.atual?.parada ?? null } : null}
             semRegistro={semRegistro} notaParada={notaParada} enviarOff={on && executando} semReinicio={(e) => !!ajusteAoVivo(e)} podeParado={podeParado}
+            exigeParada={sequenciaNaTon} semParadaPorTempo={sequenciaNaTon && !!estado?.posicao?.encoder?.resolucao}
             onDesligar={pedirDesligar} desligarOff={busy || desligarOff}
             onEnviar={(e) => { if (on) pedirModificar(e); else { setEnvio(e); setConfirmKind('start'); setConfirmOpen(true); } }}
             onClose={() => setModal(null)}

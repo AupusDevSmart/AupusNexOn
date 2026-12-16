@@ -334,6 +334,11 @@ interface Props {
   onImportarAgenda?: (itens: ItemPlanilha[], substituir: boolean) => Promise<string | null>;
   /** Apaga a agenda por data de hoje em diante. */
   onLimparAgenda?: () => Promise<void>;
+  /** A sequência roda na TON do pivô: ela precisa saber quando parar, então "Sem parar" não existe
+   *  (a TON recusa). Uma irrigação em curso "sem parar" (ligada no painel) abre com 1 volta. */
+  exigeParada?: boolean;
+  /** Com encoder na TON a parada é só por graus/voltas: "Por tempo" não é oferecido. */
+  semParadaPorTempo?: boolean;
 }
 
 /** Parada da irrigação em curso → a que o formulário edita (tipo desconhecido vira "sem parar"). */
@@ -389,7 +394,7 @@ export function IrrigacaoAvancada({
   nome, angulo, ultima, lamina100, tempoVolta100, ponta, feriadosPonta, enviando, semCanhaoMotivo = null, abaInicial = 'simples',
   programacoes, onRemoverProgramacao, onSalvarProgramacao, onEnviar, onClose,
   ligado = false, emCurso = null, onDesligar, desligarOff = false, enviarOff = false, semRegistro = false, notaParada = null, semReinicio,
-  podeParado = false, agenda = null, onImportarAgenda, onLimparAgenda,
+  podeParado = false, agenda = null, onImportarAgenda, onLimparAgenda, exigeParada = false, semParadaPorTempo = false,
 }: Props) {
   const atual = angulo ?? 0;
   // Ligado: parte da irrigação em curso (o que o operador vê girando), não da última enviada.
@@ -413,12 +418,18 @@ export function IrrigacaoAvancada({
   const [inicioData, setInicioData] = useState('');
   // Ligar novo: 1 volta por padrão. "Sem parar" não se escolhe mais (esquema do pivô, NEXON-98);
   // só aparece quando é a parada da irrigação EM CURSO.
-  const [parada, setParada] = useState<Parada>(() => (ligado ? paradaValida(emCurso?.parada) : { tipo: 'porVoltas', voltas: 1 }));
+  // Sequência na TON: "sem parar" (ou tempo, com encoder) em curso vira 1 volta — a TON recusaria (16/12).
+  const paradaInvalidaNaTon = (p: Parada) => exigeParada && (p.tipo === 'semParar' || (semParadaPorTempo && p.tipo === 'porTempo'));
+  const [paradaTrocada] = useState(() => ligado && paradaInvalidaNaTon(paradaValida(emCurso?.parada)));
+  const [parada, setParada] = useState<Parada>(() => {
+    const p: Parada = ligado ? paradaValida(emCurso?.parada) : { tipo: 'porVoltas', voltas: 1 };
+    return paradaInvalidaNaTon(p) ? { tipo: 'porVoltas', voltas: 1 } : p;
+  });
   const [pctTxt, setPctTxt] = useState<string | null>(null);
   const [lamTxt, setLamTxt] = useState<string | null>(null);
   const [minTxt, setMinTxt] = useState<string | null>(null);
   // O operador mexeu na Parada (mesmo voltando ao mesmo valor): vale a nova, do zero.
-  const [paradaTocada, setParadaTocada] = useState(false);
+  const [paradaTocada, setParadaTocada] = useState(paradaTrocada);
   const mudarParada = (p: Parada) => { setParadaTocada(true); setParada(p); };
   const [nova, setNova] = useState<null | { grupo: string; ini: string; fim: string }>(null);
   const [salvandoProg, setSalvandoProg] = useState(false);
@@ -646,7 +657,7 @@ export function IrrigacaoAvancada({
                     if (seg) setSegSel(1);   // começa em 1 quarto de volta
                     mudarParada(seg ? { tipo: 'semParar' } : e.target.value === 'porGraus' ? { tipo: 'porGraus', graus: 30 } : e.target.value === 'porAngulo' ? { tipo: 'porAngulo', angulo: 0 } : e.target.value === 'porVoltas' ? { tipo: 'porVoltas', voltas: 1 }
                     : e.target.value === 'porTempo' ? { tipo: 'porTempo', minutos: 60 } : { tipo: 'semParar' }); }}>
-                  {parada.tipo === 'semParar' && !porSegmento && <option value="semParar">Sem parar</option>}
+                  {parada.tipo === 'semParar' && !porSegmento && !exigeParada && <option value="semParar">Sem parar</option>}
                   {/* parado não oferece ângulo/voltas — mas mostra a que já está em curso */}
                   {/* "Andar X°": o valor é o quanto andar a partir de onde está (decisão 12/11) */}
                   {(!parado || parada.tipo === 'porGraus') && <option value="porGraus">Andar X°</option>}
@@ -654,7 +665,7 @@ export function IrrigacaoAvancada({
                   {parada.tipo === 'porAngulo' && <option value="porAngulo">Parar no ângulo</option>}
                   {!parado && <option value="porSegmento">Por segmento</option>}
                   {(!parado || parada.tipo === 'porVoltas') && <option value="porVoltas">Por voltas</option>}
-                  <option value="porTempo">Por tempo</option>
+                  {(!semParadaPorTempo || parado || parada.tipo === 'porTempo') && <option value="porTempo">Por tempo</option>}
                 </select>
                 {porSegmento && <span style={{ fontSize: 15, fontWeight: 800 }}>· {grausDosSegmentos(segSel)}°</span>}
                 {parada.tipo === 'porAngulo' && (
@@ -685,6 +696,9 @@ export function IrrigacaoAvancada({
               </span>
             </span>
           </div>
+          {paradaTrocada && (
+            <span style={{ fontSize: 13, color: NX.mudo }}>A irrigação em curso não tem parada. Com a sequência na TON é preciso dizer quando parar: escolha graus ou voltas{semParadaPorTempo ? '' : ' (ou tempo)'}.</span>
+          )}
           {parada.tipo === 'porAngulo' && (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
               <DialAngulo atual={atual} final={parada.angulo} direcao={cfg.direcao} onChange={(g) => mudarParada({ tipo: 'porAngulo', angulo: g })} />
