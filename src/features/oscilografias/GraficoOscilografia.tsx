@@ -54,7 +54,7 @@ interface Props {
 }
 
 const ALTURA_DIG_TITULO = 26;
-const ALTURA_DIG = 34;
+const ALTURA_DIG = 36;
 const ALTURA_EIXO = 22;
 
 function useLargura<T extends HTMLElement>() {
@@ -352,13 +352,14 @@ export function GraficoOscilografia(p: Props) {
           {digitais.map(({ c, topo, blocos, cor }) => (
             <g key={`dg${c.id}`}>
               <line x1={ml} x2={ml + plotW} y1={topo + ALTURA_DIG - 0.5} y2={topo + ALTURA_DIG - 0.5} stroke="var(--osc-grade)" />
-              <text x={estreito ? 4 : 0} y={topo + ALTURA_DIG / 2} dy="0.32em" fontSize={12} fill="var(--osc-rotulo)">
-                {estreito && c.nome.length > 7 ? `${c.nome.slice(0, 6)}…` : c.nome.length > 13 ? `${c.nome.slice(0, 12)}…` : c.nome}
+              {/* Nome inteiro em cima da própria linha (na margem esquerda não cabia). */}
+              <text x={ml + 4} y={topo + 11} fontSize={12} fontWeight={600} fill="var(--osc-rotulo)" pointerEvents="none">
+                {c.nome}
                 <title>{c.nome}</title>
               </text>
               <g clipPath={`url(#${clipId})`}>
                 {blocos.map((b, n) => (
-                  <rect key={n} x={b.x0} y={topo + 12} width={Math.max(1, b.x1 - b.x0)} height={9} rx={2} fill={cor} />
+                  <rect key={n} x={b.x0} y={topo + 18} width={Math.max(1, b.x1 - b.x0)} height={9} rx={2} fill={cor} />
                 ))}
               </g>
             </g>

@@ -44,8 +44,8 @@ function ValoresScs({ d }: { d: Record<string, unknown> | null }) {
         <Grandeza rotulo="IC" valor={fmt(ic, 1)} unidade="A" />
       </Bloco>
       <div className="col-span-2 grid grid-cols-2 gap-x-6 border-t pt-3">
-        <Grandeza rotulo="Desequilíbrio Tensão" valor={fmt(fdProdist(va, vb, vc), 2)} unidade="%" />
-        <Grandeza rotulo="Desequilíbrio Corrente" valor={fmt(desequilibrio(ia, ib, ic), 1)} unidade="%" />
+        <Grandeza rotulo="Deseq. tensão" valor={fmt(fdProdist(va, vb, vc), 2)} unidade="%" />
+        <Grandeza rotulo="Deseq. corrente" valor={fmt(desequilibrio(ia, ib, ic), 1)} unidade="%" />
       </div>
     </div>
   );
