@@ -160,7 +160,7 @@ function load(){
   return { rows:[], nextSeq:1, tipo:"4", versao:"V1", versions:["V1","V2"] };
 }
 function save(){ localStorage.setItem(LS, JSON.stringify(st)); }
-const padSeq = n => String(n).padStart(5,"0");
+const padSeq = n => String(n).padStart(6,"0");
 
 // ---------- UI init ----------
 function renderVersions(){

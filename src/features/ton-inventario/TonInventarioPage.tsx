@@ -16,7 +16,7 @@ import { formatApiError } from "@/utils/api-error";
 
 /**
  * Inventário das placas TON (SN físico) + etiquetas A para a Elgin i8.
- * O SN é o sequencial global (00001…), dado pelo NexON; o MAC é a identidade da placa.
+ * O SN é o sequencial global (000001…), dado pelo NexON; o MAC é a identidade da placa.
  * O PDF sai do mesmo gerador já testado na impressora (1 bit, 203 dpi, folhas 72 x 210 mm).
  */
 
@@ -35,7 +35,7 @@ interface Ton {
 interface Resposta { tons: Ton[]; proximo_seq: number; manual_url: string }
 
 const corpo = (r: any) => r?.data?.data?.data ?? r?.data?.data ?? r?.data;
-const seq5 = (n: number) => String(n).padStart(5, "0");
+const seq6 = (n: number) => String(n).padStart(6, "0");
 const modelo = (t: { tipo: number; versao: string }) => `TON ${t.tipo}${t.versao === "V2" ? "00" : ""}`;
 const dataCurta = (s: string | null) => (s ? new Date(s).toLocaleDateString("pt-BR") : "—");
 
@@ -62,7 +62,7 @@ export function TonInventarioPage() {
     const b = busca.trim().toUpperCase().replace(/[-:\s]/g, "");
     if (!b) return tons;
     return tons.filter((t) =>
-      [seq5(t.seq), t.sn_etiqueta, t.mac, modelo(t), t.equipamento?.nome, t.equipamento?.unidade, t.equipamento?.planta]
+      [seq6(t.seq), t.sn_etiqueta, t.mac, modelo(t), t.equipamento?.nome, t.equipamento?.unidade, t.equipamento?.planta]
         .some((x) => String(x ?? "").toUpperCase().replace(/[-:\s]/g, "").includes(b)));
   }, [tons, busca]);
 
@@ -84,7 +84,7 @@ export function TonInventarioPage() {
 
   const remover = useMutation({
     mutationFn: async (seq: number) => api.delete(`/ton-inventario/${seq}`),
-    onSuccess: (_r, seq) => { toast.success(`SN ${seq5(seq)} removido`); qc.invalidateQueries({ queryKey: ["ton-inventario"] }); },
+    onSuccess: (_r, seq) => { toast.success(`SN ${seq6(seq)} removido`); qc.invalidateQueries({ queryKey: ["ton-inventario"] }); },
     onError: (e) => toast.error(formatApiError(e)),
   });
 
@@ -180,7 +180,7 @@ export function TonInventarioPage() {
             </Button>
             {paraImprimir.length > 0 && modo !== "marcadas" && (
               <span className="text-xs text-muted-foreground tabular-nums">
-                SN {seq5(paraImprimir[0].seq)} a {seq5(paraImprimir[paraImprimir.length - 1].seq)}
+                SN {seq6(paraImprimir[0].seq)} a {seq6(paraImprimir[paraImprimir.length - 1].seq)}
               </span>
             )}
             <p className="basis-full text-xs text-muted-foreground">
@@ -220,8 +220,8 @@ export function TonInventarioPage() {
                   </td></tr>
                 ) : visiveis.map((t) => (
                   <tr key={t.seq} className={paraImprimir.some((p) => p.seq === t.seq) ? "bg-primary/5" : "hover:bg-muted/40"}>
-                    <td className="px-3 py-2"><Checkbox aria-label={`Marcar SN ${seq5(t.seq)}`} checked={marcadas.has(t.seq)} onCheckedChange={(v) => alternar(t.seq, v === true)} /></td>
-                    <td className="px-3 py-2 font-semibold tabular-nums">{seq5(t.seq)}</td>
+                    <td className="px-3 py-2"><Checkbox aria-label={`Marcar SN ${seq6(t.seq)}`} checked={marcadas.has(t.seq)} onCheckedChange={(v) => alternar(t.seq, v === true)} /></td>
+                    <td className="px-3 py-2 font-semibold tabular-nums">{seq6(t.seq)}</td>
                     <td className="px-3 py-2 tabular-nums">{t.sn_etiqueta}</td>
                     <td className="px-3 py-2">{modelo(t)} <span className="text-xs text-muted-foreground">({t.versao})</span></td>
                     <td className="px-3 py-2 font-mono text-xs">{t.mac}</td>
@@ -230,8 +230,8 @@ export function TonInventarioPage() {
                     </td>
                     <td className="px-3 py-2 text-xs tabular-nums text-muted-foreground">{dataCurta(t.impresso_em)}</td>
                     <td className="px-3 py-2">
-                      <Button variant="ghost" size="icon" className="h-7 w-7" aria-label={`Remover SN ${seq5(t.seq)}`} disabled={remover.isPending}
-                        onClick={() => { if (window.confirm(`Remover o SN ${seq5(t.seq)} (${t.mac})? Use só para corrigir cadastro errado.`)) remover.mutate(t.seq); }}>
+                      <Button variant="ghost" size="icon" className="h-7 w-7" aria-label={`Remover SN ${seq6(t.seq)}`} disabled={remover.isPending}
+                        onClick={() => { if (window.confirm(`Remover o SN ${seq6(t.seq)} (${t.mac})? Use só para corrigir cadastro errado.`)) remover.mutate(t.seq); }}>
                         <Trash2 className="h-4 w-4" />
                       </Button>
                     </td>
@@ -298,7 +298,7 @@ function CadastroDialog({ open, onOpenChange, proximo, onSalvo }: {
       tipo: Number(tipo), versao, mac: mac.trim(), ...(seq.trim() ? { seq: Number(seq) } : {}),
     })) as Ton,
     onSuccess: (t) => {
-      toast.success(`Cadastrada: SN ${seq5(t.seq)} · ${t.sn_etiqueta}`);
+      toast.success(`Cadastrada: SN ${seq6(t.seq)} · ${t.sn_etiqueta}`);
       onSalvo(t);
       setMac(""); setSeq(""); // tipo e versão ficam: cadastro em lote
     },
@@ -313,7 +313,7 @@ function CadastroDialog({ open, onOpenChange, proximo, onSalvo }: {
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>Cadastrar TON</DialogTitle>
-          <DialogDescription>O SN é o próximo da sequência: <b className="tabular-nums">{seq5(proximo)}</b>. Anote-o na placa. Tipo e versão continuam marcados para a próxima.</DialogDescription>
+          <DialogDescription>O SN é o próximo da sequência: <b className="tabular-nums">{seq6(proximo)}</b>. Anote-o na placa. Tipo e versão continuam marcados para a próxima.</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-4">
           <div className="grid grid-cols-2 gap-3">
@@ -349,7 +349,7 @@ function CadastroDialog({ open, onOpenChange, proximo, onSalvo }: {
           </div>
           <div className="flex flex-col gap-1">
             <Label htmlFor="ton-seq" className="text-xs">SN já anotado na placa (opcional)</Label>
-            <Input id="ton-seq" inputMode="numeric" className="w-32" placeholder={seq5(proximo)} value={seq} onChange={(e) => setSeq(e.target.value)} />
+            <Input id="ton-seq" inputMode="numeric" className="w-32" placeholder={seq6(proximo)} value={seq} onChange={(e) => setSeq(e.target.value)} />
           </div>
         </div>
         <DialogFooter className="mt-auto">
