@@ -152,6 +152,10 @@ const CadastroIotCatalogPage = lazy(() =>
   import("@/pages/cadastros/iot-catalog")
 );
 
+const CadastroTonsPage = lazy(() =>
+  import("@/pages/cadastros/tons")
+);
+
 const CadastroGeracaoFvPage = lazy(() =>
   import("@/pages/cadastros/geracao-fv")
 );
@@ -462,6 +466,16 @@ export const appRoutes = createBrowserRouter(comErroDeRota([
           <RequirePermission permission="supervisorio.iot_view">
             <Suspense fallback={<PaginaSkeleton />}>
               <CadastroRegrasLogsPage />
+            </Suspense>
+          </RequirePermission>
+        ),
+      },
+      {
+        path: "cadastros/tons",
+        element: (
+          <RequirePermission permission="equipamentos.iot_catalog">
+            <Suspense fallback={<PaginaSkeleton />}>
+              <CadastroTonsPage />
             </Suspense>
           </RequirePermission>
         ),

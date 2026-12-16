@@ -221,6 +221,15 @@ export const navigationLinks: Array<NavigationLink> = [
         hint: "Tipos e modelos de dispositivos de campo (mapa Modbus)",
       },
       {
+        key: "cadastros-tons",
+        hideForClient: true,
+        featureKey: "equipamentos.iot_catalog",
+        path: "/cadastros/tons",
+        icon: Cpu,
+        label: "TONs e etiquetas",
+        hint: "SN e MAC das placas TON, etiquetas para impressão",
+      },
+      {
         key: "cadastros-regras-logs",
         hideForClient: true,
         featureKey: "supervisorio.iot_view",

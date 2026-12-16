@@ -1,0 +1,403 @@
+import { useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { BookOpen, Cpu, FileDown, Plus, Trash2, Upload, Usb } from "lucide-react";
+import { toast } from "sonner";
+import { api } from "@/config/api";
+import { Layout } from "@/components/common/Layout";
+import { TitleCard } from "@/components/common/title-card";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { formatApiError } from "@/utils/api-error";
+
+/**
+ * Inventário das placas TON (SN físico) + etiquetas A para a Elgin i8.
+ * O SN é o sequencial global (00001…), dado pelo NexON; o MAC é a identidade da placa.
+ * O PDF sai do mesmo gerador já testado na impressora (1 bit, 203 dpi, folhas 72 x 210 mm).
+ */
+
+interface Ton {
+  seq: number;
+  tipo: number;
+  versao: "V1" | "V2";
+  mac: string;
+  observacao: string | null;
+  criado_em: string;
+  impresso_em: string | null;
+  sn_completo: string;
+  sn_etiqueta: string;
+  equipamento: { id: string; nome: string; unidade: string | null; planta: string | null } | null;
+}
+interface Resposta { tons: Ton[]; proximo_seq: number; manual_url: string }
+
+const corpo = (r: any) => r?.data?.data?.data ?? r?.data?.data ?? r?.data;
+const seq5 = (n: number) => String(n).padStart(5, "0");
+const modelo = (t: { tipo: number; versao: string }) => `TON ${t.tipo}${t.versao === "V2" ? "00" : ""}`;
+const dataCurta = (s: string | null) => (s ? new Date(s).toLocaleDateString("pt-BR") : "—");
+
+type Modo = "marcadas" | "faixa" | "pendentes";
+
+export function TonInventarioPage() {
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: ["ton-inventario"],
+    queryFn: async (): Promise<Resposta> => corpo(await api.get("/ton-inventario")),
+  });
+  const tons = q.data?.tons ?? [];
+  const [busca, setBusca] = useState("");
+  const [marcadas, setMarcadas] = useState<Set<number>>(new Set());
+  const [modo, setModo] = useState<Modo>("marcadas");
+  const [faixaDe, setFaixaDe] = useState("");
+  const [faixaQtd, setFaixaQtd] = useState("12");
+  const [porFolha, setPorFolha] = useState<"12" | "9">("12");
+  const [cadastroAberto, setCadastroAberto] = useState(false);
+  const [importAberto, setImportAberto] = useState(false);
+  const [gerando, setGerando] = useState(false);
+
+  const visiveis = useMemo(() => {
+    const b = busca.trim().toUpperCase().replace(/[-:\s]/g, "");
+    if (!b) return tons;
+    return tons.filter((t) =>
+      [seq5(t.seq), t.sn_etiqueta, t.mac, modelo(t), t.equipamento?.nome, t.equipamento?.unidade, t.equipamento?.planta]
+        .some((x) => String(x ?? "").toUpperCase().replace(/[-:\s]/g, "").includes(b)));
+  }, [tons, busca]);
+
+  // TONs que entram no PDF, na ordem do SN.
+  const paraImprimir = useMemo(() => {
+    if (modo === "marcadas") return tons.filter((t) => marcadas.has(t.seq));
+    if (modo === "pendentes") return tons.filter((t) => !t.impresso_em);
+    const de = parseInt(faixaDe, 10), n = parseInt(faixaQtd, 10);
+    if (!Number.isFinite(de) || !Number.isFinite(n) || n < 1) return [];
+    return tons.filter((t) => t.seq >= de).slice(0, n);
+  }, [modo, tons, marcadas, faixaDe, faixaQtd]);
+  const nFolhas = Math.ceil(paraImprimir.length / Number(porFolha));
+
+  const alternar = (seq: number, v: boolean) =>
+    setMarcadas((s) => { const n = new Set(s); v ? n.add(seq) : n.delete(seq); return n; });
+  const todasVisiveisMarcadas = visiveis.length > 0 && visiveis.every((t) => marcadas.has(t.seq));
+  const marcarVisiveis = (v: boolean) =>
+    setMarcadas((s) => { const n = new Set(s); for (const t of visiveis) v ? n.add(t.seq) : n.delete(t.seq); return n; });
+
+  const remover = useMutation({
+    mutationFn: async (seq: number) => api.delete(`/ton-inventario/${seq}`),
+    onSuccess: (_r, seq) => { toast.success(`SN ${seq5(seq)} removido`); qc.invalidateQueries({ queryKey: ["ton-inventario"] }); },
+    onError: (e) => toast.error(formatApiError(e)),
+  });
+
+  const gerarPdf = async () => {
+    if (!paraImprimir.length) return;
+    // Abre a aba antes do await (senão o navegador bloqueia como pop-up).
+    const aba = window.open("", "_blank");
+    setGerando(true);
+    try {
+      const r = await api.post("/ton-inventario/etiquetas",
+        { seqs: paraImprimir.map((t) => t.seq), por_folha: Number(porFolha) },
+        { responseType: "blob" });
+      const url = URL.createObjectURL(new Blob([r.data], { type: "application/pdf" }));
+      if (aba) aba.location.href = url;
+      else { const a = document.createElement("a"); a.href = url; a.download = "Etiquetas_TON_i8.pdf"; a.click(); }
+      toast.success(`${paraImprimir.length} etiqueta(s), ${nFolhas} folha(s) de ${porFolha}`);
+      qc.invalidateQueries({ queryKey: ["ton-inventario"] });
+    } catch (e: any) {
+      aba?.close();
+      let msg = formatApiError(e);
+      const d = e?.response?.data;
+      if (d instanceof Blob) { try { msg = JSON.parse(await d.text())?.message ?? msg; } catch { /* mantém */ } }
+      toast.error(`PDF não gerado: ${msg}`);
+    } finally {
+      setGerando(false);
+    }
+  };
+
+  return (
+    <Layout>
+      <Layout.Main>
+        <div className="flex w-full flex-col gap-4">
+          <TitleCard
+            title="TONs"
+            icon={Cpu}
+            count={tons.length}
+            description={
+              <span>
+                SN e MAC de cada placa, e etiquetas para a Elgin i8.{" "}
+                {q.data?.manual_url && (
+                  <a href={q.data.manual_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium underline underline-offset-2">
+                    <BookOpen className="h-3.5 w-3.5" /> Manual (QR da etiqueta)
+                  </a>
+                )}
+              </span>
+            }
+            actions={
+              <div className="flex gap-2">
+                <Button variant="outline" onClick={() => setImportAberto(true)}><Upload className="mr-2 h-4 w-4" />Importar do scanner</Button>
+                <Button onClick={() => setCadastroAberto(true)}><Plus className="mr-2 h-4 w-4" />Cadastrar TON</Button>
+              </div>
+            }
+          />
+
+          {/* Impressão */}
+          <section className="flex flex-wrap items-end gap-3 rounded-md border p-3" aria-label="Gerar etiquetas">
+            <div className="flex flex-col gap-1">
+              <Label className="text-xs">Quais entram no PDF</Label>
+              <Select value={modo} onValueChange={(v) => setModo(v as Modo)}>
+                <SelectTrigger className="h-9 w-[210px]"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="marcadas">Marcadas na lista</SelectItem>
+                  <SelectItem value="faixa">A partir de um SN</SelectItem>
+                  <SelectItem value="pendentes">Ainda não impressas</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {modo === "faixa" && (
+              <>
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="faixa-de" className="text-xs">A partir do SN</Label>
+                  <Input id="faixa-de" inputMode="numeric" className="h-9 w-24" placeholder="ex.: 13" value={faixaDe} onChange={(e) => setFaixaDe(e.target.value)} />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="faixa-qtd" className="text-xs">Quantidade</Label>
+                  <Input id="faixa-qtd" inputMode="numeric" className="h-9 w-20" value={faixaQtd} onChange={(e) => setFaixaQtd(e.target.value)} />
+                </div>
+              </>
+            )}
+            <div className="flex flex-col gap-1">
+              <Label className="text-xs">Por folha (72 x 210 mm)</Label>
+              <Select value={porFolha} onValueChange={(v) => setPorFolha(v as "12" | "9")}>
+                <SelectTrigger className="h-9 w-[90px]"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="12">12</SelectItem>
+                  <SelectItem value="9">9</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <Button onClick={gerarPdf} disabled={!paraImprimir.length || gerando}>
+              <FileDown className="mr-2 h-4 w-4" />
+              {gerando ? "Gerando…" : paraImprimir.length ? `Gerar PDF · ${paraImprimir.length} etiqueta(s), ${nFolhas} folha(s)` : "Gerar PDF"}
+            </Button>
+            {paraImprimir.length > 0 && modo !== "marcadas" && (
+              <span className="text-xs text-muted-foreground tabular-nums">
+                SN {seq5(paraImprimir[0].seq)} a {seq5(paraImprimir[paraImprimir.length - 1].seq)}
+              </span>
+            )}
+            <p className="basis-full text-xs text-muted-foreground">
+              Imprima pelo Chrome: papel <b>80(72.1) x 210 mm</b>, escala <b>Tamanho real</b>, margens <b>Nenhuma</b>. Na última folha, as vagas que sobram ficam em branco.
+            </p>
+          </section>
+
+          {/* Lista */}
+          <div className="flex items-center gap-3">
+            <Input className="h-9 max-w-xs" placeholder="Buscar por SN, MAC, modelo ou usina" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar TON" />
+            {marcadas.size > 0 && (
+              <button type="button" className="text-xs text-muted-foreground hover:text-foreground hover:underline" onClick={() => setMarcadas(new Set())}>
+                Desmarcar {marcadas.size}
+              </button>
+            )}
+          </div>
+          <div className="overflow-x-auto rounded-md border">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
+                <tr>
+                  <th className="w-10 px-3 py-2"><Checkbox aria-label="Marcar todas da lista" checked={todasVisiveisMarcadas} onCheckedChange={(v) => marcarVisiveis(v === true)} /></th>
+                  <th className="px-3 py-2 font-medium">SN</th>
+                  <th className="px-3 py-2 font-medium">Etiqueta</th>
+                  <th className="px-3 py-2 font-medium">Modelo</th>
+                  <th className="px-3 py-2 font-medium">MAC</th>
+                  <th className="px-3 py-2 font-medium">Instalada em</th>
+                  <th className="px-3 py-2 font-medium">Impressa</th>
+                  <th className="w-10 px-3 py-2"><span className="sr-only">Ações</span></th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {q.isLoading ? (
+                  <tr><td colSpan={8} className="px-3 py-6 text-center text-muted-foreground">Carregando…</td></tr>
+                ) : visiveis.length === 0 ? (
+                  <tr><td colSpan={8} className="px-3 py-6 text-center text-muted-foreground">
+                    {tons.length ? "Nenhuma TON com essa busca." : "Nenhuma TON cadastrada. Cadastre uma ou importe a tabela do scanner."}
+                  </td></tr>
+                ) : visiveis.map((t) => (
+                  <tr key={t.seq} className={paraImprimir.some((p) => p.seq === t.seq) ? "bg-primary/5" : "hover:bg-muted/40"}>
+                    <td className="px-3 py-2"><Checkbox aria-label={`Marcar SN ${seq5(t.seq)}`} checked={marcadas.has(t.seq)} onCheckedChange={(v) => alternar(t.seq, v === true)} /></td>
+                    <td className="px-3 py-2 font-semibold tabular-nums">{seq5(t.seq)}</td>
+                    <td className="px-3 py-2 tabular-nums">{t.sn_etiqueta}</td>
+                    <td className="px-3 py-2">{modelo(t)} <span className="text-xs text-muted-foreground">({t.versao})</span></td>
+                    <td className="px-3 py-2 font-mono text-xs">{t.mac}</td>
+                    <td className="px-3 py-2 text-xs">
+                      {t.equipamento ? <>{t.equipamento.unidade ?? "—"}<span className="text-muted-foreground"> · {t.equipamento.nome}</span></> : <span className="text-muted-foreground">estoque</span>}
+                    </td>
+                    <td className="px-3 py-2 text-xs tabular-nums text-muted-foreground">{dataCurta(t.impresso_em)}</td>
+                    <td className="px-3 py-2">
+                      <Button variant="ghost" size="icon" className="h-7 w-7" aria-label={`Remover SN ${seq5(t.seq)}`} disabled={remover.isPending}
+                        onClick={() => { if (window.confirm(`Remover o SN ${seq5(t.seq)} (${t.mac})? Use só para corrigir cadastro errado.`)) remover.mutate(t.seq); }}>
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <CadastroDialog open={cadastroAberto} onOpenChange={setCadastroAberto} proximo={q.data?.proximo_seq ?? 1}
+          onSalvo={(t) => { qc.invalidateQueries({ queryKey: ["ton-inventario"] }); setMarcadas((s) => new Set(s).add(t.seq)); }} />
+        <ImportarDialog open={importAberto} onOpenChange={setImportAberto} onSalvo={() => qc.invalidateQueries({ queryKey: ["ton-inventario"] })} />
+      </Layout.Main>
+    </Layout>
+  );
+}
+
+/** Lê o MAC pela USB (Web Serial): manda `sn` e procura o MAC no que a TON imprime. Chrome/Edge desktop. */
+async function lerMacUsb(): Promise<string> {
+  const serial = (navigator as any).serial;
+  if (!serial) throw new Error("Este navegador não lê USB. Use Chrome ou Edge no computador.");
+  const porta = await serial.requestPort();
+  await porta.open({ baudRate: 115200 });
+  const dec = new TextDecoder();
+  let texto = "";
+  const leitor = porta.readable.getReader();
+  try {
+    const w = porta.writable.getWriter();
+    await w.write(new TextEncoder().encode("sn\r\n"));
+    w.releaseLock();
+    const fim = Date.now() + 8000;
+    const padroes = [/\[SN\]\s*mac=((?:[0-9A-F]{2}:){5}[0-9A-F]{2})/i, /\[BOOT\]\s*MAC:\s*((?:[0-9A-F]{2}:){5}[0-9A-F]{2})/i, /TON-([0-9A-F]{12})\b/i];
+    while (Date.now() < fim) {
+      const r = await Promise.race([leitor.read(), new Promise<{ value?: undefined; done: boolean }>((ok) => setTimeout(() => ok({ done: false }), 500))]);
+      if (r.value) texto += dec.decode(r.value as Uint8Array, { stream: true });
+      for (const p of padroes) {
+        const m = texto.match(p);
+        if (m) {
+          const h = m[1].replace(/:/g, "").toUpperCase();
+          return h.match(/.{2}/g)!.join(":");
+        }
+      }
+      if (r.done) break;
+    }
+    throw new Error("A TON não respondeu com o MAC. Aperte RST na placa e tente de novo.");
+  } finally {
+    await leitor.cancel().catch(() => undefined);
+    leitor.releaseLock();
+    await porta.close().catch(() => undefined);
+  }
+}
+
+function CadastroDialog({ open, onOpenChange, proximo, onSalvo }: {
+  open: boolean; onOpenChange: (v: boolean) => void; proximo: number; onSalvo: (t: Ton) => void;
+}) {
+  const [tipo, setTipo] = useState("1");
+  const [versao, setVersao] = useState<"V1" | "V2">("V2");
+  const [mac, setMac] = useState("");
+  const [seq, setSeq] = useState("");
+  const [lendo, setLendo] = useState(false);
+  const salvar = useMutation({
+    mutationFn: async () => corpo(await api.post("/ton-inventario", {
+      tipo: Number(tipo), versao, mac: mac.trim(), ...(seq.trim() ? { seq: Number(seq) } : {}),
+    })) as Ton,
+    onSuccess: (t) => {
+      toast.success(`Cadastrada: SN ${seq5(t.seq)} · ${t.sn_etiqueta}`);
+      onSalvo(t);
+      setMac(""); setSeq(""); // tipo e versão ficam: cadastro em lote
+    },
+    onError: (e) => toast.error(formatApiError(e)),
+  });
+  const ler = async () => {
+    setLendo(true);
+    try { setMac(await lerMacUsb()); } catch (e: any) { if (e?.name !== "NotFoundError") toast.error(e?.message ?? String(e)); } finally { setLendo(false); }
+  };
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Cadastrar TON</DialogTitle>
+          <DialogDescription>O SN é o próximo da sequência: <b className="tabular-nums">{seq5(proximo)}</b>. Anote-o na placa. Tipo e versão continuam marcados para a próxima.</DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="flex flex-col gap-1">
+              <Label className="text-xs">Tipo</Label>
+              <Select value={tipo} onValueChange={setTipo}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="1">TON 1 · base</SelectItem>
+                  <SelectItem value="2">TON 2 · LoRa</SelectItem>
+                  <SelectItem value="3">TON 3 · relés</SelectItem>
+                  <SelectItem value="4">TON 4 · LoRa + relés</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label className="text-xs">Versão da placa</Label>
+              <Select value={versao} onValueChange={(v) => setVersao(v as "V1" | "V2")}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="V1">V1 (TON 1–4)</SelectItem>
+                  <SelectItem value="V2">V2 (TON 100–400)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="ton-mac" className="text-xs">MAC (o do WiFi, linha [BOOT] MAC)</Label>
+            <div className="flex gap-2">
+              <Input id="ton-mac" className="font-mono" placeholder="28:37:2F:9D:8E:08" value={mac} onChange={(e) => setMac(e.target.value)} />
+              <Button type="button" variant="outline" onClick={ler} disabled={lendo}><Usb className="mr-2 h-4 w-4" />{lendo ? "Lendo…" : "Ler pela USB"}</Button>
+            </div>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="ton-seq" className="text-xs">SN já anotado na placa (opcional)</Label>
+            <Input id="ton-seq" inputMode="numeric" className="w-32" placeholder={seq5(proximo)} value={seq} onChange={(e) => setSeq(e.target.value)} />
+          </div>
+        </div>
+        <DialogFooter className="mt-auto">
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Fechar</Button>
+          <Button onClick={() => salvar.mutate()} disabled={!mac.trim() || salvar.isPending}>{salvar.isPending ? "Salvando…" : "Cadastrar"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ImportarDialog({ open, onOpenChange, onSalvo }: { open: boolean; onOpenChange: (v: boolean) => void; onSalvo: () => void }) {
+  const [texto, setTexto] = useState("");
+  const [resultado, setResultado] = useState<{ lidos: number; inseridos: number; ja_existiam: number; conflitos: string[] } | null>(null);
+  const importar = useMutation({
+    mutationFn: async () => corpo(await api.post("/ton-inventario/importar", { texto })),
+    onSuccess: (r) => { setResultado(r); onSalvo(); toast.success(`${r.inseridos} TON(s) importada(s)`); },
+    onError: (e) => toast.error(formatApiError(e)),
+  });
+  return (
+    <Dialog open={open} onOpenChange={(v) => { onOpenChange(v); if (!v) { setResultado(null); setTexto(""); } }}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Importar do scanner</DialogTitle>
+          <DialogDescription>
+            No mac-scanner, use "Copiar" (ou selecione a tabela, do SEQ até o SN COMPLETO) e cole aqui. Só entra o que ainda não existe; nada é sobrescrito.
+          </DialogDescription>
+        </DialogHeader>
+        <Textarea className="min-h-[220px] font-mono text-xs" value={texto} onChange={(e) => setTexto(e.target.value)}
+          placeholder={"SEQ\tTIPO\tVERSÃO\tMAC\tSN COMPLETO\n00015\tTON 3\tV1\t28:37:2F:9D:8E:08\t3 - V1 - 00015 - 28:37:2F:9D:8E:08"} />
+        {resultado && (
+          <div className="rounded-md border p-3 text-sm">
+            <p>Lidas <b>{resultado.lidos}</b> · novas <b>{resultado.inseridos}</b> · já cadastradas {resultado.ja_existiam}</p>
+            {resultado.conflitos.length > 0 && (
+              <div className="mt-2 text-amber-700 dark:text-amber-300">
+                <p className="font-medium">Não importadas (conflito, confira):</p>
+                <ul className="list-inside list-disc text-xs">{resultado.conflitos.map((c) => <li key={c}>{c}</li>)}</ul>
+              </div>
+            )}
+          </div>
+        )}
+        <DialogFooter className="mt-auto">
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Fechar</Button>
+          <Button onClick={() => importar.mutate()} disabled={!texto.trim() || importar.isPending}>{importar.isPending ? "Importando…" : "Importar"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export default TonInventarioPage;
