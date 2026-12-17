@@ -1,5 +1,5 @@
 import { api } from '@/config/api';
-import type { DadosOscilografia, ListaOscilografias, OscilografiaDetalhe, PatchOscilografia } from './tipos';
+import type { ConfigRele, DadosOscilografia, ListaOscilografias, OscilografiaDetalhe, PatchOscilografia, SalvarConfigRele } from './tipos';
 
 /** O interceptor já desembrulha `{ success, data }`; isto cobre o caso de vir cru. */
 function unwrap<T>(r: unknown): T {
@@ -45,9 +45,22 @@ export const OscilografiasService = {
     return unwrap<{ id: string; status: 'baixando' }>(data);
   },
 
-  /** `.zip` com `.cfg` + `.dat` (COMTRADE C37.111-1999 ASCII). */
-  async comtrade(oscId: string): Promise<{ blob: Blob; nome: string }> {
-    const r = await api.get(`/oscilografias/${id(oscId)}/comtrade`, { responseType: 'blob' });
+  /** Cadastro do relé para a oscilografia: mapa de canais, RTP/RTC real, tensão nominal, ajuste 78 (NEXON-230). */
+  async configRele(equipamentoId: string, oscId?: string): Promise<ConfigRele> {
+    const { data } = await api.get('/oscilografias/rele-config', {
+      params: { equipamento_id: equipamentoId.trim(), ...(oscId ? { oscilografia_id: oscId.trim() } : {}) },
+    });
+    return unwrap<ConfigRele>(data);
+  },
+
+  async salvarConfigRele(corpo: SalvarConfigRele): Promise<ConfigRele> {
+    const { data } = await api.put('/oscilografias/rele-config', corpo);
+    return unwrap<ConfigRele>(data);
+  },
+
+  /** `.zip` com `.cfg` + `.dat` (COMTRADE C37.111-1999 ASCII). `ajustado` = com zero e reescala da análise. */
+  async comtrade(oscId: string, ajustado = false): Promise<{ blob: Blob; nome: string }> {
+    const r = await api.get(`/oscilografias/${id(oscId)}/comtrade`, { responseType: 'blob', ...(ajustado ? { params: { ajustado: 1 } } : {}) });
     const disp = String(r.headers?.['content-disposition'] ?? '');
     const m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disp);
     const nome = m ? decodeURIComponent(m[1]) : `oscilografia-${oscId.trim()}.zip`;

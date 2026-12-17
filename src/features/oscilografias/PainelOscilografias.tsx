@@ -1,10 +1,11 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { IcoX, NX, NxStyle } from '@/features/supervisorio/v2/components/sheets/nxMock';
+import { ConfigCanaisRele } from './ConfigCanaisRele';
 import { dataHora } from './formato';
 import { useAcertarRelogioRele, useBaixarOscilografia, useListaOscilografias } from './hooks';
-import { usePapel } from '@/store/useUserStore';
+import { usePapel, useUserStore } from '@/store/useUserStore';
 import { isGlobal } from '@/store/papeis';
 import type { OscilografiaItem, StatusOscilografia } from './tipos';
 
@@ -26,6 +27,8 @@ export function PainelOscilografias({ equipamentoId, aberto, onFechar }: PainelO
   const baixar = useBaixarOscilografia(equipamentoId);
   const relogio = useAcertarRelogioRele(equipamentoId);
   const equipeAupus = isGlobal(usePapel());
+  const podeMapear = useUserStore((s) => s.hasPermission('equipamentos.manage'));
+  const [canais, setCanais] = useState(false);
   const itens = lista.data?.itens ?? [];
   const emDownload = itens.find((i) => i.status === 'baixando');
   const bloqueado = !!emDownload || baixar.isPending;
@@ -76,6 +79,19 @@ export function PainelOscilografias({ equipamentoId, aberto, onFechar }: PainelO
               </svg>
             </button>
           )}
+          {podeMapear && (
+            <button
+              type="button"
+              onClick={() => setCanais(true)}
+              aria-label="Canais do relé"
+              title="Canais do relé: tipo de cada digital (TRIP, partida, 52…), RTP/RTC real e ajuste do 78"
+              style={{ ...icone, color: NX.mudo }}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" />
+              </svg>
+            </button>
+          )}
           <button type="button" aria-label="Fechar" onClick={onFechar} style={icone}>
             <IcoX size={16} />
           </button>
@@ -107,6 +123,7 @@ export function PainelOscilografias({ equipamentoId, aberto, onFechar }: PainelO
             </ul>
           )}
         </div>
+        {podeMapear && <ConfigCanaisRele equipamentoId={equipamentoId} aberto={canais} onFechar={() => setCanais(false)} />}
       </DialogContent>
     </Dialog>
   );

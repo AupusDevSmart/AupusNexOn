@@ -26,6 +26,8 @@ export interface OscilografiaDetalhe {
   id: string;
   equipamento_id: string;
   equipamento: { id: string; nome: string } | null;
+  /** Relé que gravou (cadastro dos canais, NEXON-230). */
+  rele_id?: string | null;
   rotulo: string;
   origem: OrigemOscilografia;
   status: StatusOscilografia;
@@ -64,6 +66,109 @@ export interface CanalDigital {
   amostras: number[];
 }
 
+// ---------------------------------------------------------------- análise do trip (NEXON-230)
+
+export type TipoCanal = 'TRIP' | 'PARTIDA' | 'ESTADO_DJ' | 'COMANDO_ABRIR' | 'COMANDO_FECHAR' | 'BLOQUEIO_86' | 'OUTRO';
+export type CorCanal = 'vermelho' | 'ambar' | 'verde' | 'azul' | 'cinza' | 'roxo';
+export type TipoEvento = 'disturbio' | 'partida' | 'trip' | 'comando_abrir' | 'abertura_real' | 'dj_aberto' | 'fim_trip' | 'disparo';
+
+export interface EventoTrip {
+  chave: string;
+  tipo: TipoEvento;
+  rotulo: string;
+  amostra: number;
+  /** ms desde a 1ª amostra. */
+  ms: number;
+  canal: string | null;
+}
+
+export interface SaltoVetorial {
+  fases: { fase: string; canal: string; graus: number; ciclo_ms: number | null }[];
+  graus: number;
+  ciclo_ms: number | null;
+  ciclo_nominal_ms: number;
+  delta_ms: number | null;
+  freq_pos: { ms: number; hz: number }[];
+  ajuste_graus: number | null;
+}
+
+export interface AvisoAnalise {
+  codigo: 'salto_amostragem' | 'tensao_fora' | 'corrente_grosseira' | 'canal_sem_mapa' | 'disjuntor_lento' | 'corrente_baixa' | 'relacao_diferente' | string;
+  texto: string;
+}
+
+export interface CanalExibicao {
+  canal: string;
+  nome_curto: string;
+  tipo: TipoCanal;
+  funcao: string | null;
+  fase: string | null;
+  cor: CorCanal;
+  mapeado: boolean;
+}
+
+export interface AnaliseTrip {
+  versao: number;
+  zero: { tipo: 'trip' | 'partida' | 'disparo'; rotulo: string; amostra: number; ms: number; funcao: string | null; canal: string | null };
+  eventos: EventoTrip[];
+  tempos: { disturbio_trip_ms: number | null; trip_abertura_ms: number | null; abertura_52_ms: number | null; disjuntor_lento: boolean };
+  salto: SaltoVetorial | null;
+  trip_por_falta: boolean;
+  canais: CanalExibicao[];
+  avisos: AvisoAnalise[];
+}
+
+export interface Reescala {
+  fator_tensao: number;
+  fator_corrente: number;
+  rtp_usado: number | null;
+  rtp_real: number | null;
+  rtc_usado: number | null;
+  rtc_real: number | null;
+}
+
+export interface CanalMapeado {
+  canal: string;
+  ponto?: number | null;
+  descricao: string;
+  tipo: TipoCanal;
+  funcao: string | null;
+  fase: 'A' | 'B' | 'C' | 'N' | null;
+  contato?: 'a' | 'b' | null;
+  nome_curto: string;
+  cor: CorCanal;
+}
+
+export interface CanalConfig extends CanalMapeado {
+  origem: 'cadastro' | 'template' | 'sugestao';
+  visto: boolean;
+  sem_mapa: boolean;
+}
+
+export interface ConfigRele {
+  rele_id: string;
+  rele_nome: string;
+  modelo: string | null;
+  tem_template: boolean;
+  canais: CanalConfig[];
+  rtp_real: number | null;
+  rtc_real: number | null;
+  tensao_nominal_kv: number | null;
+  ajuste_78_graus: number | null;
+  relacoes_rele: { rtp: number | null; rtc: number | null } | null;
+  atualizado_em: string | null;
+  atualizado_por_nome: string | null;
+}
+
+export interface SalvarConfigRele {
+  equipamento_id: string;
+  mapa: CanalMapeado[];
+  rtp_real: number | null;
+  rtc_real: number | null;
+  tensao_nominal_kv: number | null;
+  ajuste_78_graus: number | null;
+}
+
 export interface DadosOscilografia {
   taxa_hz: number;
   freq_nominal: number;
@@ -74,9 +179,14 @@ export interface DadosOscilografia {
   analogicos: CanalAnalogico[];
   digitais: CanalDigital[];
   validado_em_bancada: boolean;
+  /** NEXON-230 (API antiga não manda). */
+  analise?: AnaliseTrip;
+  reescala?: { aplicada: (Reescala & { em: string; por_nome: string | null }) | null; sugerida: Reescala | null };
+  relacoes?: { rtp: number | null; rtc: number | null };
 }
 
 export interface PatchOscilografia {
   comentario?: string;
   analisada?: boolean;
+  reescalar?: boolean;
 }

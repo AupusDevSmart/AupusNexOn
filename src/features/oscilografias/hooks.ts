@@ -2,13 +2,14 @@ import { useMutation, useQuery, useQueryClient, type Query } from '@tanstack/rea
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { mensagemErroApi, mensagemErroSync, OscilografiasService, salvarArquivo } from './oscilografias.service';
-import type { ListaOscilografias, OscilografiaDetalhe, PatchOscilografia } from './tipos';
+import type { ConfigRele, ListaOscilografias, OscilografiaDetalhe, PatchOscilografia, SalvarConfigRele } from './tipos';
 
 export const chavesOscilografias = {
   tudo: ['oscilografias'] as const,
   lista: (equipamentoId: string) => ['oscilografias', 'lista', equipamentoId.trim()] as const,
   detalhe: (id: string) => ['oscilografias', 'detalhe', id.trim()] as const,
   dados: (id: string) => ['oscilografias', 'dados', id.trim()] as const,
+  configRele: (equipamentoId: string) => ['oscilografias', 'rele-config', equipamentoId.trim()] as const,
 };
 
 /** Recarga normal da lista (ponto vermelho do modal). */
@@ -74,7 +75,11 @@ export function useAtualizarOscilografia(id: string) {
       }
       void qc.invalidateQueries({ queryKey: chavesOscilografias.detalhe(id) });
       void qc.invalidateQueries({ queryKey: ['oscilografias', 'lista'] });
-      if (corpo.analisada === true) toast.success('Oscilografia marcada como analisada');
+      if (corpo.reescalar !== undefined) {
+        // A reescala muda as amostras e a análise.
+        void qc.invalidateQueries({ queryKey: chavesOscilografias.dados(id) });
+        toast.success(corpo.reescalar ? 'Oscilografia reescalada pela RTP/RTC do cadastro' : 'Reescala desfeita');
+      } else if (corpo.analisada === true) toast.success('Oscilografia marcada como analisada');
       else if (corpo.analisada === false) toast.success('Análise reaberta');
       else toast.success('Comentário salvo');
     },
@@ -110,10 +115,35 @@ export function useAcertarRelogioRele(equipamentoId: string) {
   });
 }
 
-/** Exportar COMTRADE (.zip) e salvar no computador. */
+/** Cadastro do relé (mapa de canais etc.) do DJ ou relé; `oscId` = de qual gravação vêm os canais. */
+export function useConfigRele(equipamentoId: string | null | undefined, oscId?: string, habilitado = true) {
+  const eq = equipamentoId?.trim() ?? '';
+  return useQuery<ConfigRele>({
+    queryKey: [...chavesOscilografias.configRele(eq), oscId ?? ''],
+    queryFn: () => OscilografiasService.configRele(eq, oscId),
+    enabled: !!eq && habilitado,
+    retry: 1,
+  });
+}
+
+/** Salva o cadastro; a análise de toda oscilografia do relé muda (zero, rótulos, avisos). */
+export function useSalvarConfigRele() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (corpo: SalvarConfigRele) => OscilografiasService.salvarConfigRele(corpo),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['oscilografias', 'rele-config'] });
+      void qc.invalidateQueries({ queryKey: ['oscilografias', 'dados'] });
+      toast.success('Canais do relé salvos');
+    },
+    onError: (e) => toast.error(mensagemErroSync(e, 'Não foi possível salvar os canais do relé.')),
+  });
+}
+
+/** Exportar COMTRADE (.zip) e salvar no computador. `true` = ajustado (zero e reescala da análise). */
 export function useExportarComtrade(id: string) {
   return useMutation({
-    mutationFn: () => OscilografiasService.comtrade(id),
+    mutationFn: (ajustado: boolean = false) => OscilografiasService.comtrade(id, ajustado),
     onSuccess: ({ blob, nome }) => salvarArquivo(blob, nome),
     onError: async (e) => toast.error(await mensagemErroApi(e, 'Não foi possível exportar o COMTRADE.')),
   });

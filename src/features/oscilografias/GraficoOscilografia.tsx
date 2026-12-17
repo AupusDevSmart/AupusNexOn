@@ -10,11 +10,11 @@ import type { CanalDigital, FaseCanal } from './tipos';
  * mesma base do bklit (`@visx/scale` + SVG), cores por variável do tema e números pt-BR (ADR 0001).
  *
  * - Eixo esquerdo «Tensão (kV)», direito «Corrente (A)» (sobreposto) ou uma faixa por canal (separado).
- * - Faixas Pré-falta / Falta / Disjuntor aberto com o nome no topo; tracejados no início da falta,
- *   no TRIP e na abertura.
- * - Digitais embaixo, cada um numa linha com barras onde está ativo.
+ * - Faixas de fundo (Antes do evento / Evento / Disjuntor aberto, ou Pré-falta / Falta no trip por
+ *   falta) com o nome embaixo; um tracejado por evento da linha do tempo, com rótulo pequeno no topo.
+ * - Digitais embaixo, cada um numa linha com o nome curto à esquerda e barras onde está ativo.
  * - Clique/arraste põe o cursor ativo (C1 ou C2); a roda do mouse aproxima/afasta em torno do ponteiro.
- * - Tempo em ms relativo ao início da falta (0 = início da falta) quando o relé o marcou.
+ * - Tempo em ms relativo ao zero escolhido (`ref0`, NEXON-230: TRIP, partida, distúrbio…).
  * Pontos por série ≤ largura útil (máx. 1000), com mínimo/máximo por pixel para não sumir pico.
  */
 
@@ -33,6 +33,23 @@ export interface Cursores {
   c2: number;
 }
 
+/** Tracejado vertical de um evento (ms desde a 1ª amostra). */
+export interface MarcaEvento {
+  chave: string;
+  t: number;
+  rotulo: string;
+  cor: string;
+}
+
+/** Faixa de fundo entre dois instantes (ms desde a 1ª amostra). */
+export interface FaixaFundo {
+  chave: string;
+  de: number;
+  ate: number;
+  rotulo: string;
+  cor: string;
+}
+
 interface Props {
   taxaHz: number;
   amostrasPorCiclo: number;
@@ -42,9 +59,12 @@ interface Props {
   digitais: CanalDigital[];
   modo: ModoGrafico;
   rms: boolean;
-  inicioFaltaMs: number | null;
-  aberturaMs: number | null;
-  tripMs: number | null;
+  /** Instante (ms desde a 1ª amostra) que vale 0 no eixo. */
+  ref0: number;
+  marcas: MarcaEvento[];
+  faixas: FaixaFundo[];
+  /** Nome curto e cor de cada canal digital (mapa do relé); sem entrada, o nome do relé. */
+  rotulosDigitais?: Map<string, { nome: string; cor: string }>;
   janela: [number, number];
   /** Zoom pela roda do mouse (o pai limita a janela). */
   onZoom: (centro: number, fator: number) => void;
@@ -84,7 +104,7 @@ function caminho(valores: Serie, i0: number, i1: number, baldes: number, x: (i: 
 const fracoes = (rms: boolean) => (rms ? [1, 0.75, 0.5, 0.25, 0] : [1, 0.5, 0, -0.5, -1]);
 const rotuloEixo = (v: number, max: number) => numero(v, max < 10 ? 1 : 0);
 
-/** Cor da linha digital pelo nome: partida âmbar, TRIP vermelho, abrir DJ navy, DJ fechado verde. */
+/** Cor da linha digital pelo nome (só sem mapa do relé): partida âmbar, TRIP vermelho, abrir DJ navy, DJ fechado verde. */
 function corDigital(c: CanalDigital): string {
   const t = `${c.id} ${c.nome}`;
   if (/partida|pickup|start/i.test(t)) return 'var(--osc-partida)';
@@ -95,6 +115,12 @@ function corDigital(c: CanalDigital): string {
 }
 
 /** Passo «redondo» do eixo de tempo para caber ~9 rótulos (5 no celular). */
+/** Corta o texto para caber em `px` (≈ 6,6 px por caractere a 12 px). */
+function cortar(texto: string, px: number): string {
+  const max = Math.max(3, Math.floor(px / 6.6));
+  return texto.length <= max ? texto : `${texto.slice(0, max - 1)}…`;
+}
+
 function passoTempo(span: number, max: number) {
   return [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000, 2000].find((v) => span / v <= max) ?? 5000;
 }
@@ -107,7 +133,7 @@ export function GraficoOscilografia(p: Props) {
   const temTensao = p.series.some((s) => s.tensao);
   const temCorrente = p.series.some((s) => !s.tensao);
   const sobreposto = p.modo === 'sobreposto';
-  const ml = estreito ? 56 : 88;
+  const ml = estreito ? 56 : 96;
   const mr = sobreposto && temCorrente ? (estreito ? 44 : 64) : (estreito ? 8 : 16);
   const plotW = Math.max(40, largura - ml - mr);
 
@@ -124,7 +150,7 @@ export function GraficoOscilografia(p: Props) {
   const i0 = Math.max(0, Math.floor(t0 / msPorAmostra) - 1);
   const i1 = Math.ceil(t1 / msPorAmostra) + 1;
   const baldes = Math.min(1000, Math.max(20, Math.floor(plotW)));
-  const ref0 = p.inicioFaltaMs ?? 0;
+  const ref0 = p.ref0;
 
   // ---------------------------------------------------------------- séries analógicas
   const desenho = useMemo(() => {
@@ -180,33 +206,35 @@ export function GraficoOscilografia(p: Props) {
         const xb = n + 1 < degraus.length ? Math.min(ml + plotW, xi(degraus[n + 1].i)) : xFim;
         if (xb > xa) blocos.push({ x0: xa, x1: xb });
       });
-      return { c, topo, blocos, cor: corDigital(c) };
+      const r = p.rotulosDigitais?.get(c.id);
+      return { c, topo, blocos, cor: r?.cor ?? corDigital(c), nome: r?.nome ?? c.nome };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [largura, p.digitais, i0, i1, x, topoDig, ml, plotW]);
+  }, [largura, p.digitais, p.rotulosDigitais, i0, i1, x, topoDig, ml, plotW]);
 
   // ---------------------------------------------------------------- faixas de fundo
   const fundo = useMemo(() => {
     const lim = (t: number) => Math.min(ml + plotW, Math.max(ml, x(t)));
-    const out: { chave: string; x0: number; x1: number; rotulo: string; cor: string }[] = [];
-    const fim = p.duracaoMs;
-    const ini = p.inicioFaltaMs;
-    const ab = p.aberturaMs;
-    if (ini != null) {
-      out.push({ chave: 'pre', x0: lim(0), x1: lim(ini), rotulo: 'Pré-falta', cor: 'var(--osc-pre)' });
-      out.push({ chave: 'falta', x0: lim(ini), x1: lim(ab ?? fim), rotulo: 'Falta', cor: 'var(--osc-falta)' });
-    }
-    if (ab != null) out.push({ chave: 'aberto', x0: lim(ab), x1: lim(fim), rotulo: 'Disjuntor aberto', cor: 'var(--osc-aberto)' });
-    return out.filter((f) => f.x1 - f.x0 > 0.5);
-  }, [x, ml, plotW, p.duracaoMs, p.inicioFaltaMs, p.aberturaMs]);
+    return p.faixas
+      .map((f) => ({ chave: f.chave, x0: lim(f.de), x1: lim(f.ate), rotulo: f.rotulo, cor: f.cor }))
+      .filter((f) => f.x1 - f.x0 > 0.5);
+  }, [x, ml, plotW, p.faixas]);
 
-  const marcas = [
-    { t: p.inicioFaltaMs, cor: 'var(--osc-partida)', nome: 'Início da falta' },
-    { t: p.tripMs, cor: 'var(--osc-trip)', nome: 'TRIP' },
-    { t: p.aberturaMs, cor: 'var(--osc-abertura)', nome: 'Disjuntor abriu' },
-  ].filter((m): m is { t: number; cor: string; nome: string } => m.t != null && m.t >= t0 && m.t <= t1);
+  // Tracejados dos eventos: rótulo no topo em até 3 linhas para não encavalar (mesmo instante = um só).
+  const marcas = useMemo(() => {
+    const vis = p.marcas.filter((m) => m.t >= t0 && m.t <= t1).sort((a, b) => a.t - b.t);
+    const ultimoX = [-Infinity, -Infinity, -Infinity];
+    return vis.map((m) => {
+      const px = x(m.t);
+      const largo = m.rotulo.length * 6 + 8;
+      let linha = ultimoX.findIndex((u) => px - u > largo);
+      if (linha < 0) linha = 2;
+      ultimoX[linha] = px;
+      return { ...m, px, linha };
+    });
+  }, [p.marcas, t0, t1, x]);
 
-  // Eixo de tempo em ms relativo ao início da falta.
+  // Eixo de tempo em ms relativo ao zero escolhido.
   const ticksX = useMemo(() => {
     const passo = passoTempo(t1 - t0, estreito ? 5 : 9);
     const out: { t: number; r: number }[] = [];
@@ -310,9 +338,9 @@ export function GraficoOscilografia(p: Props) {
           <line x1={ml} x2={ml} y1={0} y2={alturaAnalog} stroke="var(--chart-foreground-muted)" />
           <line x1={ml + plotW} x2={ml + plotW} y1={0} y2={alturaAnalog} stroke="var(--chart-foreground-muted)" />
 
-          {/* Nome das faixas no topo, centralizado */}
-          {fundo.map((f) => (f.x1 - f.x0 > 70 ? (
-            <text key={`r${f.chave}`} x={(f.x0 + f.x1) / 2} y={16} textAnchor="middle" fontSize={11} fontWeight={800} fill="var(--osc-rotulo)">{f.rotulo}</text>
+          {/* Nome das faixas embaixo, centralizado (o topo é dos rótulos dos eventos) */}
+          {fundo.map((f) => (f.x1 - f.x0 > f.rotulo.length * 7 + 8 ? (
+            <text key={`r${f.chave}`} x={(f.x0 + f.x1) / 2} y={alturaAnalog - 8} textAnchor="middle" fontSize={11} fontWeight={800} fill="var(--osc-rotulo)">{f.rotulo}</text>
           ) : null))}
 
           {/* Eixos: esquerdo (tensão ou canal), direito (corrente) */}
@@ -349,13 +377,22 @@ export function GraficoOscilografia(p: Props) {
           {temDig && (
             <text x={estreito ? 4 : 0} y={alturaAnalog + ALTURA_DIG_TITULO - 6} fontSize={14} fontWeight={800} fill="var(--foreground)">Digitais</text>
           )}
-          {digitais.map(({ c, topo, blocos, cor }) => (
+          {digitais.map(({ c, topo, blocos, cor, nome }) => (
             <g key={`dg${c.id}`}>
               <line x1={ml} x2={ml + plotW} y1={topo + ALTURA_DIG - 0.5} y2={topo + ALTURA_DIG - 0.5} stroke="var(--osc-grade)" />
-              {/* Nome inteiro em cima da própria linha (na margem esquerda não cabia). */}
-              <text x={ml + 4} y={topo + 11} fontSize={12} fontWeight={600} fill="var(--osc-rotulo)" pointerEvents="none">
-                {c.nome}
-                <title>{c.nome}</title>
+              {/* Nome curto à esquerda da barra; no celular a margem não cabe e ele vai em cima da linha. */}
+              <text
+                x={estreito ? ml + 4 : ml - 8}
+                y={estreito ? topo + 11 : topo + 22.5}
+                dy={estreito ? undefined : '0.32em'}
+                textAnchor={estreito ? 'start' : 'end'}
+                fontSize={12}
+                fontWeight={700}
+                fill={estreito ? 'var(--osc-rotulo)' : 'var(--foreground)'}
+                pointerEvents="none"
+              >
+                {estreito ? nome : cortar(nome ?? c.id, ml - 12)}
+                <title>{c.nome && c.nome !== nome ? `${nome} — ${c.nome}` : nome}</title>
               </text>
               <g clipPath={`url(#${clipId})`}>
                 {blocos.map((b, n) => (
@@ -365,14 +402,28 @@ export function GraficoOscilografia(p: Props) {
             </g>
           ))}
 
-          {/* Marcas: início da falta, TRIP e abertura (tracejadas) */}
+          {/* Eventos da linha do tempo: tracejado + rótulo pequeno no topo */}
           {marcas.map((m) => (
-            <line key={m.nome} x1={x(m.t)} x2={x(m.t)} y1={0} y2={fimPlot} stroke={m.cor} strokeDasharray="4 3" pointerEvents="none">
-              <title>{m.nome}</title>
-            </line>
+            <g key={m.chave} pointerEvents="none">
+              <line x1={m.px} x2={m.px} y1={0} y2={fimPlot} stroke={m.cor} strokeDasharray="4 3" strokeWidth={1.25}>
+                <title>{`${m.rotulo} · ${numero(m.t - ref0, 1)} ms`}</title>
+              </line>
+              <text
+                x={m.px + 3}
+                y={11 + m.linha * 12}
+                fontSize={10}
+                fontWeight={800}
+                fill={m.cor}
+                stroke="var(--card)"
+                strokeWidth={3}
+                paintOrder="stroke"
+              >
+                {m.rotulo}
+              </text>
+            </g>
           ))}
 
-          {/* Eixo de tempo (ms, 0 = início da falta) */}
+          {/* Eixo de tempo (ms, 0 = referência escolhida) */}
           <line x1={ml} x2={ml + plotW} y1={fimPlot + 0.5} y2={fimPlot + 0.5} stroke="var(--chart-foreground-muted)" />
           {ticksX.map(({ t, r }) => (
             <g key={`tx${t}`}>
@@ -414,8 +465,8 @@ export function GraficoOscilografia(p: Props) {
               >
                 <line x1={cx} x2={cx} y1={0} y2={fimPlot} stroke={corCursor[qual]} strokeWidth={2} />
                 <line x1={cx} x2={cx} y1={0} y2={fimPlot} stroke="transparent" strokeWidth={16} onPointerDown={pegarCursor(qual)} style={{ touchAction: 'none' }} />
-                <rect className="alca" x={cx + 1} y={24} width={24} height={16} rx={4} fill={corCursor[qual]} stroke="var(--card)" strokeWidth={0} onPointerDown={pegarCursor(qual)} style={{ touchAction: 'none' }} />
-                <text x={cx + 13} y={32} dy="0.32em" textAnchor="middle" fontSize={11} fontWeight={800} fill="var(--card)" pointerEvents="none">{rotulo}</text>
+                <rect className="alca" x={cx + 1} y={42} width={24} height={16} rx={4} fill={corCursor[qual]} stroke="var(--card)" strokeWidth={0} onPointerDown={pegarCursor(qual)} style={{ touchAction: 'none' }} />
+                <text x={cx + 13} y={50} dy="0.32em" textAnchor="middle" fontSize={11} fontWeight={800} fill="var(--card)" pointerEvents="none">{rotulo}</text>
               </g>
             );
           })}
