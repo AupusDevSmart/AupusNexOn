@@ -191,6 +191,16 @@ Só **delta** (diferença entre o firmware atual e o novo, ~20–100 KB) e só c
 - Supressor (RC ou varistor) nas bobinas dos contatores comandados pela TON. Fiação de força longe da TON, do cabo do rádio e da antena.
 - Antena: tipo, altura, linha de visada, conector. RSSI anotado nas duas pontas.
 
+**Diagnóstico do Pivô 11 (18/12/2026):** a perda é da **subida** dessa satélite, não do momento do ack. Mesma gateway (Chimarrão), últimas 24 h:
+
+| Satélite | Intervalo típico recebido | Maior buraco |
+|---|---|---|
+| 28:37:2F:9D:82:C0 (bomba, power meter binário) | 1,5 min | 10 min |
+| 28:37:2F:9D:8C:5C (Pivôs 1 e 2, power meters) | 1,6 min | 23 min |
+| **98:A3:16:EB:E1:A0 (Pivô 11, status/encoder em JSON)** | **11 min** (esperado ≤ 5) | **70 min** |
+
+Buracos também de madrugada, com o pivô parado. Mais da metade do que a E1:A0 transmite se perde, em rajadas de 20–70 min. Suspeitos: a placa E1:A0 (já tinha a AN1 morta), antena/conector, fonte de 5 V no pico de TX e frames JSON maiores. Na visita: trocar a antena com a da bomba para comparar, medir a fonte, e trocar a placa se persistir.
+
 **Pivô 11 (TON4v2 do pivô + TON4-3 da bomba):** primeiro candidato. Gravar os blocos 1–3 e a rede de manutenção na mesma visita. A partir daí, as próximas atualizações vão pela rede de manutenção.
 
 ## 12. Testes antes do campo
