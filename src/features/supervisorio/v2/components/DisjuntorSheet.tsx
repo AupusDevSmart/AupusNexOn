@@ -329,12 +329,18 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
     ? 'Sem comunicação com o relé: comando bloqueado até a leitura voltar.'
     : local === true
       ? 'Disjuntor em modo local: comando remoto bloqueado.'
-      : protecoes.length > 0 || bloq86
-        ? `${bloq86 ? '86 bloqueado' : 'Proteção atuada'}: fechamento bloqueado. Normalize a condição e faça o reset do relé antes de fechar.`
+      : bloq86
+        ? '86 bloqueado: fechamento bloqueado. Normalize a condição e faça o reset do relé antes de fechar.'
         : seletoraZero
           ? 'Seletora em DESLIGADO: o fechamento está bloqueado no painel (abrir continua funcionando).'
           : null;
   const bloqueiaFechar = motivoBloqueioFechar != null;
+  // Proteção atuada (sem 86): a tela não trava mais o Fechar (18/12/2026, teste no DJ-MED da GYN); só avisa.
+  // A API continua recusando (FECHAR_PROTECAO_ATUADA) nos DJs fora da lista de teste do intertravamento-rele.ts.
+  const nomesProt = protecoes.filter((p) => !p.txt).map((p) => p.nome);
+  const avisoProtecao = !bloq86 && nomesProt.length > 0
+    ? `Proteção atuada (${nomesProt.join(', ')}): confira a condição antes de fechar.`
+    : null;
 
   // Diálogo com câmera: fecha quando o relé lê a posição esperada numa leitura posterior ao clique
   // (só se o diálogo ainda estiver mostrando esse comando — um «Abrir agora» não é fechado pelo Fechar).
@@ -671,6 +677,7 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
       )}
       {semComunicacao && <span style={{ fontSize: 12, color: NX.mudo, textAlign: 'center' }}>Sem comunicação com o relé: comando bloqueado até a leitura voltar.</span>}
       {local === true && !semComunicacao && <span style={{ fontSize: 12, color: NX.mudo, textAlign: 'center' }}>Disjuntor em modo local: comando remoto bloqueado.</span>}
+      {avisoProtecao && !semComunicacao && local !== true && <span style={{ fontSize: 12, color: NX.warn, textAlign: 'center' }}>{avisoProtecao}</span>}
       {seletoraZero && !semComunicacao && <span style={{ fontSize: 12, color: NX.mudo, textAlign: 'center' }}>Seletora em DESLIGADO: o fechamento está bloqueado no painel (abrir continua funcionando).</span>}
     </div>
   ) : null;
