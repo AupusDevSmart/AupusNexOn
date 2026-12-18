@@ -102,6 +102,24 @@ Overhead: 18 B (22 B com MIC) + COBS + delimitador. Um comando Ligar completo fi
 
 O pulso é o único não idempotente por natureza: a dedup por SEQ resolve o reenvio.
 
+### 6.1 Ordem: responder antes de acionar
+
+A ida (comando) chega quase sempre; a volta (ack) falha. Isso porque a resposta sai no pior instante: relés e contatores chaveando (ruído no fio serial ESP↔E220, ver o `pivo__jgQndo` de 17/12), o rádio puxando ~0,6 A a 1 W com a fonte de 5 V caída pelos relés, o relatório de entradas da própria satélite, os repasses do comando por outras TONs (1,5–3 s) e o reenvio da gateway (4 s). Regra:
+
+| Comando | Ordem na satélite |
+|---|---|
+| Ligar, percentímetro, canhão, config, bomba, relé comum | **valida** (pré-condições) → **responde** "aceito" ou "recusado + motivo" → espera o fim da transmissão (AUX alto) **+ 300 ms** → aciona |
+| **Desligar** e paradas de segurança | **aciona primeiro** → responde. A perda do ack é coberta pelo reenvio idempotente ("já parado") e pelo status |
+
+O resultado da execução (pressurizou, girou, falhou) segue pelo status (0x06) e pelos eventos (0x07). O ack diz só "aceito/recusado", nunca espera a execução.
+
+### 6.2 Tráfego em volta do ack
+
+- **Repasse por rota, não às cegas:** a gateway sabe, pelo RSSI dos heartbeats, quais satélites ouve direto. Para essas, o comando sai com TTL 1 e **nenhuma outra TON repassa**. O repasse fica só para satélites que precisam de salto, definido no diagrama ou medido.
+- **Reenvio da gateway com folga:** o primeiro reenvio sai **6 s** depois (hoje 4 s), com jitter. Nunca transmitir por cima da janela esperada do ack.
+- **Sem relatório espontâneo logo após o comando:** a satélite segura o relatório de entradas até o poll de confirmação da gateway (que já sai ~3 s após o ack), para não disputar o ar com a própria resposta.
+- **RSSI nas duas direções:** habilitar no E220 o byte de RSSI por pacote recebido. A satélite informa no heartbeat o RSSI com que ouve a gateway; a gateway mede o da satélite. Assimetria grande = hardware (antena, fonte, ruído local), não protocolo.
+
 ## 7. Segurança
 
 Hoje qualquer pessoa com um E220 no mesmo canal pode mandar "ligar bomba". O binário fecha isso:
@@ -167,6 +185,11 @@ Só **delta** (diferença entre o firmware atual e o novo, ~20–100 KB) e só c
 | 4 | Baixar a taxa no ar onde o RSSI pedir (troca com volta automática, falha 16) | Não, se o bloco 1 já estiver gravado |
 | 5 | Remover JSON e `$B$` do rádio | Quando todas as TONs LoRa estiverem no bloco 1+ |
 | 6 | OTA delta pela LoRa (§10) | Não |
+
+**Checklist de hardware na visita (vale mesmo antes do binário):**
+- Fonte de 5 V da TON aguenta o pico de transmissão (1 W, ~0,6 A) **junto** com os relés acionando. Medir a queda no instante do Ligar.
+- Supressor (RC ou varistor) nas bobinas dos contatores comandados pela TON. Fiação de força longe da TON, do cabo do rádio e da antena.
+- Antena: tipo, altura, linha de visada, conector. RSSI anotado nas duas pontas.
 
 **Pivô 11 (TON4v2 do pivô + TON4-3 da bomba):** primeiro candidato. Gravar os blocos 1–3 e a rede de manutenção na mesma visita. A partir daí, as próximas atualizações vão pela rede de manutenção.
 
