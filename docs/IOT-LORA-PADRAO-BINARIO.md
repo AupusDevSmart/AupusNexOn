@@ -135,6 +135,8 @@ Ligar completo: 4 (cabeçalho) + 8 + 4 (MIC) + 2 (CRC) = **18 bytes** (hoje ~130
 | 16–63 | Recusas do pivô: 16 condição de partida · 17 sem config · 18 IO incompleto · 19 sem encoder · 20 relés sem controle · 21 já ligado · 22 pivô girando pelo painel · 23 chave em Local · … |
 | 64–127 | Recusas de canhão, percentímetro, bomba, oscilografia… |
 
+**Nenhuma palavra no ar, nem "ok".** Os campos de texto de hoje (`status:"ok"`, `msg:"pivo_ligando"`, `"pong"`, `"cmd_ok"`, `"erro"`, nomes de etapa e motivo) somem. Tudo vira código de 1 byte (ou bits dentro de um bloco). O texto para a pessoa é montado só no backend, a partir da tabela. Ack de sucesso = `SEQ · 0x00`, 2 bytes de payload.
+
 A tabela vive **num único arquivo** no gerador, que produz o header C do firmware e o JSON da gateway e do backend. Código fora da tabela: a gateway publica "desconhecido" e o backend confere o estado (como já faz desde 18/12).
 
 ### 7.3 Ack redundante (a peça que garante a entrega)
