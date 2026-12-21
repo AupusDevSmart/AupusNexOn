@@ -83,6 +83,8 @@ interface BaseTableProps<T extends BaseEntity> {
   isRowExpandable?: (entity: T) => boolean;
   /** Seta de expandir na última coluna (antes das ações) em vez da primeira. */
   expandIconAtEnd?: boolean;
+  /** Clique (ou Enter) na linha abre o item (NEXON-247). Use no lugar das ações, não junto da expansão. */
+  onRowClick?: (entity: T) => void;
   /** Seleção múltipla (checkbox por linha + "todos da página"). Só aparece se informado. */
   selectedIds?: string[];
   onSelectionChange?: (ids: string[]) => void;
@@ -131,6 +133,7 @@ export function BaseTable<T extends BaseEntity>({
   onRowToggle,
   isRowExpandable,
   expandIconAtEnd = false,
+  onRowClick,
   selectedIds,
   onSelectionChange,
   onLimitChange,
@@ -176,6 +179,24 @@ export function BaseTable<T extends BaseEntity>({
     expandedRowId !== null &&
     expandedRowId !== undefined &&
     normalizeId(entity.id) === normalizeId(expandedRowId);
+
+  // Linha clicável: o mesmo comportamento no mouse, no toque e no teclado.
+  const abrirLinha = (entity: T) =>
+    onRowClick
+      ? {
+          role: 'button',
+          tabIndex: 0,
+          onClick: () => onRowClick(entity),
+          onKeyDown: (event: React.KeyboardEvent) => {
+            if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
+            event.preventDefault();
+            onRowClick(entity);
+          },
+        }
+      : {};
+  const CLICAVEL = onRowClick
+    ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
+    : '';
 
   const celulaSeta = (expandable: boolean, expanded: boolean) => (
     <TableCell className="w-10 align-middle">
@@ -466,8 +487,9 @@ export function BaseTable<T extends BaseEntity>({
                   className={`rounded border bg-card ${expanded ? 'bg-muted/30' : ''}`}
                 >
                   <div
-                    className={`p-3 ${expandable ? 'cursor-pointer' : ''}`}
+                    className={`p-3 ${expandable ? 'cursor-pointer' : ''} ${CLICAVEL}`}
                     onClick={expandable ? () => onRowToggle?.(entity) : undefined}
+                    {...abrirLinha(entity)}
                   >
                     <div className="flex items-start gap-2">
                       {selecionavel && (
@@ -577,8 +599,10 @@ export function BaseTable<T extends BaseEntity>({
                 <TableRow
                   className={`hover:bg-muted/50 ${expandable ? 'cursor-pointer' : ''} ${
                     expanded ? 'bg-muted/30' : ''
-                  }`}
+                  } ${CLICAVEL}`}
                   onClick={expandable ? () => onRowToggle?.(entity) : undefined}
+                  {...abrirLinha(entity)}
+                  role={undefined}
                   data-state={selecionados.has(String(entity.id)) ? 'selected' : undefined}
                 >
                   {selecionavel && (
