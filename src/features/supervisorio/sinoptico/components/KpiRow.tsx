@@ -1,5 +1,7 @@
-import { Activity, Gauge, Waves, Zap } from "lucide-react";
-import { KpiCard } from "./KpiCard";
+import { Activity, Gauge, Waves, Zap, type LucideIcon } from "lucide-react";
+import NumberFlow from "@number-flow/react";
+import { ComDica } from "@/components/ui/com-dica";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useGrandezasAgregadas } from "../hooks/useGrandezasAgregadas";
 import { useCapacidadesInstalacao } from "../hooks/useCapacidadesInstalacao";
 import { AvisoSemComunicacao } from "./AvisoSemComunicacao";
@@ -7,11 +9,6 @@ import { useFontesGrandezas } from "./GrandezasEletricasPanel";
 
 interface KpiRowProps {
   unidadeId: string;
-}
-
-function fmt(v: number | null | undefined, dec = 0): string | undefined {
-  if (v == null) return undefined;
-  return v.toLocaleString("pt-BR", { minimumFractionDigits: dec, maximumFractionDigits: dec });
 }
 
 /**
@@ -35,16 +32,45 @@ const mediaDe = (vs: Array<number | null>) => {
   return ok.length ? ok.reduce((a, b) => a + b, 0) / ok.length : null;
 };
 
-/** Os 4 cards: potência ativa, reativa, FP e frequência (tensão/corrente ficam no quadro de grandezas). */
+/** Uma célula da faixa: rótulo curto em cima, número animado (NumberFlow) embaixo. */
+function Celula({ icon: Icon, titulo, abrev, valor, dec, unidade, legenda, loading }: {
+  icon: LucideIcon; titulo: string; abrev: string; valor: number | null; dec: number; unidade?: string; legenda: string; loading?: boolean;
+}) {
+  return (
+    <ComDica dica={`${titulo} · ${legenda}`} lado="bottom">
+      <div className="flex min-w-0 flex-col gap-0.5 px-2.5 py-1.5" tabIndex={0} aria-label={titulo}>
+        <span className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+          <Icon className="h-3 w-3 shrink-0" aria-hidden />
+          <span className="truncate">{abrev}</span>
+        </span>
+        {loading ? (
+          <Skeleton className="h-5 w-14 rounded-sm" />
+        ) : (
+          <span className="flex items-baseline gap-1 truncate text-base font-semibold leading-tight tabular-nums text-foreground @[30rem]:text-lg">
+            {valor == null ? (
+              <span className="text-muted-foreground">—</span>
+            ) : (
+              <NumberFlow value={valor} locales="pt-BR" format={{ minimumFractionDigits: dec, maximumFractionDigits: dec }} />
+            )}
+            {unidade && <span className="text-[11px] font-normal text-muted-foreground">{unidade}</span>}
+          </span>
+        )}
+      </div>
+    </ComDica>
+  );
+}
+
+/** Faixa única com as 4 leituras: potência ativa, reativa, FP e frequência (tensão/corrente
+ *  ficam no quadro de grandezas). Uma borda só, divisórias finas — sem 4 cards soltos. */
 function Cards({ p, q, fp, f, legenda, loading }: {
   p: number | null; q: number | null; fp: number | null; f: number | null; legenda: string; loading?: boolean;
 }) {
   return (
-    <div className="grid grid-cols-4 gap-1.5">
-      <KpiCard icon={Zap} titulo="Potência ativa" abrev="Ativa" valor={fmt(p, 1)} unidade="kW" legenda={legenda} loading={loading} />
-      <KpiCard icon={Waves} titulo="Potência reativa" abrev="Reativa" valor={fmt(q, 1)} unidade="kvar" legenda={legenda} loading={loading} />
-      <KpiCard icon={Gauge} titulo="Fator de potência" abrev="FP" valor={fmt(fp == null ? null : Math.abs(fp), 2)} legenda={legenda} loading={loading} />
-      <KpiCard icon={Activity} titulo="Frequência" abrev="Freq." valor={fmt(f != null && f > 0 ? f : null, 2)} unidade="Hz" legenda={legenda} loading={loading} />
+    <div className="grid grid-cols-4 divide-x divide-border/70 rounded-md border bg-card">
+      <Celula icon={Zap} titulo="Potência ativa" abrev="Ativa" valor={p} dec={1} unidade="kW" legenda={legenda} loading={loading} />
+      <Celula icon={Waves} titulo="Potência reativa" abrev="Reativa" valor={q} dec={1} unidade="kvar" legenda={legenda} loading={loading} />
+      <Celula icon={Gauge} titulo="Fator de potência" abrev="FP" valor={fp == null ? null : Math.abs(fp)} dec={2} legenda={legenda} loading={loading} />
+      <Celula icon={Activity} titulo="Frequência" abrev="Freq." valor={f != null && f > 0 ? f : null} dec={2} unidade="Hz" legenda={legenda} loading={loading} />
     </div>
   );
 }
@@ -67,7 +93,7 @@ export function KpiRow({ unidadeId }: KpiRowProps) {
   }
 
   return (
-    <div className="space-y-1">
+    <div className="space-y-1.5">
       {cap.semComunicacao("medicao_entrada") && <AvisoSemComunicacao capacidade={cap.get("medicao_entrada")} />}
       <Cards p={grandezas?.potenciaKw ?? null} q={grandezas?.reativaKvar ?? null} fp={grandezas?.fatorPotencia ?? null}
         f={grandezas?.frequencia ?? null} legenda="Medidores (soma de potência, média de frequência)" loading={loading} />

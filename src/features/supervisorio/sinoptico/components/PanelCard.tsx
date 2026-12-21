@@ -17,11 +17,11 @@ interface PanelCardProps {
  */
 export function PanelCard({ titulo, action, children, className }: PanelCardProps) {
   return (
-    <Card className={cn("flex h-full min-w-0 flex-col gap-2 rounded-sm p-3", className)}>
+    <Card className={cn("flex h-full min-w-0 flex-col gap-2 rounded-md p-2.5 shadow-none", className)}>
       {(titulo || action) && (
-        <div className={cn("flex items-center gap-2", titulo ? "justify-between" : "justify-end -mb-6")}>
+        <div className={cn("flex min-h-7 items-center gap-2", titulo ? "justify-between" : "justify-end -mb-7")}>
           {titulo && (
-            <h3 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            <h3 className="truncate text-[13px] font-semibold tracking-tight text-foreground">
               {titulo}
             </h3>
           )}
