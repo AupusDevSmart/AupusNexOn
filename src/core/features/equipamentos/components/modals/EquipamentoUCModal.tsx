@@ -653,6 +653,8 @@ export const EquipamentoUCModal: React.FC<EquipamentoUCModalProps> = ({
         topicoMqtt: dadosCompletos.topicoMqtt || dadosCompletos.topico_mqtt || '',
         // Automacao (PR3) — pontos sao gerenciados via PontosSection (chamadas REST proprias)
         automacao: dadosCompletos.automacao ?? false,
+        // NEXON-245: onde aparece (unifilar | iot = Topologia | ambos)
+        origem: dadosCompletos.origem || undefined,
         // Campos MCPSE
         mcpse: dadosCompletos.mcpse || false,
         mcpseAtivo: dadosCompletos.mcpse || dadosCompletos.mcpseAtivo ||
@@ -1338,6 +1340,8 @@ export const EquipamentoUCModal: React.FC<EquipamentoUCModalProps> = ({
         topico_mqtt: formData.topicoMqtt,
         // Automacao (PR3)
         automacao: formData.automacao ?? false,
+        // NEXON-245: sem escolha, o banco deriva do tipo do equipamento.
+        ...(formData.origem ? { origem: formData.origem } : {}),
         // Pontos sao enviados junto na mesma transacao do backend.
         // Sync seletivo: id existente -> UPDATE; sem id -> CREATE; ausente do payload -> soft delete.
         pontos: formData.automacao
@@ -1832,6 +1836,28 @@ export const EquipamentoUCModal: React.FC<EquipamentoUCModalProps> = ({
               <SelectItem value="3">3 (Média)</SelectItem>
               <SelectItem value="4">4 (Alta)</SelectItem>
               <SelectItem value="5">5 (Muito Alta)</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        {/* NEXON-245: equipamento da Topologia (TON, Power Meter, relé) some das
+            listagens e do unifilar e só aparece na Topologia. */}
+        <div className="space-y-2">
+          <div className="linha-rotulo">
+            <label className="text-sm font-medium">Onde aparece</label>
+          </div>
+          <Select
+            value={formData.origem || ''}
+            onValueChange={(value: string) => handleInputChange('origem', value)}
+            disabled={isReadonly}
+          >
+            <SelectTrigger className="rounded">
+              <SelectValue placeholder="Pelo tipo do equipamento" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="unifilar">Unifilar e listagens</SelectItem>
+              <SelectItem value="iot">Só na Topologia</SelectItem>
+              <SelectItem value="ambos">Nos dois</SelectItem>
             </SelectContent>
           </Select>
         </div>

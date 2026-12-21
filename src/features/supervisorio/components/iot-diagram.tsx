@@ -741,7 +741,9 @@ export function IoTDiagram({ unidadeId, unidadeNome }: IoTDiagramProps) {
           // Identidade = componente IoT ↔ SEU equipamento Modbus (inversor 'ambos',
           // PM/relé 'iot'). Exclui só ativos de POTÊNCIA pura (disjuntor/trafo) — esses
           // não são identidade; o PM apenas os ASSOCIA depois (disjuntor associado).
-          if (dominioDoTipo(codigo, nomeComTipo) === 'potencia') return false;
+          // NEXON-245: a origem do cadastro manda ('unifilar' = só do unifilar, fora da
+          // Topologia); sem ela (API antiga), cai na classificação pelo tipo.
+          if (e.origem ? e.origem === 'unifilar' : dominioDoTipo(codigo, nomeComTipo) === 'potencia') return false;
           return familiaCasa(tipo, codigo, nomeComTipo);
         })
         .map((e: any) => ({ id: (e.id || '').trim(), nome: e.nome }));

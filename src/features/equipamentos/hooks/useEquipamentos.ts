@@ -609,7 +609,9 @@ export function useEquipamentos(): UseEquipamentosReturn {
         // PONTO e BARRAMENTO ficam de fora no BACKEND. Filtrar aqui descartava
         // itens da pagina ja recortada, e a tela mostrava menos de 10 por
         // pagina — com o total ainda contando os escondidos.
-        ocultarVirtuais: true
+        ocultarVirtuais: true,
+        // NEXON-245: equipamento da Topologia (TON, Power Meter, relé) só aparece lá.
+        origem: 'unifilar',
       };
       
       const response = await equipamentosApi.findAll(params);
@@ -657,7 +659,9 @@ export function useEquipamentos(): UseEquipamentosReturn {
         classificacao: (filters?.classificacao !== 'all' ? filters?.classificacao : undefined) as 'UC' | 'UAR' | undefined,
         criticidade: (filters?.criticidade !== 'all' ? filters?.criticidade : undefined) as '1' | '2' | '3' | '4' | '5' | undefined,
         // Esconder PONTO e BARRAMENTO e trabalho da consulta, nao da tela.
-        ocultarVirtuais: true
+        ocultarVirtuais: true,
+        // NEXON-245: equipamento da Topologia (TON, Power Meter, relé) só aparece lá.
+        origem: 'unifilar',
       };
       
       const response = await equipamentosApi.findByPlanta(plantaId, params);
