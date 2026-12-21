@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Cpu, FileDown, Plus, Trash2, Upload, Usb } from "lucide-react";
+import { AlertTriangle, BookOpen, Cpu, FileDown, Plus, Trash2, Upload, Usb, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/config/api";
 import { Layout } from "@/components/common/Layout";
@@ -28,6 +28,9 @@ interface Ton {
   observacao: string | null;
   criado_em: string;
   impresso_em: string | null;
+  defeito: boolean;
+  defeito_obs: string | null;
+  defeito_em: string | null;
   sn_completo: string;
   sn_etiqueta: string;
   equipamento: { id: string; nome: string; unidade: string | null; planta: string | null } | null;
@@ -40,6 +43,7 @@ const modelo = (t: { tipo: number; versao: string }) => `TON ${t.tipo}${t.versao
 const dataCurta = (s: string | null) => (s ? new Date(s).toLocaleDateString("pt-BR") : "—");
 
 type Modo = "marcadas" | "faixa" | "pendentes";
+type Situacao = "todas" | "instaladas" | "estoque" | "defeito";
 
 export function TonInventarioPage() {
   const qc = useQueryClient();
@@ -49,6 +53,9 @@ export function TonInventarioPage() {
   });
   const tons = q.data?.tons ?? [];
   const [busca, setBusca] = useState("");
+  const [fModelo, setFModelo] = useState("todos");
+  const [fSituacao, setFSituacao] = useState<Situacao>("todas");
+  const [defeitoDe, setDefeitoDe] = useState<Ton | null>(null);
   const [marcadas, setMarcadas] = useState<Set<number>>(new Set());
   const [modo, setModo] = useState<Modo>("marcadas");
   const [faixaDe, setFaixaDe] = useState("");
@@ -58,13 +65,33 @@ export function TonInventarioPage() {
   const [importAberto, setImportAberto] = useState(false);
   const [gerando, setGerando] = useState(false);
 
+  // Modelos presentes no inventário (ordem: tipo, depois versão).
+  const modelos = useMemo(() => {
+    const m = new Map<string, string>();
+    [...tons].sort((a, b) => a.tipo - b.tipo || a.versao.localeCompare(b.versao))
+      .forEach((t) => m.set(`${t.tipo}-${t.versao}`, `${modelo(t)} (${t.versao})`));
+    return [...m.entries()];
+  }, [tons]);
+  const contagem = useMemo(() => ({
+    instaladas: tons.filter((t) => t.equipamento).length,
+    estoque: tons.filter((t) => !t.equipamento).length,
+    defeito: tons.filter((t) => t.defeito).length,
+  }), [tons]);
+
   const visiveis = useMemo(() => {
     const b = busca.trim().toUpperCase().replace(/[-:\s]/g, "");
-    if (!b) return tons;
-    return tons.filter((t) =>
+    const filtradas = tons.filter((t) =>
+      (fModelo === "todos" || `${t.tipo}-${t.versao}` === fModelo) &&
+      (fSituacao === "todas" ||
+        (fSituacao === "instaladas" && !!t.equipamento) ||
+        (fSituacao === "estoque" && !t.equipamento) ||
+        (fSituacao === "defeito" && t.defeito)));
+    if (!b) return filtradas;
+    return filtradas.filter((t) =>
       [seq6(t.seq), t.sn_etiqueta, t.mac, modelo(t), t.equipamento?.nome, t.equipamento?.unidade, t.equipamento?.planta]
         .some((x) => String(x ?? "").toUpperCase().replace(/[-:\s]/g, "").includes(b)));
-  }, [tons, busca]);
+  }, [tons, busca, fModelo, fSituacao]);
+  const filtroAtivo = fModelo !== "todos" || fSituacao !== "todas" || !!busca.trim();
 
   // TONs que entram no PDF, na ordem do SN.
   const paraImprimir = useMemo(() => {
@@ -189,8 +216,33 @@ export function TonInventarioPage() {
           </section>
 
           {/* Lista */}
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Input className="h-9 max-w-xs" placeholder="Buscar por SN, MAC, modelo ou usina" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar TON" />
+            <Select value={fModelo} onValueChange={setFModelo}>
+              <SelectTrigger className="h-9 w-[170px]" aria-label="Filtrar por modelo"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos os modelos</SelectItem>
+                {modelos.map(([k, rotulo]) => <SelectItem key={k} value={k}>{rotulo}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={fSituacao} onValueChange={(v) => setFSituacao(v as Situacao)}>
+              <SelectTrigger className="h-9 w-[190px]" aria-label="Filtrar por situação"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todas">Todas as situações</SelectItem>
+                <SelectItem value="instaladas">Instaladas ({contagem.instaladas})</SelectItem>
+                <SelectItem value="estoque">Em estoque ({contagem.estoque})</SelectItem>
+                <SelectItem value="defeito">Com defeito ({contagem.defeito})</SelectItem>
+              </SelectContent>
+            </Select>
+            {filtroAtivo && (
+              <>
+                <span className="text-xs text-muted-foreground tabular-nums">{visiveis.length} de {tons.length}</span>
+                <button type="button" className="text-xs text-muted-foreground hover:text-foreground hover:underline"
+                  onClick={() => { setBusca(""); setFModelo("todos"); setFSituacao("todas"); }}>
+                  Limpar filtros
+                </button>
+              </>
+            )}
             {marcadas.size > 0 && (
               <button type="button" className="text-xs text-muted-foreground hover:text-foreground hover:underline" onClick={() => setMarcadas(new Set())}>
                 Desmarcar {marcadas.size}
@@ -208,7 +260,7 @@ export function TonInventarioPage() {
                   <th className="px-3 py-2 font-medium">MAC</th>
                   <th className="px-3 py-2 font-medium">Instalada em</th>
                   <th className="px-3 py-2 font-medium">Impressa</th>
-                  <th className="w-10 px-3 py-2"><span className="sr-only">Ações</span></th>
+                  <th className="w-20 px-3 py-2"><span className="sr-only">Ações</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -216,7 +268,7 @@ export function TonInventarioPage() {
                   <tr><td colSpan={8} className="px-3 py-6 text-center text-muted-foreground">Carregando…</td></tr>
                 ) : visiveis.length === 0 ? (
                   <tr><td colSpan={8} className="px-3 py-6 text-center text-muted-foreground">
-                    {tons.length ? "Nenhuma TON com essa busca." : "Nenhuma TON cadastrada. Cadastre uma ou importe a tabela do scanner."}
+                    {tons.length ? "Nenhuma TON com esses filtros." : "Nenhuma TON cadastrada. Cadastre uma ou importe a tabela do scanner."}
                   </td></tr>
                 ) : visiveis.map((t) => (
                   <tr key={t.seq} className={paraImprimir.some((p) => p.seq === t.seq) ? "bg-primary/5" : "hover:bg-muted/40"}>
@@ -226,10 +278,23 @@ export function TonInventarioPage() {
                     <td className="px-3 py-2">{modelo(t)} <span className="text-xs text-muted-foreground">({t.versao})</span></td>
                     <td className="px-3 py-2 font-mono text-xs">{t.mac}</td>
                     <td className="px-3 py-2 text-xs">
-                      {t.equipamento ? <>{t.equipamento.unidade ?? "—"}<span className="text-muted-foreground"> · {t.equipamento.nome}</span></> : <span className="text-muted-foreground">estoque</span>}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {t.equipamento ? <span>{t.equipamento.unidade ?? "—"}<span className="text-muted-foreground"> · {t.equipamento.nome}</span></span> : <span className="text-muted-foreground">estoque</span>}
+                        {t.defeito && (
+                          <span title={t.defeito_obs ?? "Com defeito"}
+                            className="inline-flex items-center gap-1 rounded border border-red-300 bg-red-50 px-1.5 py-0.5 text-[11px] font-medium text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300">
+                            <AlertTriangle className="h-3 w-3" />defeito{t.defeito_obs ? `: ${t.defeito_obs}` : ""}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-3 py-2 text-xs tabular-nums text-muted-foreground">{dataCurta(t.impresso_em)}</td>
-                    <td className="px-3 py-2">
+                    <td className="flex gap-1 px-3 py-2">
+                      <Button variant="ghost" size="icon" className={`h-7 w-7 ${t.defeito ? "text-red-600" : ""}`}
+                        aria-label={t.defeito ? `Editar defeito do SN ${seq6(t.seq)}` : `Marcar SN ${seq6(t.seq)} com defeito`}
+                        title={t.defeito ? "Editar / tirar defeito" : "Marcar com defeito"} onClick={() => setDefeitoDe(t)}>
+                        <Wrench className="h-4 w-4" />
+                      </Button>
                       <Button variant="ghost" size="icon" className="h-7 w-7" aria-label={`Remover SN ${seq6(t.seq)}`} disabled={remover.isPending}
                         onClick={() => { if (window.confirm(`Remover o SN ${seq6(t.seq)} (${t.mac})? Use só para corrigir cadastro errado.`)) remover.mutate(t.seq); }}>
                         <Trash2 className="h-4 w-4" />
@@ -244,6 +309,7 @@ export function TonInventarioPage() {
 
         <CadastroDialog open={cadastroAberto} onOpenChange={setCadastroAberto} proximo={q.data?.proximo_seq ?? 1}
           onSalvo={(t) => { qc.invalidateQueries({ queryKey: ["ton-inventario"] }); setMarcadas((s) => new Set(s).add(t.seq)); }} />
+        <DefeitoDialog ton={defeitoDe} onClose={() => setDefeitoDe(null)} onSalvo={() => qc.invalidateQueries({ queryKey: ["ton-inventario"] })} />
         <ImportarDialog open={importAberto} onOpenChange={setImportAberto} onSalvo={() => qc.invalidateQueries({ queryKey: ["ton-inventario"] })} />
       </Layout.Main>
     </Layout>
@@ -293,14 +359,17 @@ function CadastroDialog({ open, onOpenChange, proximo, onSalvo }: {
   const [mac, setMac] = useState("");
   const [seq, setSeq] = useState("");
   const [lendo, setLendo] = useState(false);
+  const [defeito, setDefeito] = useState(false);
+  const [defeitoObs, setDefeitoObs] = useState("");
   const salvar = useMutation({
     mutationFn: async () => corpo(await api.post("/ton-inventario", {
       tipo: Number(tipo), versao, mac: mac.trim(), ...(seq.trim() ? { seq: Number(seq) } : {}),
+      ...(defeito ? { defeito: true, defeito_obs: defeitoObs.trim() || undefined } : {}),
     })) as Ton,
     onSuccess: (t) => {
       toast.success(`Cadastrada: SN ${seq6(t.seq)} · ${t.sn_etiqueta}`);
       onSalvo(t);
-      setMac(""); setSeq(""); // tipo e versão ficam: cadastro em lote
+      setMac(""); setSeq(""); setDefeito(false); setDefeitoObs(""); // tipo e versão ficam: cadastro em lote
     },
     onError: (e) => toast.error(formatApiError(e)),
   });
@@ -351,10 +420,59 @@ function CadastroDialog({ open, onOpenChange, proximo, onSalvo }: {
             <Label htmlFor="ton-seq" className="text-xs">SN já anotado na placa (opcional)</Label>
             <Input id="ton-seq" inputMode="numeric" className="w-32" placeholder={seq6(proximo)} value={seq} onChange={(e) => setSeq(e.target.value)} />
           </div>
+          <div className="flex flex-col gap-2 rounded-md border p-3">
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={defeito} onCheckedChange={(v) => setDefeito(v === true)} />
+              Placa com defeito
+            </label>
+            {defeito && (
+              <Input placeholder="O que tem? (ex.: AN1 morto, RS485 não responde)" maxLength={300} value={defeitoObs} onChange={(e) => setDefeitoObs(e.target.value)} aria-label="Descrição do defeito" />
+            )}
+          </div>
         </div>
         <DialogFooter className="mt-auto">
           <Button variant="outline" onClick={() => onOpenChange(false)}>Fechar</Button>
           <Button onClick={() => salvar.mutate()} disabled={!mac.trim() || salvar.isPending}>{salvar.isPending ? "Salvando…" : "Cadastrar"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function DefeitoDialog({ ton, onClose, onSalvo }: { ton: Ton | null; onClose: () => void; onSalvo: () => void }) {
+  const [obs, setObs] = useState("");
+  const [abertoPara, setAbertoPara] = useState<number | null>(null);
+  if (ton && abertoPara !== ton.seq) { setAbertoPara(ton.seq); setObs(ton.defeito_obs ?? ""); }
+  const salvar = useMutation({
+    mutationFn: async (defeito: boolean) =>
+      corpo(await api.patch(`/ton-inventario/${ton!.seq}/defeito`, { defeito, ...(defeito && obs.trim() ? { defeito_obs: obs.trim() } : {}) })),
+    onSuccess: (_r, defeito) => {
+      toast.success(defeito ? `SN ${seq6(ton!.seq)} marcado com defeito` : `SN ${seq6(ton!.seq)} sem defeito`);
+      onSalvo(); setAbertoPara(null); onClose();
+    },
+    onError: (e) => toast.error(formatApiError(e)),
+  });
+  return (
+    <Dialog open={!!ton} onOpenChange={(v) => { if (!v) { setAbertoPara(null); onClose(); } }}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>{ton?.defeito ? "Defeito da TON" : "Marcar TON com defeito"}</DialogTitle>
+          <DialogDescription>
+            SN <b className="tabular-nums">{ton ? seq6(ton.seq) : ""}</b> · {ton ? modelo(ton) : ""} · <span className="font-mono">{ton?.mac}</span>
+            {ton?.defeito_em ? <> · marcada em {dataCurta(ton.defeito_em)}</> : null}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="defeito-obs" className="text-xs">O que tem? (opcional)</Label>
+          <Textarea id="defeito-obs" maxLength={300} className="min-h-[80px]" placeholder="ex.: AN1 morto, RS485 não responde" value={obs} onChange={(e) => setObs(e.target.value)} />
+        </div>
+        <DialogFooter className="mt-auto gap-2">
+          {ton?.defeito && (
+            <Button variant="outline" onClick={() => salvar.mutate(false)} disabled={salvar.isPending}>Tirar defeito</Button>
+          )}
+          <Button variant="destructive" onClick={() => salvar.mutate(true)} disabled={salvar.isPending}>
+            {salvar.isPending ? "Salvando…" : ton?.defeito ? "Salvar" : "Marcar com defeito"}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
