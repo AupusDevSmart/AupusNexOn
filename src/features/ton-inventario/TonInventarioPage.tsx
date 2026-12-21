@@ -65,6 +65,8 @@ export function TonInventarioPage() {
   const [cadastroAberto, setCadastroAberto] = useState(false);
   const [importAberto, setImportAberto] = useState(false);
   const [gerando, setGerando] = useState(false);
+  // Texto da tarja "DEFEITO:" na etiqueta, por SN (sem entrada = observação do cadastro).
+  const [textoDefeito, setTextoDefeito] = useState<Record<number, string>>({});
 
   // Modelos presentes no inventário (ordem: tipo, depois versão).
   const modelos = useMemo(() => {
@@ -103,6 +105,8 @@ export function TonInventarioPage() {
     return tons.filter((t) => t.seq >= de).slice(0, n);
   }, [modo, tons, marcadas, faixaDe, faixaQtd]);
   const nFolhas = Math.ceil(paraImprimir.length / Number(porFolha));
+  const comDefeitoNoPdf = paraImprimir.filter((t) => t.defeito);
+  const textoTarja = (t: Ton) => textoDefeito[t.seq] ?? t.defeito_obs ?? "";
 
   const alternar = (seq: number, v: boolean) =>
     setMarcadas((s) => { const n = new Set(s); v ? n.add(seq) : n.delete(seq); return n; });
@@ -123,7 +127,11 @@ export function TonInventarioPage() {
     setGerando(true);
     try {
       const r = await api.post("/ton-inventario/etiquetas",
-        { seqs: paraImprimir.map((t) => t.seq), por_folha: Number(porFolha) },
+        {
+          seqs: paraImprimir.map((t) => t.seq),
+          por_folha: Number(porFolha),
+          defeitos: Object.fromEntries(comDefeitoNoPdf.map((t) => [String(t.seq), textoTarja(t).trim()])),
+        },
         { responseType: "blob" });
       const url = URL.createObjectURL(new Blob([r.data], { type: "application/pdf" }));
       if (aba) aba.location.href = url;
@@ -211,7 +219,36 @@ export function TonInventarioPage() {
                 SN {seq6(paraImprimir[0].seq)} a {seq6(paraImprimir[paraImprimir.length - 1].seq)}
               </span>
             )}
+            {comDefeitoNoPdf.length > 0 && (
+              <div className="basis-full rounded-md border border-red-200 bg-red-50/60 p-2 dark:border-red-900 dark:bg-red-950/30">
+                <p className="mb-2 text-xs font-medium text-red-800 dark:text-red-300">
+                  Texto do defeito na etiqueta ({comDefeitoNoPdf.length}). Sai numa tarja preta "DEFEITO: …" no lugar de "5 Vcc / 5 A". Cabem uns 34 caracteres; em branco, a etiqueta sai sem tarja.
+                </p>
+                <div className="flex flex-col gap-1.5">
+                  {comDefeitoNoPdf.map((t) => {
+                    const v = textoTarja(t);
+                    return (
+                      <div key={t.seq} className="flex items-center gap-2">
+                        <span className="w-36 shrink-0 text-xs tabular-nums">{t.sn_etiqueta}</span>
+                        <Input
+                          className="h-8 max-w-md text-xs"
+                          maxLength={60}
+                          placeholder="ex.: AN1 morto, relé 3 não arma"
+                          value={v}
+                          onChange={(e) => setTextoDefeito((m) => ({ ...m, [t.seq]: e.target.value }))}
+                          aria-label={`Texto do defeito na etiqueta de ${t.sn_etiqueta}`}
+                        />
+                        <span className={`text-[11px] tabular-nums ${v.trim().length > 34 ? "text-red-600" : "text-muted-foreground"}`}>
+                          {v.trim().length}/34{v.trim().length > 34 ? " · será cortado" : ""}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <p className="basis-full text-xs text-muted-foreground">
+              Para escrever o defeito de outra TON, marque-a como com defeito pela chave inglesa na lista.{" "}
               Imprima pelo Chrome: papel <b>80(72.1) x 210 mm</b>, escala <b>Tamanho real</b>, margens <b>Nenhuma</b>. Na última folha, as vagas que sobram ficam em branco.
             </p>
           </section>
