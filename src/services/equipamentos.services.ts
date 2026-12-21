@@ -7,18 +7,23 @@ import { api } from '@/config/api';
 
 /** Evento que um ponto de alarme gera nas Notificações. "Sem comunicação" é automático, não se cadastra. */
 export type EventoAlarme = 'falha' | 'alerta' | 'falta_energia';
-export interface PontoAlarmeCadastro { nome: string; evento: EventoAlarme; sem_origem?: boolean }
-export interface AlarmeNativo extends PontoAlarmeCadastro { codigo: string; oleo?: boolean }
+export interface PontoAlarmeCadastro { nome: string; evento: EventoAlarme; sem_origem?: boolean; parametro?: number | null }
+/** Limite ajustável do ponto. */
+export interface ParametroPonto { padrao: number; min: number; max: number; antes: string; depois: string }
+export interface AlarmeNativo extends Omit<PontoAlarmeCadastro, 'parametro'> { codigo: string; oleo?: boolean; parametro?: ParametroPonto | null }
 /** Pontos padrão do tipo de equipamento. */
 export interface PontosNativos {
+  medicao?: string[];
   comando: string[];
   status: string[];
   /** Aparecem no cadastro, mas vêm desmarcados. */
   opcionais?: string[];
-  /** Calculados pelo NexON: só exibidos. */
-  automaticos?: string[];
+  /** Entradas e saídas do painel do pivô, ligadas na Topologia. */
+  sinais?: string[];
+  /** Prazo padrão do retorno do comando, em segundos. */
+  prazo_retorno_s?: number;
   alarme?: AlarmeNativo[];
-  /** Ao escolher o tipo num cadastro novo, já vem com SCS e os pontos marcados. */
+  /** Tipo com lista própria: grupo sem ponto não aparece. */
   premarcar?: boolean;
 }
 
@@ -413,9 +418,11 @@ export class EquipamentosApiService {
       possui_scs?: boolean;
       scs_comando?: boolean;
       scs_status?: boolean;
+      pontos_medicao?: string[];
       pontos_comando?: string[];
       pontos_status?: string[];
-      pontos_alarme?: Array<{ nome: string; evento: EventoAlarme }>;
+      prazo_retorno_s?: number;
+      pontos_alarme?: Array<{ nome: string; evento: EventoAlarme; parametro?: number }>;
       isolamento?: 'seco' | 'oleo' | null;
     },
   ): Promise<{ success: boolean; message: string; data: EquipamentoApiResponse }> {
@@ -459,8 +466,8 @@ export class EquipamentosApiService {
     dto: {
       tag?: string; localizacao_especifica?: string; tipo_equipamento_id?: string;
       possui_medicao?: boolean; possui_scs?: boolean; scs_comando?: boolean; scs_status?: boolean;
-      pontos_comando?: string[]; pontos_status?: string[];
-      pontos_alarme?: Array<{ nome: string; evento: EventoAlarme }>; isolamento?: 'seco' | 'oleo' | null;
+      pontos_medicao?: string[]; pontos_comando?: string[]; pontos_status?: string[]; prazo_retorno_s?: number;
+      pontos_alarme?: Array<{ nome: string; evento: EventoAlarme; parametro?: number }>; isolamento?: 'seco' | 'oleo' | null;
     },
   ): Promise<any> {
     const r = await api.patch<any>(`${this.baseEndpoint}/${id.trim()}/cadastro-unifilar`, dto);
