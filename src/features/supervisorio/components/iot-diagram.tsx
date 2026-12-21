@@ -242,7 +242,7 @@ export function IoTDiagram({ unidadeId, unidadeNome }: IoTDiagramProps) {
   }, []);
 
   // Sheet de vínculos da TON (Comando/Status/Medições) — Fase 7.
-  const [vinculosTon, setVinculosTon] = useState<{ id: string; nome: string; aba: 'comando' | 'status' | 'medicao' } | null>(null);
+  const [vinculosTon, setVinculosTon] = useState<{ id: string; nome: string; aba: 'comando' | 'status' | 'alarme' | 'medicao' } | null>(null);
 
   /**
    * Campos do sheet de propriedades (Fase 7): o "Nome" vira **TAG**, e o vínculo
@@ -2333,8 +2333,8 @@ export function IoTDiagram({ unidadeId, unidadeNome }: IoTDiagramProps) {
             {String(propsComp?.type ?? '').toLowerCase().startsWith('ton') && (() => {
               const eid = String(propsValues.equipamento_id ?? '').trim();
               const nome = String(propsValues.name ?? propsComp?._def?.label ?? 'TON');
-              const abas: Array<['comando' | 'status' | 'medicao', string]> = [
-                ['comando', 'Comando'], ['status', 'Status'], ['medicao', 'Medições'],
+              const abas: Array<['comando' | 'status' | 'alarme' | 'medicao', string]> = [
+                ['comando', 'Comando'], ['status', 'Status'], ['alarme', 'Alarmes'], ['medicao', 'Medições'],
               ];
               return abas.map(([k, rotulo]) => (
                 <Button

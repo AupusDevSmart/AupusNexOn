@@ -5,6 +5,23 @@ import { api } from '@/config/api';
 // TIPOS DA API (baseados nos DTOs do backend)
 // ============================================================================
 
+/** Evento que um ponto de alarme gera nas Notificações. "Sem comunicação" é automático, não se cadastra. */
+export type EventoAlarme = 'falha' | 'alerta' | 'falta_energia';
+export interface PontoAlarmeCadastro { nome: string; evento: EventoAlarme; sem_origem?: boolean }
+export interface AlarmeNativo extends PontoAlarmeCadastro { codigo: string; oleo?: boolean }
+/** Pontos padrão do tipo de equipamento. */
+export interface PontosNativos {
+  comando: string[];
+  status: string[];
+  /** Aparecem no cadastro, mas vêm desmarcados. */
+  opcionais?: string[];
+  /** Calculados pelo NexON: só exibidos. */
+  automaticos?: string[];
+  alarme?: AlarmeNativo[];
+  /** Ao escolher o tipo num cadastro novo, já vem com SCS e os pontos marcados. */
+  premarcar?: boolean;
+}
+
 export interface CreateEquipamentoApiData {
   nome: string;
   classificacao: 'UC' | 'UAR';
@@ -398,6 +415,8 @@ export class EquipamentosApiService {
       scs_status?: boolean;
       pontos_comando?: string[];
       pontos_status?: string[];
+      pontos_alarme?: Array<{ nome: string; evento: EventoAlarme }>;
+      isolamento?: 'seco' | 'oleo' | null;
     },
   ): Promise<{ success: boolean; message: string; data: EquipamentoApiResponse }> {
     const response = await api.post<{ success: boolean; message: string; data: EquipamentoApiResponse }>(
@@ -415,7 +434,7 @@ export class EquipamentosApiService {
   }
 
   /** Tipos disponíveis no cadastro do unifilar (disp_unifilar), com sigla e pontos nativos. */
-  async tiposUnifilar(): Promise<Array<{ id: string; codigo: string; nome: string; sigla: string | null; pontos_nativos?: { comando: string[]; status: string[] }; somente_visual?: boolean }>> {
+  async tiposUnifilar(): Promise<Array<{ id: string; codigo: string; nome: string; sigla: string | null; pontos_nativos?: PontosNativos; somente_visual?: boolean }>> {
     const r = await api.get<any>(`${this.baseEndpoint}/tipos-unifilar`);
     return (r?.data?.data ?? r?.data ?? []) as any;
   }
@@ -441,6 +460,7 @@ export class EquipamentosApiService {
       tag?: string; localizacao_especifica?: string; tipo_equipamento_id?: string;
       possui_medicao?: boolean; possui_scs?: boolean; scs_comando?: boolean; scs_status?: boolean;
       pontos_comando?: string[]; pontos_status?: string[];
+      pontos_alarme?: Array<{ nome: string; evento: EventoAlarme }>; isolamento?: 'seco' | 'oleo' | null;
     },
   ): Promise<any> {
     const r = await api.patch<any>(`${this.baseEndpoint}/${id.trim()}/cadastro-unifilar`, dto);
