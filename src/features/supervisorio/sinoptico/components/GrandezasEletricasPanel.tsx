@@ -44,7 +44,7 @@ function ValoresScs({ d }: { d: Record<string, unknown> | null }) {
     : fdProdist(va, vb, vc);
   const nomes = linha ? ["Vab", "Vbc", "Vca"] : ["Van", "Vbn", "Vcn"];
   return (
-    <div className="grid flex-1 grid-cols-2 content-center gap-x-6 gap-y-3">
+    <div className="grid flex-1 grid-cols-2 content-center gap-x-5 gap-y-2">
       <Bloco titulo={linha ? "Tensões (L-L)" : "Tensões (L-N)"}>
         <Grandeza rotulo={nomes[0]} valor={v(va)} unidade={kv ? "kV" : "V"} />
         <Grandeza rotulo={nomes[1]} valor={v(vb)} unidade={kv ? "kV" : "V"} />
@@ -55,7 +55,7 @@ function ValoresScs({ d }: { d: Record<string, unknown> | null }) {
         <Grandeza rotulo="IB" valor={fmt(ib, 1)} unidade="A" />
         <Grandeza rotulo="IC" valor={fmt(ic, 1)} unidade="A" />
       </Bloco>
-      <div className="col-span-2 grid grid-cols-2 gap-x-6 border-t pt-3">
+      <div className="col-span-2 grid grid-cols-2 gap-x-5 border-t border-border/70 pt-2">
         <Grandeza rotulo="Deseq. tensão" valor={fmt(fd, 2)} unidade="%" />
         <Grandeza rotulo="Deseq. corrente" valor={fmt(desequilibrio(ia, ib, ic), 1)} unidade="%" />
       </div>
@@ -77,22 +77,22 @@ function fmt(v: number | null | undefined, dec = 0): string | undefined {
 function Grandeza({ rotulo, valor, unidade, carregando }: { rotulo: string; valor?: string; unidade?: string; carregando?: boolean }) {
   return (
     // Unidade em coluna de largura fixa: os números alinham pela direita mesmo com kW × kvar × % × (sem unidade).
-    <div className="grid grid-cols-[minmax(0,1fr)_auto_2.5rem] items-baseline gap-x-1.5">
-      <span className="truncate text-sm text-muted-foreground">{rotulo}</span>
+    <div className="grid grid-cols-[minmax(0,1fr)_auto_2rem] items-baseline gap-x-1.5">
+      <span className="truncate text-xs text-muted-foreground">{rotulo}</span>
       {carregando ? (
         <Skeleton className="h-3.5 w-12 rounded-sm" />
       ) : (
-        <span className="text-right text-base font-semibold text-foreground tabular-nums">{valor ?? "--"}</span>
+        <span className="text-right text-sm font-semibold text-foreground tabular-nums">{valor ?? "—"}</span>
       )}
-      <span className="text-sm text-muted-foreground">{unidade ?? ""}</span>
+      <span className="text-[11px] text-muted-foreground">{unidade ?? ""}</span>
     </div>
   );
 }
 
 function Bloco({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-1">
-      <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground/80">
+    <div className="flex flex-col gap-0.5">
+      <span className="mb-0.5 text-[11px] font-medium text-muted-foreground">
         {titulo}
       </span>
       {children}

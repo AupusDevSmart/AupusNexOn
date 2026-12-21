@@ -50,12 +50,12 @@ function GaugeDemanda({
 
   return (
     <div className="flex min-w-0 flex-col items-center gap-1">
-      <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+      <span className="text-xs font-medium text-muted-foreground">
         {rotulo}
       </span>
 
       <Velocimetro
-        size={128}
+        size={112}
         value={p}
         totalNotches={36}
         activeFill={acimaDaContratada ? COR.consumo : cor}
@@ -126,13 +126,13 @@ export function DemandaFluxoPanel({ unidadeId }: DemandaFluxoPanelProps) {
           {Array.from({ length: n }, (_, i) => i).map((i) => (
             <div key={i} className="flex flex-col items-center gap-1">
               <Skeleton className="h-2.5 w-12 rounded-sm" />
-              <Skeleton className="h-[100px] w-[100px] rounded-full" />
+              <Skeleton className="h-[88px] w-[88px] rounded-full" />
               <Skeleton className="h-2 w-16 rounded-sm" />
             </div>
           ))}
         </div>
         ) : (
-        <div className={`grid flex-1 content-center ${colunas} gap-3`}>
+        <div className={`grid flex-1 content-center ${colunas} gap-2`}>
           {mostraCarga && (
           <GaugeDemanda
             rotulo="Carga"

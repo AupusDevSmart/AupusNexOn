@@ -13,7 +13,9 @@
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { DiagramaSkeleton } from '@/features/supervisorio/sinoptico/components/SinopticoSkeleton';
-import { CircuitBoard, Maximize2, Minimize2, Download, ZoomIn, Edit3, X, Save, Layers } from 'lucide-react';
+import { CircuitBoard, Maximize2, Minimize2, Download, ZoomIn, Edit3, X, Save, Layers, Loader2 } from 'lucide-react';
+import { ComDica } from '@/components/ui/com-dica';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useDiagramStore } from './hooks/useDiagramStore';
 import { DiagramViewport } from './components/DiagramViewer/DiagramViewport';
 import { DiagramConnections } from './components/DiagramViewer/DiagramConnections';
@@ -174,11 +176,9 @@ export const DiagramV2: React.FC<DiagramV2Props> = ({
   }, []);
 
   // Export (PNG / SVG / JPEG)
-  const [showExportMenu, setShowExportMenu] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
 
   const handleExport = async (format: ExportFormat) => {
-    setShowExportMenu(false);
     setIsExporting(true);
     try {
       const base = `${diagrama?.nome || 'unifilar'}${unidadeNome ? `-${unidadeNome}` : ''}`;
@@ -652,146 +652,102 @@ export const DiagramV2: React.FC<DiagramV2Props> = ({
       ref={containerRef}
       className={`flex flex-col overflow-hidden bg-background ${isFullscreen ? 'fixed inset-0 z-40' : 'w-full h-full'}`}
     >
-      {/* Toolbar superior */}
-      <div className="flex justify-between items-center px-5 py-1 bg-muted/30 min-h-[28px]">
+      {/* Toolbar superior: título à esquerda; ações em ícones com dica (cabem numa linha
+          de 36px até no celular). Editar/Salvar mantêm rótulo: são a ação principal. */}
+      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border/60 px-2.5">
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <CircuitBoard className="h-4 w-4 shrink-0 text-foreground" />
-          <div className="flex min-w-0 flex-col">
-            <h2
-              className="truncate text-sm font-medium text-foreground tracking-tight"
-              title={`${diagrama.nome}${unidadeNome ? `: ${unidadeNome}` : ''}`}
-            >
-              {diagrama.nome}{unidadeNome ? `: ${unidadeNome}` : ''}
-            </h2>
-            {diagrama.descricao && (
-              <p className="truncate text-xs text-muted-foreground mt-0.5">{diagrama.descricao}</p>
-            )}
-          </div>
+          <CircuitBoard className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+          <h2
+            className="truncate text-[13px] font-semibold tracking-tight text-foreground"
+            title={`${diagrama.nome}${unidadeNome ? `: ${unidadeNome}` : ''}${diagrama.descricao ? ` · ${diagrama.descricao}` : ''}`}
+          >
+            {unidadeNome || diagrama.nome}
+          </h2>
+          {unidadeNome && diagrama.nome && diagrama.nome !== unidadeNome && (
+            <span className="hidden truncate text-xs text-muted-foreground md:inline">{diagrama.nome}</span>
+          )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
-          {/* Botão de expandir (tela cheia) — à esquerda do Ajustar Zoom */}
-          <Button
-            onClick={toggleFullscreen}
-            variant="ghost"
-            size="sm"
-            className="h-6 gap-2"
-            title={isFullscreen ? 'Sair da tela cheia' : 'Expandir diagrama (tela cheia)'}
-          >
-            {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-            <span className="hidden sm:inline">{isFullscreen ? 'Sair' : 'Expandir'}</span>
-          </Button>
+        <div className="flex shrink-0 items-center gap-0.5">
+          <ComDica dica="Ajustar zoom ao diagrama" lado="bottom">
+            <Button onClick={() => fitToContent(true)} variant="ghost" size="icon" className="h-7 w-7 touch:h-9 touch:w-9" aria-label="Ajustar zoom ao diagrama">
+              <ZoomIn className="h-4 w-4" />
+            </Button>
+          </ComDica>
 
           {/* Abrir / recolher todos os grupos (NEXON-31) */}
           {grupos.length > 0 && (
-            <Button
-              onClick={() => {
-                const st = useDiagramStore.getState();
-                if (st.gruposAbertos.length > 0) st.recolherTodosGrupos();
-                else st.abrirTodosGrupos();
-              }}
-              variant="ghost"
-              size="sm"
-              className="h-6 gap-2"
-              title={gruposAbertos.length > 0 ? 'Recolher todos os grupos' : 'Abrir todos os grupos'}
-            >
-              <Layers className="h-4 w-4" />
-              <span className="hidden sm:inline">{gruposAbertos.length > 0 ? 'Recolher grupos' : 'Abrir grupos'}</span>
-            </Button>
+            <ComDica dica={gruposAbertos.length > 0 ? 'Recolher todos os grupos' : 'Abrir todos os grupos'} lado="bottom">
+              <Button
+                onClick={() => {
+                  const st = useDiagramStore.getState();
+                  if (st.gruposAbertos.length > 0) st.recolherTodosGrupos();
+                  else st.abrirTodosGrupos();
+                }}
+                variant="ghost"
+                size="icon"
+                className={`h-7 w-7 touch:h-9 touch:w-9 ${gruposAbertos.length > 0 ? 'bg-muted text-foreground' : ''}`}
+                aria-label={gruposAbertos.length > 0 ? 'Recolher todos os grupos' : 'Abrir todos os grupos'}
+                aria-pressed={gruposAbertos.length > 0}
+              >
+                <Layers className="h-4 w-4" />
+              </Button>
+            </ComDica>
           )}
-
-          {/* Botão de ajustar zoom */}
-          <Button
-            onClick={() => fitToContent(true)}
-            variant="ghost"
-            size="sm"
-            className="h-6 gap-2"
-            title="Ajustar zoom para mostrar todo o diagrama"
-          >
-            <ZoomIn className="h-4 w-4" />
-            <span className="hidden sm:inline">Ajustar Zoom</span>
-          </Button>
 
           {/* Exportar (PNG / SVG / JPEG) */}
-          <div className="relative">
-            <Button
-              onClick={() => setShowExportMenu(v => !v)}
-              variant="ghost"
-              size="sm"
-              className="h-6 gap-2"
-              disabled={isExporting}
-              title="Exportar diagrama (PNG, SVG, JPEG)"
-            >
-              <Download className="h-4 w-4" />
-              <span className="hidden sm:inline">{isExporting ? 'Exportando…' : 'Exportar'}</span>
-            </Button>
-            {showExportMenu && (
-              <>
-                <div className="fixed inset-0 z-40" onClick={() => setShowExportMenu(false)} />
-                <div className="absolute right-0 top-7 z-50 min-w-[130px] rounded-md border bg-popover p-1 text-popover-foreground shadow-md animate-in fade-in-0 zoom-in-95 slide-in-from-top-2 duration-150">
-                  <button
-                    className="flex w-full items-center rounded-sm px-2 py-1.5 text-sm hover:bg-muted"
-                    onClick={() => handleExport('png')}
-                  >
-                    PNG
-                  </button>
-                  <button
-                    className="flex w-full items-center rounded-sm px-2 py-1.5 text-sm hover:bg-muted"
-                    onClick={() => handleExport('svg')}
-                  >
-                    SVG (vetor)
-                  </button>
-                  <button
-                    className="flex w-full items-center rounded-sm px-2 py-1.5 text-sm hover:bg-muted"
-                    onClick={() => handleExport('jpeg')}
-                  >
-                    JPEG
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
+          <DropdownMenu>
+            <ComDica dica="Exportar imagem" lado="bottom">
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" className="h-7 w-7 touch:h-9 touch:w-9" disabled={isExporting} aria-label="Exportar imagem">
+                  {isExporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                </Button>
+              </DropdownMenuTrigger>
+            </ComDica>
+            <DropdownMenuContent align="end" className="min-w-[9rem]">
+              <DropdownMenuItem onSelect={() => handleExport('png')}>PNG</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => handleExport('svg')}>SVG (vetor)</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => handleExport('jpeg')}>JPEG</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
 
-          {/* Toggle Edit/View Mode - Apenas para admin ou super_admin */}
+          <ComDica dica={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'} lado="bottom">
+            <Button onClick={toggleFullscreen} variant="ghost" size="icon" className="h-7 w-7 touch:h-9 touch:w-9" aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}>
+              {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+            </Button>
+          </ComDica>
+
+          {/* Editar / Salvar — só para quem pode editar o diagrama */}
           {podeEditarDiagrama && (
-            <Button
-              onClick={() => setCurrentMode(currentMode === 'edit' ? 'view' : 'edit')}
-              variant={currentMode === 'edit' ? 'secondary' : 'ghost'}
-              size="sm"
-              className="h-6 gap-2"
-              title={currentMode === 'view' ? 'Ativar modo de edição' : 'Sair do modo de edição'}
-            >
-              {currentMode === 'view' ? (
-                <>
-                  <Edit3 className="h-4 w-4" />
-                  <span className="hidden sm:inline">Editar</span>
-                </>
-              ) : (
-                <>
-                  <X className="h-4 w-4" />
-                  <span className="hidden sm:inline">Sair da Edição</span>
-                </>
-              )}
-            </Button>
+            <>
+              <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+              <Button
+                onClick={() => setCurrentMode(currentMode === 'edit' ? 'view' : 'edit')}
+                variant={currentMode === 'edit' ? 'secondary' : 'ghost'}
+                size="sm"
+                className="h-7 gap-1.5 px-2 text-xs touch:h-9"
+                aria-label={currentMode === 'view' ? 'Editar diagrama' : 'Sair da edição'}
+              >
+                {currentMode === 'view' ? <Edit3 className="h-3.5 w-3.5" /> : <X className="h-3.5 w-3.5" />}
+                <span className="hidden sm:inline">{currentMode === 'view' ? 'Editar' : 'Sair da edição'}</span>
+              </Button>
+            </>
           )}
 
-          {/* Indicador de alterações não salvas */}
-          {isDirty && currentMode === 'edit' && (
-            <div className="w-2 h-2 rounded-full bg-orange-500" title="Alterações não salvas" />
-          )}
-
-          {/* Botão de salvar */}
           {currentMode === 'edit' && (
             <Button
               onClick={handleSave}
               variant="default"
               size="sm"
-              className="h-6 gap-2"
+              className="relative h-7 gap-1.5 px-2 text-xs touch:h-9"
               disabled={!isDirty}
-              title="Salvar layout (Ctrl+S)"
+              aria-label="Salvar layout (Ctrl+S)"
             >
-              <Save className="h-4 w-4" />
+              <Save className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Salvar</span>
+              {isDirty && (
+                <span className="absolute -right-0.5 -top-0.5 h-2 w-2 animate-pulse rounded-full bg-amber-500 ring-2 ring-background" aria-label="Alterações não salvas" />
+              )}
             </Button>
           )}
         </div>

@@ -73,6 +73,7 @@ type V2ConfigurarPontos = NonNullable<React.ComponentProps<typeof DiagramV2Wrapp
 
 // Overview do sinoptico (KPIs, grandezas, demanda, alarmes, grafico) ao redor do diagrama
 import { SinopticoOverview } from '@/features/supervisorio/sinoptico/components/SinopticoOverview';
+import { AbasSinoptico } from '@/features/supervisorio/sinoptico/components/AbasSinoptico';
 import { ConfigPontosModal } from '@/features/supervisorio/sinoptico/components/ConfigPontosModal';
 
 // Tipos - CORRIGIDOS com interfaces locais caso os imports falhem
@@ -4000,76 +4001,18 @@ if (import.meta.env.PROD) {
               breadcrumbs (shell) via portal. O nome da unidade aparece no titulo
               do proprio diagrama (toolbar do DiagramV2). */}
           {headerSlot && unidadeId && createPortal(
-            <div className="flex shrink-0 gap-1 whitespace-nowrap" style={{ zIndex: 10 }}>
-              <button
-                onClick={() => setSinopticoTab('visao')}
-                className={`px-3 py-1 touch:py-2 text-sm font-medium rounded-[2px] transition-colors ${
-                  sinopticoTab === 'visao'
-                    ? 'bg-muted text-foreground'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
-                }`}
-              >
-                Visão Geral
-              </button>
-              {podeVerUnifilar && (
-                <button
-                  onClick={() => setSinopticoTab('unifilar')}
-                  className={`px-3 py-1 touch:py-2 text-sm font-medium rounded-[2px] transition-colors ${
-                    sinopticoTab === 'unifilar'
-                      ? 'bg-muted text-foreground'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
-                  }`}
-                >
-                  Unifilar
-                </button>
-              )}
-              {podeVerAlarmes && (
-                <button
-                  onClick={() => setSinopticoTab('alarmes')}
-                  className={`px-3 py-1 touch:py-2 text-sm font-medium rounded-[2px] transition-colors ${
-                    sinopticoTab === 'alarmes'
-                      ? 'bg-muted text-foreground'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
-                  }`}
-                >
-                  Alarmes
-                </button>
-              )}
-              {podeVerIot && (
-                <button
-                  onClick={() => setSinopticoTab('iot')}
-                  className={`px-3 py-1 touch:py-2 text-sm font-medium rounded-[2px] transition-colors ${
-                    sinopticoTab === 'iot'
-                      ? 'bg-muted text-foreground'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
-                  }`}
-                >
-                  Topologia
-                </button>
-              )}
-              <button
-                onClick={() => setSinopticoTab('cameras')}
-                className={`px-3 py-1 touch:py-2 text-sm font-medium rounded-[2px] transition-colors ${
-                  sinopticoTab === 'cameras'
-                    ? 'bg-muted text-foreground'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
-                }`}
-              >
-                Câmeras
-              </button>
-              {podeVerIot && (
-                <button
-                  onClick={() => setSinopticoTab('comissionamento')}
-                  className={`px-3 py-1 touch:py-2 text-sm font-medium rounded-[2px] transition-colors ${
-                    sinopticoTab === 'comissionamento'
-                      ? 'bg-muted text-foreground'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
-                  }`}
-                >
-                  Comissionamento
-                </button>
-              )}
-            </div>,
+            <AbasSinoptico
+              atual={sinopticoTab}
+              onChange={setSinopticoTab}
+              abas={[
+                { id: 'visao', rotulo: 'Visão Geral' },
+                ...(podeVerUnifilar ? [{ id: 'unifilar' as const, rotulo: 'Unifilar' }] : []),
+                ...(podeVerAlarmes ? [{ id: 'alarmes' as const, rotulo: 'Alarmes' }] : []),
+                ...(podeVerIot ? [{ id: 'iot' as const, rotulo: 'Topologia' }] : []),
+                { id: 'cameras', rotulo: 'Câmeras' },
+                ...(podeVerIot ? [{ id: 'comissionamento' as const, rotulo: 'Comissionamento' }] : []),
+              ]}
+            />,
             headerSlot
           )}
 
