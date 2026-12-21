@@ -6,6 +6,8 @@ import { useGrandezasAgregadas } from "../hooks/useGrandezasAgregadas";
 import { useCapacidadesInstalacao } from "../hooks/useCapacidadesInstalacao";
 import { AvisoSemComunicacao } from "./AvisoSemComunicacao";
 import { useFontesGrandezas } from "./GrandezasEletricasPanel";
+import { usePlano } from "./plano";
+import { cn } from "@/lib/utils";
 
 interface KpiRowProps {
   unidadeId: string;
@@ -65,8 +67,9 @@ function Celula({ icon: Icon, titulo, abrev, valor, dec, unidade, legenda, loadi
 function Cards({ p, q, fp, f, legenda, loading }: {
   p: number | null; q: number | null; fp: number | null; f: number | null; legenda: string; loading?: boolean;
 }) {
+  const plano = usePlano();
   return (
-    <div className="grid grid-cols-4 divide-x divide-border/70 rounded-md border bg-card">
+    <div className={cn("grid grid-cols-4 divide-x divide-border/70", !plano && "rounded-md border bg-card")}>
       <Celula icon={Zap} titulo="Potência ativa" abrev="Ativa" valor={p} dec={1} unidade="kW" legenda={legenda} loading={loading} />
       <Celula icon={Waves} titulo="Potência reativa" abrev="Reativa" valor={q} dec={1} unidade="kvar" legenda={legenda} loading={loading} />
       <Celula icon={Gauge} titulo="Fator de potência" abrev="FP" valor={fp == null ? null : Math.abs(fp)} dec={2} legenda={legenda} loading={loading} />
@@ -79,6 +82,7 @@ export function KpiRow({ unidadeId }: KpiRowProps) {
   const { grandezas, loading } = useGrandezasAgregadas(unidadeId);
   const cap = useCapacidadesInstalacao(unidadeId);
   const { fontes } = useFontesGrandezas(unidadeId);
+  const plano = usePlano();
 
   if (cap.carregando) return null;
   // NEXON-110: os cards vêm dos medidores. Sem medição de entrada, saem do 1º equipamento SCS
@@ -94,7 +98,7 @@ export function KpiRow({ unidadeId }: KpiRowProps) {
 
   return (
     <div className="space-y-1.5">
-      {cap.semComunicacao("medicao_entrada") && <AvisoSemComunicacao capacidade={cap.get("medicao_entrada")} />}
+      {!plano && cap.semComunicacao("medicao_entrada") && <AvisoSemComunicacao capacidade={cap.get("medicao_entrada")} />}
       <Cards p={grandezas?.potenciaKw ?? null} q={grandezas?.reativaKvar ?? null} fp={grandezas?.fatorPotencia ?? null}
         f={grandezas?.frequencia ?? null} legenda="Medidores (soma de potência, média de frequência)" loading={loading} />
     </div>

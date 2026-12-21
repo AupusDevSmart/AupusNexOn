@@ -1,6 +1,4 @@
 import { useState } from "react";
-import { Skeleton } from "@/components/ui/skeleton";
-import type { ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PanelCard } from "./PanelCard";
@@ -14,6 +12,8 @@ import { useElementosScs, type ElementoScs } from "../hooks/useElementosScs";
 import { useInversoresUnidade, useSelecaoFontesGrandezas } from "../hooks/useFontesGrandezasExtras";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Checkbox } from "@/components/ui/checkbox";
+import { COR } from "@/components/graficos/cores";
+import { usePlano } from "./plano";
 
 /** Número da leitura (primeiro campo presente). */
 function lido(d: Record<string, unknown> | null | undefined, ...ks: string[]): number | null {
@@ -30,8 +30,20 @@ function lido(d: Record<string, unknown> | null | undefined, ...ks: string[]): n
 const temGrandezasD = (d: Record<string, unknown> | null | undefined) => lido(d, "Va", "va", "Vab", "Ia", "ia") != null;
 const temGrandezas = (e: ElementoScs) => temGrandezasD(e.dados);
 
+/** Barra de uma fase: comprimento relativo à maior das três — o desequilíbrio aparece de relance. */
+function BarraFase({ valor, max, cor }: { valor: number | null; max: number; cor: string }) {
+  const pct = valor != null && max > 0 ? Math.max(2, (valor / max) * 100) : 0;
+  return (
+    <span className="mt-1 block h-1 overflow-hidden rounded-full bg-muted" aria-hidden>
+      <span
+        className="block h-full rounded-full transition-[width] duration-500 ease-out motion-reduce:transition-none"
+        style={{ width: `${pct}%`, backgroundColor: cor }}
+      />
+    </span>
+  );
+}
+
 function ValoresScs({ d }: { d: Record<string, unknown> | null }) {
-  // Inversor manda tensão ENTRE FASES (Vab/Vbc/Vca): mostra L-L e o FD% sai exato, sem estimar.
   const vab = lido(d, "Vab"), vbc = lido(d, "Vbc"), vca = lido(d, "Vca");
   const va0 = lido(d, "Va", "va"), vb0 = lido(d, "Vb", "vb"), vc0 = lido(d, "Vc", "vc");
   const linha = va0 == null && vb0 == null && vc0 == null && (vab != null || vbc != null || vca != null);
@@ -42,22 +54,37 @@ function ValoresScs({ d }: { d: Record<string, unknown> | null }) {
   const fd = linha
     ? (vab != null && vbc != null && vca != null && vab > 0 && vbc > 0 && vca > 0 ? fdProdistLinha(vab, vbc, vca) : null)
     : fdProdist(va, vb, vc);
-  const nomes = linha ? ["Vab", "Vbc", "Vca"] : ["Van", "Vbn", "Vcn"];
+  const fases: Array<[string, number | null, number | null]> = linha
+    ? [["AB", va, ia], ["BC", vb, ib], ["CA", vc, ic]]
+    : [["A", va, ia], ["B", vb, ib], ["C", vc, ic]];
+  const maxV = Math.max(va ?? 0, vb ?? 0, vc ?? 0);
+  const maxI = Math.max(ia ?? 0, ib ?? 0, ic ?? 0);
+  const uV = kv ? "kV" : "V";
   return (
-    <div className="grid flex-1 grid-cols-2 content-center gap-x-5 gap-y-2">
-      <Bloco titulo={linha ? "Tensões (L-L)" : "Tensões (L-N)"}>
-        <Grandeza rotulo={nomes[0]} valor={v(va)} unidade={kv ? "kV" : "V"} />
-        <Grandeza rotulo={nomes[1]} valor={v(vb)} unidade={kv ? "kV" : "V"} />
-        <Grandeza rotulo={nomes[2]} valor={v(vc)} unidade={kv ? "kV" : "V"} />
-      </Bloco>
-      <Bloco titulo="Correntes">
-        <Grandeza rotulo="IA" valor={fmt(ia, 1)} unidade="A" />
-        <Grandeza rotulo="IB" valor={fmt(ib, 1)} unidade="A" />
-        <Grandeza rotulo="IC" valor={fmt(ic, 1)} unidade="A" />
-      </Bloco>
-      <div className="col-span-2 grid grid-cols-2 gap-x-5 border-t border-border/70 pt-2">
-        <Grandeza rotulo="Deseq. tensão" valor={fmt(fd, 2)} unidade="%" />
-        <Grandeza rotulo="Deseq. corrente" valor={fmt(desequilibrio(ia, ib, ic), 1)} unidade="%" />
+    <div className="flex flex-1 flex-col justify-center gap-1.5">
+      <div className="grid grid-cols-[2rem_minmax(0,1fr)_minmax(0,1fr)] gap-x-3 text-[11px] text-muted-foreground">
+        <span>Fase</span>
+        <span>Tensão {linha ? "L-L" : "L-N"}</span>
+        <span>Corrente</span>
+      </div>
+      {fases.map(([f, tv, ti]) => (
+        <div key={f} className="grid grid-cols-[2rem_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-3">
+          <span className="inline-flex h-5 w-6 items-center justify-center rounded-sm bg-muted text-[11px] font-semibold text-foreground">{f}</span>
+          <span className="min-w-0">
+            <span className="text-sm font-semibold tabular-nums text-foreground">{v(tv) ?? "—"}</span>
+            <span className="ml-1 text-[11px] text-muted-foreground">{uV}</span>
+            <BarraFase valor={tv} max={maxV} cor={COR.tensao} />
+          </span>
+          <span className="min-w-0">
+            <span className="text-sm font-semibold tabular-nums text-foreground">{fmt(ti, 1) ?? "—"}</span>
+            <span className="ml-1 text-[11px] text-muted-foreground">A</span>
+            <BarraFase valor={ti} max={maxI} cor={COR.corrente} />
+          </span>
+        </div>
+      ))}
+      <div className="mt-0.5 flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] text-muted-foreground">
+        <span>Deseq. tensão <b className="font-semibold tabular-nums text-foreground">{fmt(fd, 2) ?? "—"}</b> %</span>
+        <span>Deseq. corrente <b className="font-semibold tabular-nums text-foreground">{fmt(desequilibrio(ia, ib, ic), 1) ?? "—"}</b> %</span>
       </div>
     </div>
   );
@@ -73,32 +100,7 @@ function fmt(v: number | null | undefined, dec = 0): string | undefined {
   return v.toLocaleString("pt-BR", { minimumFractionDigits: dec, maximumFractionDigits: dec });
 }
 
-/** Linha rotulo + valor para a grade de grandezas. */
-function Grandeza({ rotulo, valor, unidade, carregando }: { rotulo: string; valor?: string; unidade?: string; carregando?: boolean }) {
-  return (
-    // Unidade em coluna de largura fixa: os números alinham pela direita mesmo com kW × kvar × % × (sem unidade).
-    <div className="grid grid-cols-[minmax(0,1fr)_auto_2rem] items-baseline gap-x-1.5">
-      <span className="truncate text-xs text-muted-foreground">{rotulo}</span>
-      {carregando ? (
-        <Skeleton className="h-3.5 w-12 rounded-sm" />
-      ) : (
-        <span className="text-right text-sm font-semibold text-foreground tabular-nums">{valor ?? "—"}</span>
-      )}
-      <span className="text-[11px] text-muted-foreground">{unidade ?? ""}</span>
-    </div>
-  );
-}
 
-function Bloco({ titulo, children }: { titulo: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <span className="mb-0.5 text-[11px] font-medium text-muted-foreground">
-        {titulo}
-      </span>
-      {children}
-    </div>
-  );
-}
 
 const semEspaco = (id?: string | null) => (id ?? "").trim();
 
@@ -219,6 +221,7 @@ export function GrandezasEletricasPanel({ unidadeId }: GrandezasEletricasPanelPr
   const podeConfigurar = useUserStore((s) => s.capacidades.cadastroTecnico);
   const { carregando, candidatas, fontes, temMedidores, cap, definir } = useFontesGrandezas(unidadeId);
   const [fonteIdx, setFonteIdx] = useState(0);
+  const plano = usePlano();
   if (carregando || !candidatas.length) return null;
   const atual = fontes.length ? fontes[Math.min(fonteIdx, fontes.length - 1)] : null;
   const passo = (d: number) => setFonteIdx((i) => (Math.min(i, fontes.length - 1) + d + fontes.length) % fontes.length);
@@ -252,7 +255,7 @@ export function GrandezasEletricasPanel({ unidadeId }: GrandezasEletricasPanelPr
           <p className="m-auto text-xs text-muted-foreground">Nenhum equipamento marcado. Escolha na engrenagem.</p>
         ) : (
           <>
-            {atual.tipo === "medidores" && cap.semComunicacao("grandezas_eletricas") && <AvisoSemComunicacao capacidade={cap.get("grandezas_eletricas")} />}
+            {!plano && atual.tipo === "medidores" && cap.semComunicacao("grandezas_eletricas") && <AvisoSemComunicacao capacidade={cap.get("grandezas_eletricas")} />}
             <ValoresScs d={atual.dados} />
           </>
         )}

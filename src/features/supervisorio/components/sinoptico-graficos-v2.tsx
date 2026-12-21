@@ -555,18 +555,23 @@ export function SinopticoGraficosV2({
                 : <p className="p-2 text-xs text-muted-foreground">Os gráficos dos equipamentos SCS são por dia: escolha «Dia».</p>}
             </div>
           ) : !temDadosDemanda ? (
-            <div className={`flex flex-col items-center justify-center space-y-3 ${alturaVazioDemanda}`}>
-              <AlertTriangle className="h-8 w-8 text-muted-foreground" />
-              <div className="text-center space-y-2">
-                <p className="text-sm font-medium text-muted-foreground">
-                  {temEquipamentosSelecionados ? 'Nenhum dado disponível' : 'Nenhum equipamento selecionado'}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {temEquipamentosSelecionados
-                    ? 'Aguardando dados dos equipamentos selecionados'
-                    : 'Clique no botão de configuração para selecionar equipamentos'}
-                </p>
-              </div>
+            <div className={`flex flex-col items-center justify-center gap-1.5 px-4 text-center ${alturaVazioDemanda}`}>
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                <TrendingUp className="h-4 w-4" />
+              </span>
+              <p className="text-sm font-medium text-foreground">
+                {temEquipamentosSelecionados ? 'Aguardando leituras' : 'Escolha o que o gráfico mostra'}
+              </p>
+              <p className="max-w-xs text-xs text-muted-foreground">
+                {temEquipamentosSelecionados
+                  ? 'Os equipamentos escolhidos ainda não mandaram dado neste período.'
+                  : 'Marque os medidores ou equipamentos de demanda desta unidade.'}
+              </p>
+              {!temEquipamentosSelecionados && (
+                <Button size="sm" variant="outline" className="mt-1 h-7 gap-1.5 text-xs" onClick={() => setModalOpen(true)}>
+                  <Settings className="h-3.5 w-3.5" /> Escolher equipamentos
+                </Button>
+              )}
             </div>
           ) : ehSeriesPotencia ? (
             <GraficoDemanda
