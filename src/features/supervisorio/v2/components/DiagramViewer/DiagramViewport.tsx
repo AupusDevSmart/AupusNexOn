@@ -36,6 +36,7 @@ export const DiagramViewport: React.FC<DiagramViewportProps> = ({ children, onBa
   const selectInBox = useDiagramStore(state => state.selectInBox);
 
   const svgRef = useRef<SVGSVGElement>(null);
+  const caixaRef = useRef<HTMLDivElement>(null);
   const isDraggingRef = useRef(false);
   const lastMousePosRef = useRef({ x: 0, y: 0 });
 
@@ -50,6 +51,24 @@ export const DiagramViewport: React.FC<DiagramViewportProps> = ({ children, onBa
   useEffect(() => {
     if (!editor.connectingFrom) setConnMouse(null);
   }, [editor.connectingFrom]);
+
+  // Mudou a largura (divisória das Leituras, menu lateral, janela, tela cheia): reenquadra.
+  // Só a largura — no celular a barra do navegador muda a altura a cada rolagem. Editando,
+  // o zoom é de quem edita.
+  useEffect(() => {
+    const el = caixaRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let largura = el.clientWidth;
+    const obs = new ResizeObserver(() => {
+      const nova = el.clientWidth;
+      if (!nova || nova === largura) return;
+      largura = nova;
+      const st = useDiagramStore.getState();
+      if (st.editor.mode !== 'edit') st.fitToContent();
+    });
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
 
   const themeColors = getThemeColors(theme);
 
@@ -526,6 +545,7 @@ export const DiagramViewport: React.FC<DiagramViewportProps> = ({ children, onBa
 
   return (
     <div
+      ref={caixaRef}
       className="diagram-viewport-container"
       style={{ position: 'relative', width: '100%', height: '100%' }}
       onMouseEnter={() => { sobreRef.current = true; }}

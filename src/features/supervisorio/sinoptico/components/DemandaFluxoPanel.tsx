@@ -179,6 +179,8 @@ export function DemandaFluxoPanel({ unidadeId }: DemandaFluxoPanelProps) {
               pct={pctDe(redeAbs, redeContratada)}
               cor={COR.tensao}
               contratada={fmt(redeContratada)}
+              // Sem leitura não há sentido do fluxo: qualquer contratada aqui seria chute.
+              aviso={redeKw == null ? "sem leitura do medidor da rede" : undefined}
             />
           )}
         </div>
