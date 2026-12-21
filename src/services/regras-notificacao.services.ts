@@ -1,7 +1,7 @@
 import { api } from '@/config/api';
 
 /** NEXON-25 — Configurações › Notificações: regras de quem é avisado, de quê e por qual canal. */
-export type EventoNotificacao = 'falha' | 'sem_comunicacao' | 'vencimento_acesso_morador';
+export type EventoNotificacao = 'falha' | 'sem_comunicacao' | 'vencimento_acesso_morador' | 'falta_energia' | 'falta_fase' | 'dj_caido';
 export type CanalNotificacao = 'push' | 'email' | 'whatsapp';
 
 export interface RegraNotificacao {
