@@ -6,19 +6,19 @@ import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Loader2 } from 'lucide-react';
-import { equipamentosApi, type EquipamentoApiResponse } from '@/services/equipamentos.services';
+import { equipamentosApi, type EquipamentoApiResponse, type PontoAlarmeCadastro, type PontosNativos } from '@/services/equipamentos.services';
+import { alarmesVisiveis, PontosAlarmePicker } from './PontosAlarmePicker';
 
 /**
  * Cadastro SIMPLIFICADO do equipamento no unifilar (Fase 7). Substitui o modal de
  * criação rápida e o de edição. Proprietário/planta/unidade vêm do contexto do
  * unifilar; nome vira TAG (auto do tipo, prefixo editável); sem modelo/criticidade/
  * nº série/dados técnicos. O núcleo é a CONFIGURAÇÃO: Possui medição (monitoramento)
- * e Possui SCS (automação → comando/status) — é aqui, na criação/edição, que isso é
+ * e Possui SCS (automação → comando/status/alarmes) — é aqui, na criação/edição, que isso é
  * definido (não no sheet de visualização). O tipo pm/ied da medição vem da associação
  * no IoT.
  */
-/** opcionais = nativos que aparecem no cadastro mas vêm desmarcados (ex.: Pivô → Ligar_bomba, Canhao). */
-type PontosNativos = { comando: string[]; status: string[]; opcionais?: string[] };
+type Isolamento = 'seco' | 'oleo' | null;
 const padraoDe = (n: PontosNativos, k: 'comando' | 'status') => n[k].filter((p) => !n.opcionais?.includes(p));
 type Tipo = { id: string; codigo: string; nome: string; sigla: string | null; pontos_nativos?: PontosNativos; somente_visual?: boolean };
 
@@ -27,7 +27,7 @@ type Tipo = { id: string; codigo: string; nome: string; sigla: string | null; po
  * marcáveis um a um — ter status não significa ter todos (um DJ pode ter aberto/
  * fechado sem local/remoto) — e dá pra acrescentar pontos customizados.
  */
-function PontosPicker({ nativos, selecionados, onChange }: { nativos: string[]; selecionados: string[]; onChange: (v: string[]) => void }) {
+function PontosPicker({ nativos, automaticos = [], selecionados, onChange }: { nativos: string[]; automaticos?: string[]; selecionados: string[]; onChange: (v: string[]) => void }) {
   const [novo, setNovo] = useState('');
   const customs = selecionados.filter((s) => !nativos.includes(s));
   const todos = [...nativos, ...customs];
@@ -51,6 +51,9 @@ function PontosPicker({ nativos, selecionados, onChange }: { nativos: string[]; 
         ))}
         {todos.length === 0 && <span className="text-[11px] text-muted-foreground">Este tipo não tem pontos nativos — adicione abaixo.</span>}
       </div>
+      {automaticos.length > 0 && (
+        <p className="text-[11px] text-muted-foreground pt-1">Automáticos, calculados pelo NexON: {automaticos.join(', ')}.</p>
+      )}
       <div className="flex gap-1.5 mt-1.5">
         <Input
           value={novo}
@@ -94,6 +97,9 @@ export function EquipamentoCadastroModal({ open, onClose, unidadeId, mode, equip
   const [nativos, setNativos] = useState<PontosNativos>({ comando: [], status: [] });
   const [pontosComando, setPontosComando] = useState<string[]>([]);
   const [pontosStatus, setPontosStatus] = useState<string[]>([]);
+  const [scsAlarmes, setScsAlarmes] = useState(false);
+  const [pontosAlarme, setPontosAlarme] = useState<PontoAlarmeCadastro[]>([]);
+  const [isolamento, setIsolamento] = useState<Isolamento>(null);
   // Tipo só de desenho (ex.: Carga): esconde e zera o SCS.
   const [somenteVisual, setSomenteVisual] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -108,6 +114,7 @@ export function EquipamentoCadastroModal({ open, onClose, unidadeId, mode, equip
       setTipoId(''); setTag(''); setLocalizacao('');
       setPossuiMedicao(false); setPossuiScs(false); setScsComando(false); setScsStatus(false);
       setNativos({ comando: [], status: [] }); setPontosComando([]); setPontosStatus([]);
+      setScsAlarmes(false); setPontosAlarme([]); setIsolamento(null);
       setSomenteVisual(false);
       setLoading(true);
       equipamentosApi.tiposUnifilar()
@@ -132,6 +139,10 @@ export function EquipamentoCadastroModal({ open, onClose, unidadeId, mode, equip
           // Migração de conceito: medição agora vive DENTRO do SCS. Equipamento antigo
           // que só tinha medição passa a ser "Possui SCS" (com só Medição marcada).
           setPossuiScs(!!c?.possui_scs || !!c?.possui_medicao);
+          // Equipamento anterior ao grupo Alarmes abre com os padrões do tipo desmarcados.
+          const al: PontoAlarmeCadastro[] = Array.isArray(c?.pontos_alarme) ? c.pontos_alarme : [];
+          setPontosAlarme(al); setScsAlarmes(al.length > 0);
+          setIsolamento(c?.isolamento ?? null);
           setScsComando(!!c?.scs_comando);
           setScsStatus(!!c?.scs_status);
           setTipoLabel(c?.tipo_nome ?? equipmentTipoLabel ?? '');
@@ -155,9 +166,17 @@ export function EquipamentoCadastroModal({ open, onClose, unidadeId, mode, equip
     if (visual) { setPossuiScs(false); setPossuiMedicao(false); setScsComando(false); setScsStatus(false); }
     const nat = t?.pontos_nativos ?? { comando: [], status: [] };
     setNativos(nat);
-    // Os nativos já vêm marcados (o padrão do tipo); desmarca-se o que não se aplica.
-    setPontosComando(scsComando ? padraoDe(nat, 'comando') : []);
-    setPontosStatus(scsStatus ? padraoDe(nat, 'status') : []);
+    // Os nativos já vêm marcados (o padrão do tipo); desmarca-se o que não se aplica. Tipo com pontos
+    // padrão definidos já liga o SCS e os três grupos.
+    const pre = !visual && nat.premarcar === true;
+    const cmd = pre ? nat.comando.length > 0 : !visual && scsComando;
+    const sts = pre ? nat.status.length > 0 : !visual && scsStatus;
+    const alm = pre ? !!nat.alarme?.length : !visual && scsAlarmes;
+    if (pre) setPossuiScs(true);
+    setScsComando(cmd); setPontosComando(cmd ? padraoDe(nat, 'comando') : []);
+    setScsStatus(sts); setPontosStatus(sts ? padraoDe(nat, 'status') : []);
+    setScsAlarmes(alm); setPontosAlarme(alm ? nat.alarme ?? [] : []);
+    setIsolamento(null);
     try {
       const { tag: prox } = await equipamentosApi.proximaTag(id, unidadeId);
       setTag(prox ?? '');
@@ -179,9 +198,26 @@ export function EquipamentoCadastroModal({ open, onClose, unidadeId, mode, equip
     const customs = (sel: string[], antigos: string[]) => sel.filter((p) => !antigos.includes(p));
     setPontosComando(!visual && scsComando ? [...padraoDe(nat, 'comando'), ...customs(pontosComando, nativos.comando)] : []);
     setPontosStatus(!visual && scsStatus ? [...padraoDe(nat, 'status'), ...customs(pontosStatus, nativos.status)] : []);
+    const antigos = new Set((nativos.alarme ?? []).map((p) => p.nome));
+    setPontosAlarme(!visual && scsAlarmes ? [...(nat.alarme ?? []), ...pontosAlarme.filter((p) => !antigos.has(p.nome))] : []);
+    if (visual) setScsAlarmes(false);
+    setIsolamento(null);
     setNativos(nat);
   };
   const tipoTrocado = mode === 'edit' && !!tipoId && !!tipoOriginal && tipoId !== tipoOriginal;
+
+  const alarmesDoTipo = alarmesVisiveis(nativos.alarme ?? [], isolamento);
+  const temIsolamento = (nativos.alarme ?? []).some((p) => p.oleo);
+  const escolherIsolamento = (v: Isolamento) => {
+    setIsolamento(v);
+    if (v !== 'seco') return;
+    const deOleo = new Set((nativos.alarme ?? []).filter((p) => p.oleo).map((p) => p.nome));
+    setPontosAlarme((sel) => sel.filter((p) => !deOleo.has(p.nome)));
+  };
+  const alarmesDoEnvio = () => ({
+    pontos_alarme: possuiScs && scsAlarmes ? pontosAlarme.map(({ nome, evento }) => ({ nome, evento })) : [],
+    ...(temIsolamento ? { isolamento } : {}),
+  });
 
   const podeSalvar = mode === 'create' ? !!tipoId && !saving : !saving;
 
@@ -197,6 +233,7 @@ export function EquipamentoCadastroModal({ open, onClose, unidadeId, mode, equip
           scs_status: possuiScs && scsStatus,
           pontos_comando: possuiScs && scsComando ? pontosComando : [],
           pontos_status: possuiScs && scsStatus ? pontosStatus : [],
+          ...alarmesDoEnvio(),
         });
         onCreated?.(resp.data);
       } else if (equipmentId) {
@@ -210,6 +247,7 @@ export function EquipamentoCadastroModal({ open, onClose, unidadeId, mode, equip
           scs_status: possuiScs && scsStatus,
           pontos_comando: possuiScs && scsComando ? pontosComando : [],
           pontos_status: possuiScs && scsStatus ? pontosStatus : [],
+          ...alarmesDoEnvio(),
         });
         const novo = tipoTrocado ? tipos.find((x) => x.id === tipoId) : undefined;
         onSaved?.({ tag, localizacao, ...(novo ? { tipo: { codigo: novo.codigo, nome: novo.nome } } : {}) });
@@ -263,6 +301,19 @@ export function EquipamentoCadastroModal({ open, onClose, unidadeId, mode, equip
               <p className="text-[11px] text-muted-foreground">Gerada pelo tipo (prefixo editável, número sequencial por unidade).</p>
             </div>
 
+            {temIsolamento && (
+              <div className="space-y-1.5">
+                <Label htmlFor="isolamento" className="text-sm font-medium">Isolamento</Label>
+                <Select value={isolamento ?? ''} onValueChange={(v) => escolherIsolamento(v as Isolamento)}>
+                  <SelectTrigger id="isolamento"><SelectValue placeholder="Seco ou óleo" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="seco">Seco</SelectItem>
+                    <SelectItem value="oleo">Óleo</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
             {/* Localização */}
             <div className="space-y-1.5">
               <Label htmlFor="loc" className="text-sm font-medium">Localização específica</Label>
@@ -270,16 +321,16 @@ export function EquipamentoCadastroModal({ open, onClose, unidadeId, mode, equip
             </div>
 
             {/* Supervisão e controle (SCS) — SCS é o guarda-chuva: ao marcá-lo,
-                perguntamos as capacidades: Medição, Comando e/ou Status. */}
+                perguntamos as capacidades: Medição, Comando, Status e/ou Alarmes. */}
             {somenteVisual ? (
-              <p className="pt-3 border-t text-xs text-muted-foreground">Equipamento só visual no unifilar: sem medição, comando ou status.</p>
+              <p className="pt-3 border-t text-xs text-muted-foreground">Equipamento só visual no unifilar: sem medição, comando, status ou alarmes.</p>
             ) : (
             <div className="pt-1 border-t">
               <div className="text-[11px] uppercase tracking-wide text-muted-foreground font-semibold pt-3 pb-1">Supervisão e controle</div>
               <label className="flex items-center gap-2 py-1.5 cursor-pointer">
-                <Checkbox checked={possuiScs} onCheckedChange={(v) => { const b = !!v; setPossuiScs(b); if (!b) { setPossuiMedicao(false); setScsComando(false); setScsStatus(false); } }} />
+                <Checkbox checked={possuiScs} onCheckedChange={(v) => { const b = !!v; setPossuiScs(b); if (!b) { setPossuiMedicao(false); setScsComando(false); setScsStatus(false); setScsAlarmes(false); setPontosAlarme([]); } }} />
                 <span className="text-sm">Possui SCS</span>
-                <span className="text-[11px] text-muted-foreground">(supervisão e controle: medição, comando e/ou status)</span>
+                <span className="text-[11px] text-muted-foreground">(medição, comando, status e/ou alarmes)</span>
               </label>
               {possuiScs && (
                 <div className="pl-6 space-y-1">
@@ -312,7 +363,21 @@ export function EquipamentoCadastroModal({ open, onClose, unidadeId, mode, equip
                     <span className="text-sm">Status</span>
                     <span className="text-[11px] text-muted-foreground">(aberto/fechado, estados)</span>
                   </label>
-                  {scsStatus && <PontosPicker nativos={nativos.status} selecionados={pontosStatus} onChange={setPontosStatus} />}
+                  {scsStatus && <PontosPicker nativos={nativos.status} automaticos={nativos.automaticos} selecionados={pontosStatus} onChange={setPontosStatus} />}
+
+                  <label className="flex items-center gap-2 py-1 cursor-pointer">
+                    <Checkbox
+                      checked={scsAlarmes}
+                      onCheckedChange={(v) => {
+                        const b = !!v; setScsAlarmes(b);
+                        // Na edição os padrões vêm desmarcados: quem cadastra escolhe o que existe em campo.
+                        setPontosAlarme(b && mode === 'create' ? alarmesDoTipo : []);
+                      }}
+                    />
+                    <span className="text-sm">Alarmes</span>
+                    <span className="text-[11px] text-muted-foreground">(ocorrências que geram notificação)</span>
+                  </label>
+                  {scsAlarmes && <PontosAlarmePicker nativos={alarmesDoTipo} selecionados={pontosAlarme} onChange={setPontosAlarme} />}
                 </div>
               )}
             </div>

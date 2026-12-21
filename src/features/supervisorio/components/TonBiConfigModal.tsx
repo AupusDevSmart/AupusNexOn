@@ -84,7 +84,7 @@ export const TonBiConfigModal: React.FC<TonBiConfigModalProps> = ({
       const pontos = await equipamentoPontosApi.list(equipamentoId);
       setPontosByEquip((prev) => ({
         ...prev,
-        [equipamentoId]: pontos.filter((p) => p.tipo === 'status' && p.ativo),
+        [equipamentoId]: pontos.filter((p) => (p.tipo === 'status' || p.tipo === 'alarme') && p.ativo),
       }));
     },
     [pontosByEquip],

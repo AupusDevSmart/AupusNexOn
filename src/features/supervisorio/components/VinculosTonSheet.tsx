@@ -23,7 +23,7 @@ import { tonAiApi, type TonAi } from '@/services/ton-ai.services';
 const NONE = '__none__';
 /** Maior pulso que o firmware das TONs aceita ("rN pulse <ms>": 50 a 10000; acima → pulso_invalido). */
 const PULSO_TON_MAX = 10_000;
-type Aba = 'comando' | 'status' | 'medicao';
+type Aba = 'comando' | 'status' | 'alarme' | 'medicao';
 
 interface Ponto { id: string; tipo: string; nome: string }
 interface Elemento {
@@ -241,12 +241,12 @@ export function VinculosTonSheet({
     (kind === 'bo' ? bos.length : kind === 'bi' ? bis.length : ais.length) === 0;
 
   const listaPorCapacidade = (): Elemento[] =>
-    elementos.filter((e) => aba === 'comando' ? e.scs_comando : aba === 'status' ? e.scs_status : e.scs_medicao !== 'nenhuma');
+    elementos.filter((e) => aba === 'comando' ? e.scs_comando : aba === 'status' ? e.scs_status : aba === 'alarme' ? e.pontos.some((p) => p.tipo === 'alarme') : e.scs_medicao !== 'nenhuma');
 
   const pontosDo = (e: Elemento) =>
-    e.pontos.filter((p) => p.tipo === (aba === 'comando' ? 'comando' : aba === 'status' ? 'status' : 'medicao'));
+    e.pontos.filter((p) => p.tipo === aba);
 
-  const kindDaAba: 'bo' | 'bi' | 'ai' = aba === 'comando' ? 'bo' : aba === 'status' ? 'bi' : 'ai';
+  const kindDaAba: 'bo' | 'bi' | 'ai' = aba === 'comando' ? 'bo' : aba === 'status' || aba === 'alarme' ? 'bi' : 'ai';
   const lista = listaPorCapacidade();
 
   return (
@@ -258,7 +258,7 @@ export function VinculosTonSheet({
             Para cada ponto declarado no unifilar, escolha de onde vem o dado.
           </p>
           <div className="mt-3 flex gap-1 bg-muted/50 rounded-lg p-1">
-            {([['comando', 'Comando'], ['status', 'Status'], ['medicao', 'Medições']] as Array<[Aba, string]>).map(([k, l]) => (
+            {([['comando', 'Comando'], ['status', 'Status'], ['alarme', 'Alarmes'], ['medicao', 'Medições']] as Array<[Aba, string]>).map(([k, l]) => (
               <button key={k} type="button" onClick={() => setAba(k)}
                 className={`flex-1 text-xs font-medium py-1.5 rounded-md transition-colors ${aba === k ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
                 {l}

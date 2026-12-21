@@ -11,7 +11,7 @@ export const BI_NUMERO_MAX = 8;
 
 export interface TonBiPontoRef {
   id: string;
-  tipo: 'comando' | 'status' | 'medicao';
+  tipo: 'comando' | 'status' | 'medicao' | 'alarme';
   nome: string;
   equipamento_id: string;
   equipamento_nome: string;

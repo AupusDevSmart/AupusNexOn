@@ -183,7 +183,8 @@ export interface Equipamento extends BaseEntity {
  * MVP atual opera so 'comando'. status/medicao ficam reservados.
  */
 export const PONTO_TIPOS = ['comando', 'status', 'medicao'] as const;
-export type PontoTipo = (typeof PONTO_TIPOS)[number];
+/** 'alarme' (NEXON-248) só se cadastra no modal do unifilar, com o Evento; aqui é só leitura. */
+export type PontoTipo = (typeof PONTO_TIPOS)[number] | 'alarme';
 
 /**
  * Ponto exposto por um equipamento (linha de equipamento_pontos no backend).

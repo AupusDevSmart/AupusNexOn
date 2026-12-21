@@ -178,7 +178,7 @@ export const DeviceIoConfigModal: React.FC<DeviceIoConfigModalProps> = ({
             <div className="flex items-center justify-between mb-1">
               <h4 className="text-xs font-semibold text-foreground">
                 LINKS — vincule cada ponto do equipamento.
-                <span className="font-normal text-muted-foreground"> Comando → escolha a <b>Binary Output</b> do relé que ele aciona. Status → escolha o sinal de leitura (BI). Por instância/projeto.</span>
+                <span className="font-normal text-muted-foreground"> Comando → escolha a <b>Binary Output</b> do relé que ele aciona. Status e alarme → escolha o sinal de leitura (BI). Por instância/projeto.</span>
               </h4>
               <Button size="sm" variant="outline" className="h-7 px-2" onClick={addLink}>
                 <Plus className="h-3.5 w-3.5 mr-1" />Adicionar
@@ -193,7 +193,7 @@ export const DeviceIoConfigModal: React.FC<DeviceIoConfigModalProps> = ({
               {links.map((l) => {
                 const pts = (l.equipamentoId ? pontosByEquip[l.equipamentoId] : []) ?? [];
                 const ponto = pts.find((p) => p.id === l.pontoId);
-                const pontoTipo = ponto?.tipo; // 'comando' | 'status'
+                const pontoTipo = ponto?.tipo; // 'comando' | 'status' | 'alarme'
                 const isBo = l.tipo === 'bo';
                 return (
                   <div key={l.key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto_auto] gap-2 items-center text-xs">
@@ -213,7 +213,7 @@ export const DeviceIoConfigModal: React.FC<DeviceIoConfigModalProps> = ({
                       onChange={(e) => {
                         const v = e.target.value || undefined;
                         const p = pts.find((x) => x.id === v);
-                        const tipo = p?.tipo === 'comando' ? 'bo' : p?.tipo === 'status' ? 'bi' : undefined;
+                        const tipo = p?.tipo === 'comando' ? 'bo' : p?.tipo === 'status' || p?.tipo === 'alarme' ? 'bi' : undefined;
                         // Limpa TUDO do BO anterior — sem isso, addr/hold/value de um BO FC15
                         // escolhido antes vazam pro novo ponto (bug pego em review 24/jul).
                         patchLink(l.key, { pontoId: v, tipo, catalogId: undefined, coil: undefined, func: undefined, boId: undefined, register: undefined, addr: undefined, count: undefined, value: undefined, start: undefined, index: undefined, hold: undefined, rearmMs: undefined });
@@ -253,7 +253,7 @@ export const DeviceIoConfigModal: React.FC<DeviceIoConfigModalProps> = ({
                           className="h-7 w-full rounded border border-input bg-background dark:bg-black px-1 disabled:opacity-50"
                         />
                       )
-                    ) : pontoTipo === 'status' ? (
+                    ) : pontoTipo === 'status' || pontoTipo === 'alarme' ? (
                       <select
                         value={l.catalogId ?? ''}
                         disabled={!l.pontoId}
