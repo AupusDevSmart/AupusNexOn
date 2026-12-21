@@ -73,7 +73,9 @@ const ColunaPaineis = memo(function ColunaPaineis({
 
       {/* Grafico — entre Demanda e Alarmes; fica com tudo o que sobra (via de
           regra o maior bloco da coluna), nunca abaixo de uma altura util. */}
-      <div className="flex min-h-[230px] flex-1 flex-col">
+      {/* overflow-hidden: com os alarmes crescendo o gráfico encolhe e o SVG (eixos kV/horas)
+          vazava por cima do quadro de alarmes (21/12). */}
+      <div className="flex min-h-[260px] flex-1 flex-col overflow-hidden">
         <GraficoConfiguravelPanel unidadeId={unidadeId} />
       </div>
 

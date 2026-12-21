@@ -73,7 +73,8 @@ interface SinopticoGraficosV2Props {
 
 const FASES_TODAS: FasesAtivas = { A: true, B: true, C: true };
 /** Altura dos gráficos no modo compacto (toggle Demanda/Tensão/FP do sinóptico). */
-const ALTURA_COMPACTA = 'h-[150px] xl:h-auto xl:flex-1 xl:min-h-0';
+// Piso de 110px no xl: abaixo disso os eixos não cabem e o SVG vaza do cartão (21/12).
+const ALTURA_COMPACTA = 'h-[150px] xl:h-auto xl:flex-1 xl:min-h-[110px]';
 // Abas do gráfico de demanda pré-carregadas em segundo plano (a aba aberta é pulada).
 const PERIODOS_PREFETCH: PeriodoFiltro[] = [{ tipo: 'dia' }, { tipo: 'mes' }, { tipo: 'ano' }];
 const SEM_DEMANDA = { pontos: [] as PontoDemanda[], dominio: undefined as Dominio | undefined };
