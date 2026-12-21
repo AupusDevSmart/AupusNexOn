@@ -1,66 +1,93 @@
 import { api } from '@/config/api';
 
-/** NEXON-25 — Configurações › Notificações: regras de quem é avisado, de quê e por qual canal. */
-export type EventoNotificacao = 'falha' | 'sem_comunicacao' | 'vencimento_acesso_morador' | 'falta_energia' | 'dj_caido';
+/** NEXON-247 — Configurações › Notificações: quem é avisado, de quais pontos de quais equipamentos e por onde. */
+export type EventoNotificacao = 'falha' | 'alerta' | 'sem_comunicacao' | 'falta_energia';
 export type CanalNotificacao = 'push' | 'email' | 'whatsapp';
 
-export interface RegraNotificacao {
+export interface ItemNotificacao {
+  equipamento_id: string;
+  /** Códigos dos pontos de alarme marcados. */
+  pontos: string[];
+}
+
+export interface EquipamentoDaNotificacao {
+  id: string;
+  nome: string | null;
+  tipo: string | null;
+  unidade: string | null;
+  planta_id: string | null;
+  planta: string | null;
+}
+
+export interface Notificacao {
   id: string;
   nome: string;
-  evento: EventoNotificacao;
-  limite_minutos: number | null;
-  antecedencia_dias: number | null;
+  ativo: boolean;
   canais: CanalNotificacao[];
   papeis: string[];
-  planta_ids: string[];
+  /** Grupos com todos os papéis marcados; `["Todos"]` quando são todos. */
+  grupos: string[];
   usuario_ids: string[];
-  ativo: boolean;
+  usuarios: { id: string; nome: string | null; rotulo_papel: string | null }[];
+  itens: ItemNotificacao[];
+  eventos: EventoNotificacao[];
+  equipamentos: EquipamentoDaNotificacao[];
   created_at: string;
   updated_at: string;
-  plantas: { id: string; nome: string | null }[];
-  usuarios: { id: string; nome: string | null; email: string | null }[];
 }
 
 /** Linha da tabela (BaseTable pede createdAt/updatedAt). */
-export type RegraNotificacaoLinha = RegraNotificacao & { createdAt: string; updatedAt: string };
+export type NotificacaoLinha = Notificacao & { createdAt: string; updatedAt: string };
 
-export interface SalvarRegraNotificacaoDto {
-  nome: string;
+export interface PontoAlarme {
+  codigo: string;
+  rotulo: string;
   evento: EventoNotificacao;
-  limite_minutos?: number | null;
-  antecedencia_dias?: number | null;
+  /** false = marcado no cadastro do equipamento, mas sem sinal ligado: nunca dispararia. */
+  disponivel: boolean;
+  motivo: 'sem_origem' | 'sem_cadastro' | null;
+}
+
+export interface EquipamentoOpcao {
+  id: string;
+  nome: string;
+  tipo: string | null;
+  unidade: string | null;
+  planta_id: string;
+  planta: string;
+  pontos: PontoAlarme[];
+}
+
+export interface DestinatariosOpcoes {
+  grupos: { id: string; rotulo: string; papeis: string[]; total: number }[];
+  pessoas: { id: string; nome: string; papel: string; rotulo_papel: string; equipamentos: number }[];
+}
+
+export interface SalvarNotificacaoDto {
+  nome: string;
+  itens: ItemNotificacao[];
   canais: CanalNotificacao[];
   papeis: string[];
-  planta_ids: string[];
   usuario_ids: string[];
   ativo: boolean;
 }
 
-export interface FiltrosRegrasNotificacao {
+export interface FiltrosNotificacoes {
   page?: number;
   limit?: number;
   search?: string;
   evento?: string;
   canal?: string;
-  plantaId?: string;
   ativo?: string;
 }
 
-export interface Destinatario {
-  id: string;
-  nome: string;
-  email: string | null;
-  telefone: string | null;
-  role: string;
+function unwrap<T>(response: { success?: boolean; data?: unknown } | undefined): T {
+  if (response?.success !== undefined && response?.data) return response.data as T;
+  return response as T;
 }
 
-function unwrap(response: { success?: boolean; data?: unknown } | undefined) {
-  if (response?.success !== undefined && response?.data) return response.data as never;
-  return response as never;
-}
-
-class RegrasNotificacaoServiceClass {
-  async getAll(params: FiltrosRegrasNotificacao = {}): Promise<{ data: RegraNotificacao[]; pagination: { total: number } }> {
+class NotificacoesServiceClass {
+  async getAll(params: FiltrosNotificacoes = {}): Promise<{ data: Notificacao[]; pagination: { total: number } }> {
     const searchParams = new URLSearchParams();
     Object.entries(params).forEach(([key, val]) => {
       if (val !== undefined && val !== '' && val !== 'all') searchParams.append(key, String(val));
@@ -69,12 +96,23 @@ class RegrasNotificacaoServiceClass {
     return unwrap(data);
   }
 
-  async create(dto: SalvarRegraNotificacaoDto): Promise<RegraNotificacao> {
+  /** Com `notificacaoId`, vêm junto os pontos já gravados nela. */
+  async equipamentos(notificacaoId?: string): Promise<EquipamentoOpcao[]> {
+    const { data } = await api.get('/regras-notificacao/opcoes/equipamentos', { params: { notificacao: notificacaoId } });
+    return unwrap<EquipamentoOpcao[]>(data) ?? [];
+  }
+
+  async destinatarios(equipamentoIds: string[]): Promise<DestinatariosOpcoes> {
+    const { data } = await api.post('/regras-notificacao/opcoes/destinatarios', { equipamento_ids: equipamentoIds });
+    return unwrap(data);
+  }
+
+  async create(dto: SalvarNotificacaoDto): Promise<Notificacao> {
     const { data } = await api.post('/regras-notificacao', dto);
     return unwrap(data);
   }
 
-  async update(id: string, dto: Partial<SalvarRegraNotificacaoDto>): Promise<RegraNotificacao> {
+  async update(id: string, dto: Partial<SalvarNotificacaoDto>): Promise<Notificacao> {
     const { data } = await api.put(`/regras-notificacao/${id.trim()}`, dto);
     return unwrap(data);
   }
@@ -82,11 +120,6 @@ class RegrasNotificacaoServiceClass {
   async remove(id: string): Promise<void> {
     await api.delete(`/regras-notificacao/${id.trim()}`);
   }
-
-  async destinatarios(id: string): Promise<{ total: number; usuarios: Destinatario[] }> {
-    const { data } = await api.get(`/regras-notificacao/${id.trim()}/destinatarios`);
-    return unwrap(data);
-  }
 }
 
-export const RegrasNotificacaoService = new RegrasNotificacaoServiceClass();
+export const NotificacoesService = new NotificacoesServiceClass();

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Loader2, Zap } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { api } from '@/config/api';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
@@ -11,7 +11,7 @@ import { formatApiError } from '@/utils/api-error';
 /**
  * Pontos que disparam a falta de energia / DJ caído de cada unidade: a entrada da TON com o
  * contato do relé de subtensão (27) e os inversores que dão a tensão. Salvo por unidade,
- * separado da regra (a mesma unidade serve a todas as regras desses eventos).
+ * separado da notificação (a mesma unidade serve a todas).
  */
 
 interface Config {
@@ -48,21 +48,13 @@ export function PontosDeteccao({ plantaIds, somenteLeitura }: { plantaIds: strin
   }, [chave]);
 
   return (
-    <div className="space-y-2 rounded-md border border-border p-3">
-      <div className="flex items-center gap-2 text-sm font-medium">
-        <Zap className="h-4 w-4" />
-        Pontos que disparam
-      </div>
-      <p className="text-xs text-muted-foreground">
-        Em cada unidade: a entrada da TON ligada no relé de subtensão (27) e os inversores que medem a tensão.
-        Vale para todas as regras de Falta de energia e Disjuntor caiu.
-      </p>
+    <div className="space-y-2">
       {!chave ? (
-        <p className="text-xs text-muted-foreground">Escolha a planta acima para ligar os pontos.</p>
+        <p className="text-xs text-muted-foreground">Escolha a planta para ver as instalações.</p>
       ) : unidades === null ? (
         <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
       ) : unidades.length === 0 ? (
-        <p className="text-xs text-muted-foreground">Nenhuma unidade nessas plantas.</p>
+        <p className="text-xs text-muted-foreground">Nenhuma instalação nesta planta.</p>
       ) : (
         <div className="space-y-3">
           {unidades.map((u) => <UnidadePontos key={u.unidade_id} u={u} somenteLeitura={somenteLeitura} />)}

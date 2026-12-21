@@ -1,23 +1,29 @@
-import { PAPEIS as PAPEIS_DO_NEXON, ROTULO_PAPEL, papelCanonico } from '@/store/papeis';
+import type { Tom } from '@/core/components/common/padrao';
 import type { CanalNotificacao, EventoNotificacao } from '@/services/regras-notificacao.services';
 
-export const EVENTOS: { value: EventoNotificacao; label: string; descricao: string }[] = [
-  { value: 'falha', label: 'Falha', descricao: 'Alarme de falha em equipamento' },
-  { value: 'sem_comunicacao', label: 'Sem comunicação', descricao: 'Equipamento sem enviar dados há mais de X minutos' },
-  { value: 'vencimento_acesso_morador', label: 'Vencimento de acesso', descricao: 'Acesso de morador perto de vencer' },
-  { value: 'falta_energia', label: 'Falta de energia', descricao: 'Rede caiu (relé de subtensão atuou) ou faltou uma fase (uma tensão normal e outra abaixo de 60%). Avisa também quando normaliza.' },
-  { value: 'dj_caido', label: 'Disjuntor caiu', descricao: 'Rede normal, mas a usina sem tensão (das 6h às 18h).' },
+export const EVENTOS: { value: EventoNotificacao; label: string; tom: Tom }[] = [
+  { value: 'falha', label: 'Falha', tom: 'perigo' },
+  { value: 'alerta', label: 'Alerta', tom: 'aviso' },
+  { value: 'sem_comunicacao', label: 'Sem comunicação', tom: 'neutro' },
+  { value: 'falta_energia', label: 'Falta de energia', tom: 'info' },
 ];
 
-export const CANAIS: { value: CanalNotificacao; label: string }[] = [
-  { value: 'push', label: 'Push no app' },
-  { value: 'email', label: 'E-mail' },
-  { value: 'whatsapp', label: 'WhatsApp' },
+export const CANAIS: { value: CanalNotificacao; label: string; curto: string }[] = [
+  { value: 'push', label: 'Push no app', curto: 'Push' },
+  { value: 'email', label: 'E-mail', curto: 'E-mail' },
+  { value: 'whatsapp', label: 'WhatsApp', curto: 'WhatsApp' },
 ];
 
-/** Papéis da spec de permissões (NEXON-20): mesma lista e rótulos do store. */
-export const PAPEIS: { value: string; label: string }[] = PAPEIS_DO_NEXON.map((p) => ({ value: p, label: ROTULO_PAPEL[p] }));
+/** Grupos de "Quem recebe" (os mesmos da API). */
+export const GRUPOS: { id: string; rotulo: string; papeis: string[] }[] = [
+  { id: 'administradores', rotulo: 'Administradores', papeis: ['admin', 'admin_conta'] },
+  { id: 'operadores', rotulo: 'Operadores', papeis: ['operador'] },
+  { id: 'proprietarios', rotulo: 'Proprietários', papeis: ['proprietario'] },
+  { id: 'analistas', rotulo: 'Analistas', papeis: ['analista_automacao', 'analista_operacao'] },
+];
 
-export const rotuloEvento = (v: string) => EVENTOS.find((e) => e.value === v)?.label ?? v;
-export const rotuloCanal = (v: string) => CANAIS.find((c) => c.value === v)?.label ?? v;
-export const rotuloPapel = (v: string) => PAPEIS.find((p) => p.value === v)?.label ?? ROTULO_PAPEL[papelCanonico(v)] ?? v;
+/** "Push · E-mail · WhatsApp", sempre na mesma ordem. */
+export const textoCanais = (canais: string[]) =>
+  CANAIS.filter((c) => canais.includes(c.value))
+    .map((c) => c.curto)
+    .join(' · ');

@@ -1,71 +1,60 @@
 import { StatusBadge } from '@/core/components/common/padrao';
 import { FilterConfig, TableColumn } from '@/types/base';
-import type { RegraNotificacao, RegraNotificacaoLinha } from '@/services/regras-notificacao.services';
-import { CANAIS, EVENTOS, rotuloCanal, rotuloEvento, rotuloPapel } from './constants';
+import type { NotificacaoLinha } from '@/services/regras-notificacao.services';
+import { CANAIS, EVENTOS, textoCanais } from './constants';
+import { resumoDestinatarios } from './selecao';
 
-function parametro(r: RegraNotificacao) {
-  if (r.evento === 'sem_comunicacao') return `há mais de ${r.limite_minutos ?? 30} min`;
-  if (r.evento === 'vencimento_acesso_morador') return `${r.antecedencia_dias ?? 7} dia(s) antes`;
-  return null;
+function Equipamentos({ n }: { n: NotificacaoLinha }) {
+  const nomes = n.equipamentos.map((e) => e.nome ?? 'Equipamento removido');
+  const plantas = [...new Set(n.equipamentos.map((e) => e.planta).filter(Boolean))];
+  if (!nomes.length) return <span className="text-sm text-muted-foreground">Nenhum</span>;
+  return (
+    <div className="flex flex-col" title={nomes.join(', ')}>
+      <span className="text-sm">{nomes.length === 1 ? nomes[0] : `${nomes.length} equipamentos`}</span>
+      <span className="text-xs text-muted-foreground">{plantas.length > 2 ? `${plantas.length} plantas` : plantas.join(', ')}</span>
+    </div>
+  );
 }
 
-function quemRecebe(r: RegraNotificacao) {
-  const partes = [
-    ...r.papeis.map(rotuloPapel),
-    ...r.usuarios.map((u) => u.nome || u.email || 'Usuário removido'),
-  ];
-  return partes.join(', ') || '—';
-}
-
-export const regrasNotificacaoColumns: TableColumn<RegraNotificacaoLinha>[] = [
+export const notificacoesColumns: TableColumn<NotificacaoLinha>[] = [
+  { key: 'nome', label: 'Notificação', render: (n) => <span className="text-sm font-medium">{n.nome}</span> },
   {
-    key: 'nome',
-    label: 'Regra',
-    render: (r) => <span className="text-sm font-medium">{r.nome}</span>,
-  },
-  {
-    key: 'evento',
-    label: 'Evento',
-    render: (r) => (
-      <div className="flex flex-col">
-        <span className="text-sm">{rotuloEvento(r.evento)}</span>
-        {parametro(r) && <span className="text-xs text-muted-foreground">{parametro(r)}</span>}
-      </div>
-    ),
-  },
-  {
-    key: 'canais',
-    label: 'Canais',
-    render: (r) => (
-      <div className="flex flex-wrap gap-1">
-        {r.canais.map((c) => (
-          <span key={c} className="text-xs px-2 py-0.5 rounded-full border border-border">
-            {rotuloCanal(c)}
-          </span>
+    key: 'eventos',
+    label: 'Eventos',
+    render: (n) => (
+      <div className="flex flex-wrap justify-end gap-1 sm:justify-start">
+        {EVENTOS.filter((e) => n.eventos.includes(e.value)).map((e) => (
+          <StatusBadge key={e.value} tom={e.tom} ponto>
+            {e.label}
+          </StatusBadge>
         ))}
       </div>
     ),
   },
+  { key: 'equipamentos', label: 'Equipamentos', render: (n) => <Equipamentos n={n} /> },
+  {
+    key: 'canais',
+    label: 'Canais',
+    hideOnTablet: true,
+    render: (n) => <span className="whitespace-nowrap text-sm text-muted-foreground">{textoCanais(n.canais)}</span>,
+  },
   {
     key: 'destinatarios',
     label: 'Quem recebe',
-    render: (r) => <span className="text-sm text-muted-foreground line-clamp-2 max-w-64">{quemRecebe(r)}</span>,
-  },
-  {
-    key: 'plantas',
-    label: 'Plantas',
-    hideOnTablet: true,
-    render: (r) => (
-      <span className="text-sm text-muted-foreground line-clamp-2 max-w-56">
-        {r.plantas.length ? r.plantas.map((p) => p.nome || p.id).join(', ') : 'Todas'}
-      </span>
-    ),
+    render: (n) => {
+      const nomes = n.usuarios.map((u) => u.nome ?? 'Usuário removido');
+      return (
+        <span className="text-sm text-muted-foreground" title={[...n.grupos, ...nomes].join(', ')}>
+          {resumoDestinatarios(n.papeis, nomes) || '—'}
+        </span>
+      );
+    },
   },
   {
     key: 'ativo',
     label: 'Status',
-    render: (r) =>
-      r.ativo ? (
+    render: (n) =>
+      n.ativo ? (
         <StatusBadge tom="sucesso" ponto>
           Ativa
         </StatusBadge>
@@ -75,8 +64,8 @@ export const regrasNotificacaoColumns: TableColumn<RegraNotificacaoLinha>[] = [
   },
 ];
 
-export const regrasNotificacaoFilters: FilterConfig[] = [
-  { key: 'search', type: 'search', placeholder: 'Buscar regra pelo nome...', className: 'lg:col-span-2' },
+export const notificacoesFilters: FilterConfig[] = [
+  { key: 'search', type: 'search', placeholder: 'Buscar notificação pelo nome...', className: 'lg:col-span-2' },
   {
     key: 'evento',
     type: 'combobox',
@@ -93,7 +82,7 @@ export const regrasNotificacaoFilters: FilterConfig[] = [
     placeholder: 'Todos os canais',
     searchPlaceholder: 'Buscar canal...',
     emptyText: 'Nenhum canal',
-    options: [{ value: 'all', label: 'Todos os canais' }, ...CANAIS],
+    options: [{ value: 'all', label: 'Todos os canais' }, ...CANAIS.map(({ value, label }) => ({ value, label }))],
   },
   {
     key: 'ativo',

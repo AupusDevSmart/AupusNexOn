@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, useMemo } from 'react';
 import { useFiltrosNaUrl } from '@/hooks/useEstadoLembrado';
 import { limiteValido, paginaValida, POR_PAGINA_PADRAO } from '@/core/components/common/base-table/BaseTable';
 import { formatApiError } from '@/utils/api-error';
-import { RegraNotificacaoLinha, RegrasNotificacaoService } from '@/services/regras-notificacao.services';
+import { NotificacaoLinha, NotificacoesService } from '@/services/regras-notificacao.services';
 
 const initialFilters = {
   search: '',
@@ -13,10 +13,10 @@ const initialFilters = {
   limit: POR_PAGINA_PADRAO,
 };
 
-export type FiltrosRegras = typeof initialFilters;
+export type FiltrosDaLista = typeof initialFilters;
 
-export function useRegrasNotificacao() {
-  const [regras, setRegras] = useState<RegraNotificacaoLinha[]>([]);
+export function useNotificacoes() {
+  const [notificacoes, setNotificacoes] = useState<NotificacaoLinha[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
@@ -27,19 +27,19 @@ export function useRegrasNotificacao() {
     [filtrosBrutos],
   );
 
-  const fetchRegras = useCallback(async () => {
+  const buscar = useCallback(async () => {
     try {
       setLoading(true);
       setErro(null);
-      const response = await RegrasNotificacaoService.getAll({
+      const response = await NotificacoesService.getAll({
         ...filters,
         search: filters.search || undefined,
       });
-      setRegras((response.data || []).map((r) => ({ ...r, createdAt: r.created_at, updatedAt: r.updated_at })));
+      setNotificacoes((response.data || []).map((r) => ({ ...r, createdAt: r.created_at, updatedAt: r.updated_at })));
       setTotal(response.pagination?.total || 0);
     } catch (error) {
       setErro(formatApiError(error));
-      setRegras([]);
+      setNotificacoes([]);
       setTotal(0);
     } finally {
       setLoading(false);
@@ -47,12 +47,12 @@ export function useRegrasNotificacao() {
   }, [filters]);
 
   useEffect(() => {
-    fetchRegras();
-  }, [fetchRegras]);
+    buscar();
+  }, [buscar]);
 
-  const updateFilters = (novos: Partial<FiltrosRegras>) => {
+  const updateFilters = (novos: Partial<FiltrosDaLista>) => {
     setFilters((prev) => ({ ...prev, ...novos, page: novos.page || 1 }));
   };
 
-  return { regras, total, loading, erro, filters, setFilters: updateFilters, refresh: fetchRegras };
+  return { notificacoes, total, loading, erro, filters, setFilters: updateFilters, refresh: buscar };
 }

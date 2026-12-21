@@ -1,5 +1,5 @@
-import { RegrasNotificacaoPage } from '@/features/notificacoes-regras/components/RegrasNotificacaoPage';
+import { NotificacoesPage } from '@/features/notificacoes-regras/components/NotificacoesPage';
 
 export default function ConfiguracoesNotificacoes() {
-  return <RegrasNotificacaoPage />;
+  return <NotificacoesPage />;
 }
