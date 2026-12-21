@@ -25,6 +25,7 @@ import {
   SalvarRegraNotificacaoDto,
 } from '@/services/regras-notificacao.services';
 import { CANAIS, EVENTOS, PAPEIS, rotuloPapel } from '../constants';
+import { PontosDeteccao } from './PontosDeteccao';
 
 type Modo = 'create' | 'edit' | 'view';
 
@@ -248,6 +249,10 @@ export function RegraNotificacaoModal({ isOpen, mode, regra, onClose, onSuccess 
             />
             <p className="text-xs text-muted-foreground">Vazio = vale para todas as plantas.</p>
           </div>
+
+          {(form.evento === 'falta_energia' || form.evento === 'dj_caido') && (
+            <PontosDeteccao plantaIds={form.planta_ids} somenteLeitura={somenteLeitura} />
+          )}
 
           <div className="space-y-2">
             <Label>Quem recebe — por papel</Label>

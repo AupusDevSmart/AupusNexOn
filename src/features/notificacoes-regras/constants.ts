@@ -5,8 +5,7 @@ export const EVENTOS: { value: EventoNotificacao; label: string; descricao: stri
   { value: 'falha', label: 'Falha', descricao: 'Alarme de falha em equipamento' },
   { value: 'sem_comunicacao', label: 'Sem comunicação', descricao: 'Equipamento sem enviar dados há mais de X minutos' },
   { value: 'vencimento_acesso_morador', label: 'Vencimento de acesso', descricao: 'Acesso de morador perto de vencer' },
-  { value: 'falta_energia', label: 'Falta de energia', descricao: 'Relé de subtensão atuou: rede caiu. Avisa também quando normaliza.' },
-  { value: 'falta_fase', label: 'Falta de fase', descricao: 'Uma fase normal e outra abaixo de 60% nos inversores. Avisa também quando normaliza.' },
+  { value: 'falta_energia', label: 'Falta de energia', descricao: 'Rede caiu (relé de subtensão atuou) ou faltou uma fase (uma tensão normal e outra abaixo de 60%). Avisa também quando normaliza.' },
   { value: 'dj_caido', label: 'Disjuntor caiu', descricao: 'Rede normal, mas a usina sem tensão (das 6h às 18h).' },
 ];
 
