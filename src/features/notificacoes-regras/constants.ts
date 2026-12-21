@@ -1,12 +1,27 @@
 import type { Tom } from '@/core/components/common/padrao';
-import type { CanalNotificacao, EventoNotificacao } from '@/services/regras-notificacao.services';
+import type { CanalNotificacao, EventoNotificacao, OrigemOperacao } from '@/services/regras-notificacao.services';
 
 export const EVENTOS: { value: EventoNotificacao; label: string; tom: Tom }[] = [
   { value: 'falha', label: 'Falha', tom: 'perigo' },
   { value: 'alerta', label: 'Alerta', tom: 'aviso' },
   { value: 'sem_comunicacao', label: 'Sem comunicação', tom: 'neutro' },
   { value: 'falta_energia', label: 'Falta de energia', tom: 'info' },
+  { value: 'comando', label: 'Operação · Comandos', tom: 'neutro' },
+  { value: 'estado', label: 'Operação · Estados', tom: 'neutro' },
 ];
+
+/** De onde vem o comando ou estado que avisa. */
+export const ORIGENS: { value: OrigemOperacao; label: string }[] = [
+  { value: 'pessoas', label: 'Pessoas' },
+  { value: 'agendamento', label: 'Agendamento' },
+  { value: 'sistema', label: 'Sistema' },
+  { value: 'painel', label: 'Painel local' },
+];
+
+export function textoOrigens(origens: string[]): string {
+  if (ORIGENS.every((o) => origens.includes(o.value))) return 'Todas';
+  return ORIGENS.filter((o) => origens.includes(o.value)).map((o) => o.label).join(', ');
+}
 
 export const CANAIS: { value: CanalNotificacao; label: string; curto: string }[] = [
   { value: 'push', label: 'Push no app', curto: 'Push' },

@@ -10,14 +10,14 @@ const api = vi.hoisted(() => ({
 vi.mock('@/services/equipamentos.services', () => ({ equipamentosApi: api }));
 
 const nativosDJ = {
-  comando: ['Abrir', 'Fechar', 'Reset da proteção'], status: ['Aberto', 'Fechado'], opcionais: [], automaticos: [], premarcar: true,
+  comando: ['Abrir', 'Fechar', 'Reset da proteção'], status: ['Aberto', 'Fechado'], opcionais: [], medicao: [], prazo_retorno_s: 30, premarcar: true,
   alarme: [
     { codigo: 'trip', nome: 'Trip', evento: 'falha', oleo: false, sem_origem: true },
-    { codigo: 'mola_descarregada', nome: 'Mola descarregada', evento: 'alerta', oleo: false, sem_origem: false },
+    { codigo: 'disjuntor_aberto', nome: 'Disjuntor com porta aberta', evento: 'alerta', oleo: false, sem_origem: false },
   ],
 };
 const nativosTR = {
-  comando: [], status: ['Ventilação forçada ligada (se houver)'], opcionais: [], automaticos: [], premarcar: true,
+  comando: [], status: ['Ventilação forçada ligada (se houver)'], opcionais: [], medicao: [], prazo_retorno_s: 30, premarcar: true,
   alarme: [
     { codigo: 'trip_temperatura', nome: 'Trip de temperatura', evento: 'falha', oleo: false },
     { codigo: 'trip_oleo', nome: 'Trip de óleo', evento: 'falha', oleo: true },
@@ -39,42 +39,62 @@ beforeEach(() => {
   api.editarCadastroUnifilar.mockResolvedValue({});
 });
 
-describe('EquipamentoCadastroModal — grupo Alarmes', () => {
-  it('cadastro novo já vem com os pontos do tipo marcados e envia o evento de cada um', async () => {
-    abrir({ initialTipoId: 'dj' });
-    await waitFor(() => expect(caixa(/^Trip/)).toBeChecked());
-    expect(caixa(/^Reset da proteção/)).toBeChecked();
-    expect(screen.getByText('Evento: Falha')).toBeInTheDocument();
-    expect(screen.getByText('Evento: Sem comunicação')).toBeInTheDocument();
-    fireEvent.click(caixa(/^Mola descarregada/));
+const escolherDJ = async () => {
+  abrir({ initialTipoId: 'dj' });
+  await waitFor(() => expect(caixa(/^Possui SCS/)).toBeEnabled());
+  fireEvent.click(caixa(/^Possui SCS/));
+};
+
+describe('EquipamentoCadastroModal — grupos de pontos (NEXON-250)', () => {
+  it('Possui SCS mostra os grupos; marcar o grupo mostra os pontos já marcados e a seta recolhe', async () => {
+    await escolherDJ();
+    expect(screen.queryByRole('checkbox', { name: /^Falta de energia/ })).toBeNull();
+    expect(caixa(/^Sem comunicação/)).toBeDisabled();
+    expect(screen.queryByRole('checkbox', { name: 'Trip' })).toBeNull();
+    fireEvent.click(caixa(/^Falha/));
+    expect(caixa(/^Trip/)).toBeChecked();
+    expect(screen.getByText('sem origem')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Recolher pontos de Falha' }));
+    expect(screen.queryByRole('checkbox', { name: /^Trip/ })).toBeNull();
+    expect(caixa(/^Falha/)).toBeChecked();
+  });
+
+  it('envia só o que ficou marcado, com o prazo do retorno', async () => {
+    await escolherDJ();
+    fireEvent.click(caixa(/^Operação · Comandos/));
+    fireEvent.click(caixa(/^Fechar/));
+    fireEvent.click(caixa(/^Falha/));
     fireEvent.click(screen.getByRole('button', { name: 'Criar e adicionar' }));
     await waitFor(() => expect(api.criarEquipamentoRapido).toHaveBeenCalled());
     expect(api.criarEquipamentoRapido.mock.calls[0][4]).toMatchObject({
-      possui_scs: true, scs_comando: true, scs_status: true, pontos_alarme: [{ nome: 'Trip', evento: 'falha' }],
+      possui_scs: true, possui_medicao: false, scs_comando: true, scs_status: false, prazo_retorno_s: 30,
+      pontos_comando: ['Abrir', 'Reset da proteção'], pontos_status: [], pontos_alarme: [{ nome: 'Trip', evento: 'falha' }],
     });
   });
 
-  it('equipamento existente abre com os alarmes desmarcados e avisa o que está sem origem', async () => {
+  it('adicionar ponto no grupo; nome repetido em outro grupo não entra', async () => {
+    await escolherDJ();
+    fireEvent.click(caixa(/^Alerta/));
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar ponto em Alerta' }));
+    const nome = screen.getByLabelText('Nome do ponto de Alerta');
+    fireEvent.change(nome, { target: { value: 'abrir' } });
+    expect(screen.getByRole('button', { name: 'Adicionar' })).toBeDisabled();
+    fireEvent.change(nome, { target: { value: 'Porta do painel' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar' }));
+    expect(caixa(/^Porta do painel/)).toBeChecked();
+  });
+
+  it('equipamento existente mantém o que tinha e abre com os grupos novos desmarcados', async () => {
     api.getCadastroUnifilar.mockResolvedValue({
-      tipo_id: 'dj', tag: 'DJ-01', possui_scs: true, scs_comando: false, scs_status: false, pontos_nativos: nativosDJ,
-      pontos_comando: [], pontos_status: [], pontos_alarme: [],
+      tipo_id: 'dj', tag: 'DJ-01', possui_scs: true, scs_comando: true, scs_status: false, pontos_nativos: nativosDJ,
+      pontos_medicao: [], pontos_comando: ['Abrir'], pontos_status: [], pontos_alarme: [], prazo_retorno_s: 30,
     });
     abrir({ mode: 'edit', equipmentId: 'e1' });
-    await waitFor(() => expect(caixa(/^Alarmes/)).not.toBeChecked());
-    fireEvent.click(caixa(/^Alarmes/));
-    expect(caixa(/^Trip/)).not.toBeChecked();
-    fireEvent.click(caixa(/^Mola descarregada/));
-    expect(screen.queryByText('sem origem')).toBeNull();
-    fireEvent.click(caixa(/^Trip/));
-    expect(screen.getByText('sem origem')).toBeInTheDocument();
-  });
-
-  it('ponto digitado só entra com o evento escolhido', async () => {
-    abrir({ initialTipoId: 'dj' });
-    await waitFor(() => expect(caixa(/^Trip/)).toBeChecked());
-    fireEvent.change(screen.getByLabelText('Nome do ponto de alarme'), { target: { value: 'Porta aberta' } });
-    const botoes = screen.getAllByRole('button', { name: 'Adicionar' });
-    expect(botoes[botoes.length - 1]).toBeDisabled();
+    await waitFor(() => expect(caixa(/^Operação · Comandos/)).toBeChecked());
+    for (const g of [/^Medição/, /^Operação · Estados/, /^Falha/, /^Alerta/]) expect(caixa(g)).not.toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(api.editarCadastroUnifilar).toHaveBeenCalled());
+    expect(api.editarCadastroUnifilar.mock.calls[0][1]).toMatchObject({ pontos_comando: ['Abrir'], pontos_alarme: [] });
   });
 
   it('trafo a seco não mostra nem envia ponto de óleo', async () => {
@@ -83,12 +103,13 @@ describe('EquipamentoCadastroModal — grupo Alarmes', () => {
       pontos_comando: [], pontos_status: [], pontos_alarme: [{ nome: 'Trip de temperatura', evento: 'falha', codigo: 'trip_temperatura' }],
     });
     abrir({ mode: 'edit', equipmentId: 'e2' });
-    await waitFor(() => expect(caixa(/^Trip de temperatura/)).toBeChecked());
+    await waitFor(() => expect(caixa(/^Falha/)).toBeChecked());
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir pontos de Falha' }));
+    expect(caixa(/^Trip de temperatura/)).toBeChecked();
     expect(screen.queryByRole('checkbox', { name: /óleo/ })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /Comandos/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
     await waitFor(() => expect(api.editarCadastroUnifilar).toHaveBeenCalled());
-    expect(api.editarCadastroUnifilar.mock.calls[0][1]).toMatchObject({
-      isolamento: 'seco', pontos_alarme: [{ nome: 'Trip de temperatura', evento: 'falha' }],
-    });
+    expect(api.editarCadastroUnifilar.mock.calls[0][1]).toMatchObject({ isolamento: 'seco', pontos_alarme: [{ nome: 'Trip de temperatura', evento: 'falha' }] });
   });
 });

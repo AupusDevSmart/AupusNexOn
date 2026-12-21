@@ -1,12 +1,13 @@
 import { api } from '@/config/api';
 
 /** NEXON-247 — Configurações › Notificações: quem é avisado, de quais pontos de quais equipamentos e por onde. */
-export type EventoNotificacao = 'falha' | 'alerta' | 'sem_comunicacao' | 'falta_energia';
+export type EventoNotificacao = 'falha' | 'alerta' | 'sem_comunicacao' | 'falta_energia' | 'comando' | 'estado';
+export type OrigemOperacao = 'pessoas' | 'agendamento' | 'sistema' | 'painel';
 export type CanalNotificacao = 'push' | 'email' | 'whatsapp';
 
 export interface ItemNotificacao {
   equipamento_id: string;
-  /** Códigos dos pontos de alarme marcados. */
+  /** Códigos dos pontos marcados. */
   pontos: string[];
 }
 
@@ -24,6 +25,8 @@ export interface Notificacao {
   nome: string;
   ativo: boolean;
   canais: CanalNotificacao[];
+  /** Só vale para Operação. */
+  origens: OrigemOperacao[];
   papeis: string[];
   /** Grupos com todos os papéis marcados; `["Todos"]` quando são todos. */
   grupos: string[];
@@ -67,6 +70,8 @@ export interface SalvarNotificacaoDto {
   nome: string;
   itens: ItemNotificacao[];
   canais: CanalNotificacao[];
+  /** Só vale para Operação. */
+  origens: OrigemOperacao[];
   papeis: string[];
   usuario_ids: string[];
   ativo: boolean;

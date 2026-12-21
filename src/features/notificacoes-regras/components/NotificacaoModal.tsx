@@ -26,8 +26,9 @@ import {
   type EquipamentoOpcao,
   type EventoNotificacao,
   type Notificacao,
+  type OrigemOperacao,
 } from '@/services/regras-notificacao.services';
-import { CANAIS, EVENTOS, textoCanais } from '../constants';
+import { CANAIS, EVENTOS, ORIGENS, textoCanais, textoOrigens } from '../constants';
 import { agruparPorPlanta, buscar, daLista, definirEvento, marcaGeral, paraLista, type Selecao } from '../selecao';
 import { EventosDoEquipamento } from './EventosDoEquipamento';
 import { QuemRecebe } from './QuemRecebe';
@@ -44,12 +45,13 @@ interface Props {
 interface Form {
   nome: string;
   canais: CanalNotificacao[];
+  origens: OrigemOperacao[];
   papeis: string[];
   usuario_ids: string[];
   ativo: boolean;
 }
 
-const VAZIO: Form = { nome: '', canais: ['push'], papeis: [], usuario_ids: [], ativo: true };
+const VAZIO: Form = { nome: '', canais: ['push'], origens: ORIGENS.map((o) => o.value), papeis: [], usuario_ids: [], ativo: true };
 
 export function NotificacaoModal({ isOpen, notificacao, onClose, onSuccess }: Props) {
   const [container, setContainer] = useState<HTMLElement | null>(null);
@@ -80,7 +82,7 @@ export function NotificacaoModal({ isOpen, notificacao, onClose, onSuccess }: Pr
     if (!isOpen) return;
     setForm(
       notificacao
-        ? { nome: notificacao.nome, canais: notificacao.canais, papeis: notificacao.papeis, usuario_ids: notificacao.usuario_ids, ativo: notificacao.ativo }
+        ? { nome: notificacao.nome, canais: notificacao.canais, origens: notificacao.origens ?? VAZIO.origens, papeis: notificacao.papeis, usuario_ids: notificacao.usuario_ids, ativo: notificacao.ativo }
         : VAZIO,
     );
     setSelecao(daLista(notificacao?.itens ?? []));
@@ -123,6 +125,7 @@ export function NotificacaoModal({ isOpen, notificacao, onClose, onSuccess }: Pr
   };
 
   const semEvento = escolhidos.find((e) => !selecao[e.id]?.length);
+  const comOperacao = escolhidos.some((e) => e.pontos.some((p) => (p.evento === 'comando' || p.evento === 'estado') && selecao[e.id]?.includes(p.codigo)));
   const falta = !form.nome.trim()
     ? 'Dê um nome para a notificação'
     : !escolhidos.length
@@ -131,9 +134,11 @@ export function NotificacaoModal({ isOpen, notificacao, onClose, onSuccess }: Pr
         ? `Escolha os eventos de ${semEvento.nome}`
         : !form.canais.length
           ? 'Escolha ao menos um canal'
-          : !form.papeis.length && !form.usuario_ids.length
-            ? 'Escolha quem recebe'
-            : null;
+          : comOperacao && !form.origens.length
+            ? 'Escolha a origem da operação'
+            : !form.papeis.length && !form.usuario_ids.length
+              ? 'Escolha quem recebe'
+              : null;
 
   const salvar = async () => {
     if (falta) {
@@ -143,7 +148,8 @@ export function NotificacaoModal({ isOpen, notificacao, onClose, onSuccess }: Pr
     setOcupado('salvando');
     try {
       const itens = paraLista(Object.fromEntries(idsEscolhidos.map((id) => [id, selecao[id]])));
-      const dto = { ...form, nome: form.nome.trim(), itens };
+      // Sem origem escolhida e sem operação: vai como todas.
+      const dto = { ...form, origens: form.origens.length ? form.origens : VAZIO.origens, nome: form.nome.trim(), itens };
       if (notificacao) await NotificacoesService.update(notificacao.id, dto);
       else await NotificacoesService.create(dto);
       toast({ title: notificacao ? 'Notificação salva' : 'Notificação criada' });
@@ -249,7 +255,7 @@ export function NotificacaoModal({ isOpen, notificacao, onClose, onSuccess }: Pr
                                   <span className="block truncate text-sm">{eq.nome}</span>
                                   <span className="block truncate text-xs text-muted-foreground">{eq.unidade ?? eq.tipo}</span>
                                   {semPontos && (
-                                    <span className="block text-xs text-muted-foreground">Sem alarme marcado. Marque em Editar equipamento, no unifilar.</span>
+                                    <span className="block text-xs text-muted-foreground">Sem ponto marcado. Marque em Editar equipamento, no unifilar.</span>
                                   )}
                                 </span>
                               </label>
@@ -310,6 +316,24 @@ export function NotificacaoModal({ isOpen, notificacao, onClose, onSuccess }: Pr
                 </Seletor>
               </div>
             </div>
+
+            {comOperacao && (
+              <div className="space-y-2">
+                <Label htmlFor="notificacao-origem">Origem da operação</Label>
+                <Seletor id="notificacao-origem" container={container} resumo={textoOrigens(form.origens) || 'Escolha a origem'} vazio={!form.origens.length}>
+                  {ORIGENS.map((o) => (
+                    <Opcao
+                      key={o.value}
+                      marcado={form.origens.includes(o.value)}
+                      onMarcar={(v) => set({ origens: v ? [...form.origens, o.value] : form.origens.filter((x) => x !== o.value) })}
+                    >
+                      {o.label}
+                    </Opcao>
+                  ))}
+                </Seletor>
+                <p className="text-xs text-muted-foreground">Comando avisa duas vezes: no envio e no retorno.</p>
+              </div>
+            )}
 
             <div className="space-y-2">
               <Label htmlFor="notificacao-quem">Quem recebe</Label>
