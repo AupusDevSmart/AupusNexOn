@@ -5,7 +5,9 @@ import { GrandezasEletricasPanel, useTemGrandezas } from "./GrandezasEletricasPa
 import { DemandaFluxoPanel } from "./DemandaFluxoPanel";
 import { AlarmesAtivosPanel } from "./AlarmesAtivosPanel";
 import { GraficoConfiguravelPanel } from "./GraficoConfiguravelPanel";
-import { useCapacidadesInstalacao } from "../hooks/useCapacidadesInstalacao";
+import { textoSemComunicacao, useCapacidadesInstalacao } from "../hooks/useCapacidadesInstalacao";
+import { PlanoContext } from "./plano";
+import { WifiOff } from "lucide-react";
 
 interface SinopticoOverviewProps {
   unidadeId: string;
@@ -66,23 +68,30 @@ const ColunaPaineis = memo(function ColunaPaineis({
   const e = entrada;
   return (
     <div className="@container order-2 flex flex-col gap-2 xl:min-h-0 xl:overflow-y-auto">
-      <div style={e(0).style} className={`${e(0).className} empty:hidden`}>
-        <KpiRow unidadeId={unidadeId} />
-      </div>
-
-      {/* Altura do conteúdo (sem esticar): o que sobra vai para o gráfico. */}
-      <div
-        style={e(1).style}
-        className={`${e(1).className} grid shrink-0 gap-2 empty:hidden ${duas ? "@[34rem]:grid-cols-2" : ""}`}
-      >
-        <GrandezasEletricasPanel unidadeId={unidadeId} />
-        <DemandaFluxoPanel unidadeId={unidadeId} />
-      </div>
+      {/* Painel de leituras: UMA superfície (status ao vivo, KPIs, fases, demanda) em vez
+          de quatro cartões; as seções se separam por linha fina. */}
+      <PlanoContext.Provider value={true}>
+        <div
+          style={e(0).style}
+          className={`${e(0).className} flex shrink-0 flex-col divide-y divide-border/70 overflow-hidden rounded-md border bg-card`}
+        >
+          <CabecalhoLeituras unidadeId={unidadeId} />
+          <div className="empty:hidden">
+            <KpiRow unidadeId={unidadeId} />
+          </div>
+          <div
+            className={`grid divide-y divide-border/70 empty:hidden ${duas ? "@[34rem]:grid-cols-2 @[34rem]:divide-x @[34rem]:divide-y-0" : ""}`}
+          >
+            <GrandezasEletricasPanel unidadeId={unidadeId} />
+            <DemandaFluxoPanel unidadeId={unidadeId} />
+          </div>
+        </div>
+      </PlanoContext.Provider>
 
       {/* Gráfico: fica com tudo o que sobra, nunca abaixo de uma altura útil.
           overflow-hidden: com os alarmes crescendo o gráfico encolhe e o SVG (eixos kV/horas)
           vazava por cima do quadro de alarmes (21/12). */}
-      <div style={e(2).style} className={`${e(2).className} flex min-h-[240px] flex-1 flex-col overflow-hidden`}>
+      <div style={e(1).style} className={`${e(1).className} flex min-h-[240px] flex-1 flex-col overflow-hidden`}>
         <GraficoConfiguravelPanel unidadeId={unidadeId} />
       </div>
 
@@ -96,3 +105,36 @@ const ColunaPaineis = memo(function ColunaPaineis({
     </div>
   );
 });
+
+/**
+ * Cabeçalho do painel de leituras: um estado só para a medição da unidade — "Ao vivo"
+ * (ponto pulsando) ou o motivo de não haver leitura. Substitui os avisos repetidos que
+ * cada bloco mostrava.
+ */
+function CabecalhoLeituras({ unidadeId }: { unidadeId: string }) {
+  const cap = useCapacidadesInstalacao(unidadeId);
+  const chave = cap.semComunicacao("medicao_entrada")
+    ? "medicao_entrada"
+    : cap.semComunicacao("grandezas_eletricas")
+      ? "grandezas_eletricas"
+      : null;
+  return (
+    <div className="flex h-9 items-center justify-between gap-2 px-3">
+      <h3 className="text-[13px] font-semibold tracking-tight text-foreground">Leituras</h3>
+      {cap.carregando ? null : chave ? (
+        <span className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+          <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          <span className="truncate">{textoSemComunicacao(cap.get(chave))}</span>
+        </span>
+      ) : (
+        <span className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+          <span className="relative flex h-2 w-2" aria-hidden>
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-60 motion-reduce:animate-none" />
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+          </span>
+          Ao vivo
+        </span>
+      )}
+    </div>
+  );
+}

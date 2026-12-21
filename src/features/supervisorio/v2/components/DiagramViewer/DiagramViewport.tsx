@@ -580,6 +580,10 @@ export const DiagramViewport: React.FC<DiagramViewportProps> = ({ children, onBa
             <filter id="unifilar-node-shadow" x="-30%" y="-30%" width="160%" height="160%">
               <feDropShadow dx="0" dy="1" stdDeviation="1.2" floodColor="#0f172a" floodOpacity="0.25" />
             </filter>
+            {/* Grade de pontos do modo visualização (papel técnico); a grade cheia é a do modo edição */}
+            <pattern id="unifilar-pontos" width={40} height={40} patternUnits="userSpaceOnUse">
+              <circle cx={20} cy={20} r={1.1} fill="currentColor" />
+            </pattern>
           </defs>
 
           {/* Fundo infinito */}
@@ -595,6 +599,18 @@ export const DiagramViewport: React.FC<DiagramViewportProps> = ({ children, onBa
               pointerEvents: 'none'
             }}
           />
+
+          {editor.mode === 'view' && (
+            <rect
+              x={viewBox.split(' ')[0]}
+              y={viewBox.split(' ')[1]}
+              width={viewBox.split(' ')[2]}
+              height={viewBox.split(' ')[3]}
+              fill="url(#unifilar-pontos)"
+              className="grid-rect text-muted-foreground/25"
+              style={{ pointerEvents: 'none' }}
+            />
+          )}
 
           {/* Grid - visível em modo edit e connecting */}
           {(editor.mode === 'edit' || editor.mode === 'connecting') && (

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Velocimetro } from "@/components/graficos/velocimetro";
+import NumberFlow from "@number-flow/react";
 import { COR } from "@/components/graficos/cores";
 import { FontesDemandaFluxoModal } from "./FontesDemandaFluxoModal";
 import { PanelCard } from "./PanelCard";
@@ -26,9 +26,9 @@ function pctDe(v: number | null, ref: number | null): number | undefined {
 }
 
 /**
- * Medidor circular (Gauge do bklit): a demanda atual no centro e o arco
- * preenchido pela % em relacao a demanda contratada. Cor da grandeza (carga
- * azul, geracao verde); quando passa de 100% (acima da contratada) fica ambar.
+ * Medidor horizontal: rótulo e valor na linha de cima, trilho com a % da contratada
+ * embaixo. Cor da grandeza; passou de 100% fica âmbar e o trilho mostra o excesso.
+ * Ocupa um terço da altura do velocímetro antigo e lê-se igual de longe.
  */
 function GaugeDemanda({
   rotulo,
@@ -45,31 +45,53 @@ function GaugeDemanda({
   cor: string;
   contratada?: string;
 }) {
-  const p = Math.min(100, Math.max(0, pct ?? 0));
-  const acimaDaContratada = (pct ?? 0) > 100;
+  const acima = (pct ?? 0) > 100;
+  // Escala do trilho: 0–100% normalmente; acima disso a escala estica e a marca da
+  // contratada fica onde está o 100%.
+  const escala = acima ? Math.min(pct ?? 100, 200) : 100;
+  const preenchido = Math.max(0, Math.min(100, ((pct ?? 0) / escala) * 100));
+  const marca = (100 / escala) * 100;
+  const corBarra = acima ? COR.consumo : cor;
 
   return (
-    <div className="flex min-w-0 flex-col items-center gap-1">
-      <span className="text-xs font-medium text-muted-foreground">
-        {rotulo}
-      </span>
-
-      <Velocimetro
-        size={112}
-        value={p}
-        totalNotches={36}
-        activeFill={acimaDaContratada ? COR.consumo : cor}
-        valor={valor}
-        unidade="kW"
-        rotulo={valor != null && pct != null ? `${Math.round(pct)}%` : undefined}
-      />
-
+    <div className="flex min-w-0 flex-col gap-1">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
+          <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: corBarra }} aria-hidden />
+          <span className="truncate">{rotulo}</span>
+        </span>
+        <span className="flex shrink-0 items-baseline gap-1">
+          <span className="text-base font-semibold leading-none tabular-nums text-foreground">
+            {valor == null ? "—" : <NumberFlow value={valor} locales="pt-BR" format={{ maximumFractionDigits: 1, minimumFractionDigits: 1 }} />}
+          </span>
+          <span className="text-[11px] text-muted-foreground">kW</span>
+          {pct != null && valor != null && (
+            <span className={`ml-1 text-[11px] font-semibold tabular-nums ${acima ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground"}`}>
+              {Math.round(pct)}%
+            </span>
+          )}
+        </span>
+      </div>
+      <div
+        className="relative h-1.5 rounded-full bg-muted"
+        role="meter"
+        aria-label={`${rotulo}: ${Math.round(pct ?? 0)}% da contratada`}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(pct ?? 0)}
+      >
+        <span
+          className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-700 ease-out motion-reduce:transition-none"
+          style={{ width: `${preenchido}%`, backgroundColor: corBarra }}
+        />
+        {acima && <span className="absolute -inset-y-0.5 w-px bg-foreground/70" style={{ left: `${marca}%` }} aria-hidden />}
+      </div>
       {aviso ? (
-        <span className="text-center text-[10px] font-medium leading-tight text-amber-700 dark:text-amber-300">{aviso}</span>
+        <span className="text-[11px] font-medium leading-tight text-amber-700 dark:text-amber-300">{aviso}</span>
       ) : (
-      <span className="text-center text-[10px] leading-tight text-muted-foreground opacity-70">
-        {contratada ? `de ${contratada} kW contratada` : "contratada —"}
-      </span>
+        <span className="text-[11px] leading-tight text-muted-foreground">
+          {contratada ? `de ${contratada} kW contratada` : "sem demanda contratada"}
+        </span>
       )}
     </div>
   );
@@ -102,12 +124,12 @@ export function DemandaFluxoPanel({ unidadeId }: DemandaFluxoPanelProps) {
   const mostraGeracao = fontesEscolhidas ? fontes.geracao.length > 0 : cap.existe("geracao");
   const mostraRede = fontesEscolhidas ? fontes.rede.length > 0 : cap.capacidades ? cap.existe("rede") : temRede;
   const n = [mostraCarga, mostraGeracao, mostraRede].filter(Boolean).length;
-  const colunas = n >= 3 ? 'grid-cols-3' : n === 2 ? 'grid-cols-2' : 'grid-cols-1';
   if (cap.carregando || n === 0) return null;
 
   return (
     <>
       <PanelCard
+        titulo="Demanda"
         className="xl:min-h-0"
         action={
           <Button
@@ -122,17 +144,16 @@ export function DemandaFluxoPanel({ unidadeId }: DemandaFluxoPanelProps) {
         }
       >
         {loading ? (
-        <div className={`grid ${colunas} gap-3`} role="status" aria-label="Carregando demanda">
+        <div className="flex flex-col gap-3" role="status" aria-label="Carregando demanda">
           {Array.from({ length: n }, (_, i) => i).map((i) => (
-            <div key={i} className="flex flex-col items-center gap-1">
-              <Skeleton className="h-2.5 w-12 rounded-sm" />
-              <Skeleton className="h-[88px] w-[88px] rounded-full" />
-              <Skeleton className="h-2 w-16 rounded-sm" />
+            <div key={i} className="flex flex-col gap-1.5">
+              <Skeleton className="h-3 w-full rounded-sm" />
+              <Skeleton className="h-1.5 w-full rounded-full" />
             </div>
           ))}
         </div>
         ) : (
-        <div className={`grid flex-1 content-center ${colunas} gap-2`}>
+        <div className="flex flex-1 flex-col justify-center gap-2.5">
           {mostraCarga && (
           <GaugeDemanda
             rotulo="Carga"
