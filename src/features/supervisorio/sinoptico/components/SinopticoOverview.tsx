@@ -1,5 +1,6 @@
-import { memo } from "react";
-import type { ReactNode } from "react";
+import { memo, useRef } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { useEstadoLembrado } from "@/hooks/useEstadoLembrado";
 import { KpiRow } from "./KpiRow";
 import { GrandezasEletricasPanel, useTemGrandezas } from "./GrandezasEletricasPanel";
 import { DemandaFluxoPanel } from "./DemandaFluxoPanel";
@@ -7,6 +8,7 @@ import { AlarmesAtivosPanel } from "./AlarmesAtivosPanel";
 import { GraficoConfiguravelPanel } from "./GraficoConfiguravelPanel";
 import { textoSemComunicacao, useCapacidadesInstalacao } from "../hooks/useCapacidadesInstalacao";
 import { PlanoContext } from "./plano";
+import { DivisoriaPaineis, LEITURAS_PADRAO, limitarLeituras } from "./DivisoriaPaineis";
 import { WifiOff } from "lucide-react";
 
 interface SinopticoOverviewProps {
@@ -26,14 +28,23 @@ interface SinopticoOverviewProps {
  * para preencher a partir de xl: com lg sobrava faixa vazia entre 1024 e 1280.
  */
 export function SinopticoOverview({ unidadeId, unidadeNome, children }: SinopticoOverviewProps) {
+  const gradeRef = useRef<HTMLDivElement>(null);
+  const [guardado, setLeituras] = useEstadoLembrado<number>("sinoptico:largura-leituras", LEITURAS_PADRAO);
+  const leituras = limitarLeituras(guardado);
   return (
     <div className="flex h-full flex-col overflow-y-auto p-1.5 sm:p-2 xl:overflow-hidden">
-      {/* Esquerda: diagrama unifilar (a maior parte da tela). Direita: coluna de leitura
-          com largura própria (36%, mínimo 400px) — antes dividia quase meio a meio. */}
-      <div className="grid grid-cols-1 gap-2 xl:min-h-0 xl:flex-1 xl:grid-cols-[minmax(0,1fr)_minmax(400px,36%)]">
+      {/* Esquerda: unifilar (mínimo 480px). Direita: Leituras, 45% por padrão (NEXON-251) e
+          ajustável na divisória; o mínimo de cada lado vale sobre a % escolhida. */}
+      <div
+        ref={gradeRef}
+        style={{ "--leituras": `${leituras}%` } as CSSProperties}
+        className="grid grid-cols-1 gap-2 xl:min-h-0 xl:flex-1 xl:grid-cols-[minmax(480px,1fr)_8px_minmax(400px,var(--leituras))] xl:gap-x-0"
+      >
         <div className="order-1 flex min-h-[60vh] overflow-hidden rounded-md border border-border bg-card animate-in fade-in-0 duration-300 xl:min-h-0">
           {children}
         </div>
+
+        <DivisoriaPaineis gradeRef={gradeRef} valor={leituras} onChange={setLeituras} />
 
         <ColunaPaineis unidadeId={unidadeId} unidadeNome={unidadeNome} />
       </div>
