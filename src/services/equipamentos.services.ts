@@ -38,6 +38,8 @@ export interface CreateEquipamentoApiData {
   mqtt_habilitado?: boolean;
   topico_mqtt?: string;
   automacao?: boolean;
+  /** NEXON-245: onde aparece. 'iot' = só na Topologia; 'ambos' = nos dois. */
+  origem?: 'unifilar' | 'iot' | 'ambos';
   tuc?: string;
   a1?: string;
   a2?: string;
@@ -100,6 +102,8 @@ export interface EquipamentoApiResponse {
   mqtt_habilitado?: boolean;
   topico_mqtt?: string;
   automacao?: boolean;
+  /** NEXON-245: onde aparece. 'iot' = só na Topologia; 'ambos' = nos dois. */
+  origem?: 'unifilar' | 'iot' | 'ambos';
   tuc?: string;
   a1?: string;
   a2?: string;
@@ -196,6 +200,8 @@ export interface EquipamentosQueryParams {
   semPlano?: boolean;
   /** Oculta PONTO e BARRAMENTO, os componentes visuais do diagrama. */
   ocultarVirtuais?: boolean;
+  /** NEXON-245: 'unifilar' esconde os da Topologia; 'topologia' traz só os dela (e os 'ambos'). */
+  origem?: 'unifilar' | 'topologia';
   mqtt_habilitado?: boolean;
   orderBy?: 'nome' | 'criticidade' | 'created_at' | 'fabricante' | 'valor_contabil';
   orderDirection?: 'asc' | 'desc';

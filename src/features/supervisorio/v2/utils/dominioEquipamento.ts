@@ -116,7 +116,10 @@ export function equipamentoApareceNoUnifilar(eq: {
   tipoEquipamento?: { codigo?: string | null } | null;
   tipo_equipamento_rel?: { codigo?: string | null } | null;
   nome?: string | null;
+  origem?: string | null;
 }): boolean {
+  // NEXON-245: a origem do cadastro manda; 'iot' é só da Topologia.
+  if (eq.origem) return eq.origem !== 'iot';
   const codigo =
     eq.tipo_equipamento_rel?.codigo ??
     eq.tipoEquipamento?.codigo ??

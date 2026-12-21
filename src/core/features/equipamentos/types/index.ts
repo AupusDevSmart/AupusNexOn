@@ -148,6 +148,9 @@ export interface Equipamento extends BaseEntity {
   // Ver tipos PontoEquipamento abaixo + service equipamento-pontos.
   automacao?: boolean;
 
+  // NEXON-245: onde aparece. 'iot' = só na Topologia; 'ambos' = nos dois.
+  origem?: 'unifilar' | 'iot' | 'ambos';
+
   // Campos MCPSE
   mcpse?: boolean;
   mcpseAtivo?: boolean;
