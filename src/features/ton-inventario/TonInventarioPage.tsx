@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatApiError } from "@/utils/api-error";
+import { ESP_FILTERS, escutarMacAposGravar, flashESP32 } from "@/features/supervisorio/components/esp-flash";
 
 /**
  * Inventário das placas TON (SN físico) + etiquetas A para a Elgin i8.
@@ -316,11 +317,24 @@ export function TonInventarioPage() {
   );
 }
 
-/** Lê o MAC pela USB (Web Serial): manda `sn` e procura o MAC no que a TON imprime. Chrome/Edge desktop. */
-async function lerMacUsb(): Promise<string> {
+/** Sem MAC na serial: a placa está sem firmware (ou com um antigo). Leva a porta para gravar o teste. */
+class SemMacError extends Error {
+  porta: any;
+  constructor(porta: any) { super("A TON não respondeu com o MAC."); this.porta = porta; }
+}
+
+/** Firmware de teste de bancada por versão da placa (imprime "[SN] mac=" no boot e no comando `sn`). */
+const BIN_TESTE: Record<"V1" | "V2", string> = { V1: "ton-teste-v2.full.bin", V2: "ton-teste-ton-v2.full.bin" };
+
+/**
+ * Lê o MAC pela USB (Web Serial): manda `sn` e procura o MAC no que a TON imprime. Chrome/Edge desktop.
+ * O seletor só lista conversores USB de ESP32 (Espressif, CP210x, CH340, FTDI, PL2303).
+ */
+async function lerMacUsb(portaPrevia?: any): Promise<string> {
   const serial = (navigator as any).serial;
   if (!serial) throw new Error("Este navegador não lê USB. Use Chrome ou Edge no computador.");
-  const porta = await serial.requestPort();
+  const porta = portaPrevia ?? await serial.requestPort({ filters: ESP_FILTERS });
+  if (porta.readable || porta.writable) await porta.close().catch(() => undefined);
   await porta.open({ baudRate: 115200 });
   const dec = new TextDecoder();
   let texto = "";
@@ -343,12 +357,12 @@ async function lerMacUsb(): Promise<string> {
       }
       if (r.done) break;
     }
-    throw new Error("A TON não respondeu com o MAC. Aperte RST na placa e tente de novo.");
   } finally {
     await leitor.cancel().catch(() => undefined);
     leitor.releaseLock();
     await porta.close().catch(() => undefined);
   }
+  throw new SemMacError(porta);
 }
 
 function CadastroDialog({ open, onOpenChange, proximo, onSalvo }: {
@@ -359,6 +373,9 @@ function CadastroDialog({ open, onOpenChange, proximo, onSalvo }: {
   const [mac, setMac] = useState("");
   const [seq, setSeq] = useState("");
   const [lendo, setLendo] = useState(false);
+  const [semMacPorta, setSemMacPorta] = useState<any>(null);
+  const [gravando, setGravando] = useState(false);
+  const [logGrav, setLogGrav] = useState("");
   const [defeito, setDefeito] = useState(false);
   const [defeitoObs, setDefeitoObs] = useState("");
   const salvar = useMutation({
@@ -369,13 +386,41 @@ function CadastroDialog({ open, onOpenChange, proximo, onSalvo }: {
     onSuccess: (t) => {
       toast.success(`Cadastrada: SN ${seq6(t.seq)} · ${t.sn_etiqueta}`);
       onSalvo(t);
-      setMac(""); setSeq(""); setDefeito(false); setDefeitoObs(""); // tipo e versão ficam: cadastro em lote
+      setMac(""); setSeq(""); setSemMacPorta(null); setLogGrav(""); setDefeito(false); setDefeitoObs(""); // tipo e versão ficam: cadastro em lote
     },
     onError: (e) => toast.error(formatApiError(e)),
   });
-  const ler = async () => {
+  const ler = async (portaPrevia?: any) => {
     setLendo(true);
-    try { setMac(await lerMacUsb()); } catch (e: any) { if (e?.name !== "NotFoundError") toast.error(e?.message ?? String(e)); } finally { setLendo(false); }
+    try {
+      setMac(await lerMacUsb(portaPrevia));
+      setSemMacPorta(null);
+    } catch (e: any) {
+      if (e instanceof SemMacError) setSemMacPorta(e.porta);
+      else if (e?.name !== "NotFoundError") toast.error(e?.message ?? String(e));
+    } finally { setLendo(false); }
+  };
+  const gravarTeste = async () => {
+    const bin = BIN_TESTE[versao];
+    if (!window.confirm(`Gravar o firmware de TESTE da ${versao} nesta TON?\n\nO que estiver gravado nela é substituído. Depois de instalada, ela recebe o firmware definitivo pelo diagrama IoT.`)) return;
+    setGravando(true); setLogGrav("Baixando o firmware de teste…");
+    try {
+      const resp = await fetch(`/iot-compile/prebuilt/${bin}`);
+      const data = await resp.json().catch(() => ({}));
+      if (!data?.firmware) throw new Error("Firmware de teste não encontrado no servidor.");
+      let portaGravada: any = null;
+      const ok = await flashESP32(data.firmware, (m) => setLogGrav(m), 0x0, (p) => { portaGravada = p; }, semMacPorta ?? undefined);
+      if (!ok) throw new Error("Falha na gravação. Segure BOOT, aperte RST, solte BOOT e tente de novo.");
+      const lido = await escutarMacAposGravar(portaGravada, (m) => setLogGrav(m));
+      if (lido) {
+        setMac(lido); setSemMacPorta(null); setLogGrav("");
+        toast.success(`Firmware de teste gravado · MAC ${lido}`);
+      } else {
+        toast.warning("Gravado, mas o MAC não apareceu. Aperte RST na placa e clique em Ler pela USB.");
+      }
+    } catch (e: any) {
+      toast.error(e?.message ?? String(e));
+    } finally { setGravando(false); }
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -413,8 +458,25 @@ function CadastroDialog({ open, onOpenChange, proximo, onSalvo }: {
             <Label htmlFor="ton-mac" className="text-xs">MAC (o do WiFi, linha [BOOT] MAC)</Label>
             <div className="flex gap-2">
               <Input id="ton-mac" className="font-mono" placeholder="28:37:2F:9D:8E:08" value={mac} onChange={(e) => setMac(e.target.value)} />
-              <Button type="button" variant="outline" onClick={ler} disabled={lendo}><Usb className="mr-2 h-4 w-4" />{lendo ? "Lendo…" : "Ler pela USB"}</Button>
+              <Button type="button" variant="outline" onClick={() => ler()} disabled={lendo || gravando}><Usb className="mr-2 h-4 w-4" />{lendo ? "Lendo…" : "Ler pela USB"}</Button>
             </div>
+            {semMacPorta && !mac && (
+              <div className="mt-2 flex flex-col gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                <p>
+                  <b>A TON não mostrou o MAC.</b> Ela deve estar sem firmware (ou com um antigo). Grave o firmware de teste da{" "}
+                  <b>{versao}</b> e o MAC é lido em seguida. Confira a versão da placa acima antes.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" onClick={gravarTeste} disabled={gravando || lendo}>
+                    {gravando ? "Gravando…" : `Gravar firmware de teste (${versao})`}
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" onClick={() => ler(semMacPorta)} disabled={gravando || lendo}>
+                    Tentar ler de novo
+                  </Button>
+                </div>
+                {logGrav && <p className="font-mono text-[11px] text-muted-foreground">{logGrav}</p>}
+              </div>
+            )}
           </div>
           <div className="flex flex-col gap-1">
             <Label htmlFor="ton-seq" className="text-xs">SN já anotado na placa (opcional)</Label>
