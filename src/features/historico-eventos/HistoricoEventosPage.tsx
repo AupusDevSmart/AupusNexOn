@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Activity, History, OctagonX, TriangleAlert, WifiOff } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { Activity, History, OctagonX, TriangleAlert, WifiOff, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Layout } from '@/components/common/Layout';
 import { TitleCard } from '@/components/common/title-card';
@@ -66,7 +67,10 @@ const colunas: TableColumn<EventoHistorico>[] = [
  * tempo, o resumo e o chamado. Recarrega sozinha a cada 30 s; "Carregar mais" segue o cursor.
  */
 export function HistoricoEventosPage() {
-  const { eventos, proximo, erro, carregandoMais, carregar, verMais } = useHistoricoEventos({ porPagina: POR_PAGINA });
+  // "Ver todos" dos modais abre a tela já filtrada pelo equipamento.
+  const [params, setParams] = useSearchParams();
+  const filtro = params.get('equipamentoId')?.trim() || undefined;
+  const { eventos, proximo, erro, carregandoMais, carregar, verMais } = useHistoricoEventos({ equipamentoId: filtro, porPagina: POR_PAGINA });
   const { resumo, erro: erroResumo } = useResumoEventos();
   // Por id do evento: a linha aberta continua aberta depois da recarga.
   const [aberto, setAberto] = useState<string | null>(null);
@@ -111,6 +115,14 @@ export function HistoricoEventosPage() {
           </KpiFaixa>
 
           <div className="flex flex-col gap-3 sm:min-h-64 sm:flex-1">
+            {filtro && (
+              <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground sm:shrink-0">
+                <span>Mostrando só <b className="text-foreground">{eventos?.[0]?.equipamento.nome ?? 'um equipamento'}</b></span>
+                <Button type="button" variant="outline" size="sm" onClick={() => setParams({}, { replace: true })}>
+                  <X className="mr-1 h-4 w-4" aria-hidden /> Ver todos os equipamentos
+                </Button>
+              </div>
+            )}
             <div className="sm:min-h-0 sm:flex-1">
               <BaseTable
                 data={eventos ?? []}

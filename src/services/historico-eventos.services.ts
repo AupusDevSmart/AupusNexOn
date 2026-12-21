@@ -27,7 +27,7 @@ export interface EventoHistorico {
   /** Início, ISO UTC. */
   em: string;
   fim_em: string | null;
-  equipamento: { id: string; nome: string; local: string | null; tipo: 'pivo' | 'disjuntor' | 'inversor' };
+  equipamento: { id: string; nome: string; local: string | null; tipo: 'pivo' | 'disjuntor' | 'inversor' | 'medidor' };
   categoria: CategoriaEvento;
   titulo: string;
   etiqueta: { texto: string; tom: TomEtiqueta } | null;

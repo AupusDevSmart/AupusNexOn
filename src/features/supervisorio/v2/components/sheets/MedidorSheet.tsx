@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
 import { api } from '@/config/api';
 import { iotApiService } from '@/services/iot.services';
 import { useGatewayDashboard } from '@/hooks/useGatewayDashboard';
-import { useGatewayTendencia } from '@/hooks/useGatewayTendencia';
 import { equipamentosDadosService } from '@/services/equipamentos-dados.service';
 import { EstadoHero, GrupoTitulo, Section, MiniChart, useDados, getPath, fmt, tsInfo } from './sheetParts';
 import {
@@ -12,6 +10,7 @@ import {
 } from './equipUi';
 import { NX, s, NxShell, type NxTone } from './nxMock';
 import { RotulosUnifilar } from './InversorSheet';
+import { HistoricoMedidor, MedidorSsu } from './MedidorSsu';
 import { ControleMedConfig, ControleMedResumo } from './ControleMed';
 import { ComposedChart } from '@/components/charts/composed-chart';
 import { LineChart } from '@/components/charts/line-chart';
@@ -36,8 +35,7 @@ import { LINHA_SO_DOMINIO } from '@/components/graficos/linhas-de-buckets';
  * Modal do Medidor da concessionária — mockup "Web — Modal do Medidor" (NEXON-5),
  * marcação, textos e medidas iguais ao HTML (estilos inline, cores do kit nxMock).
  * Duas fontes de medição, escolhidas pelo vínculo em "Vínculos → Medições":
- *  - SSU (A-966 / TON-V2): pulsos por bloco; "agora" é a parcial de 1 em 1 min,
- *    demanda e energia vêm de /equipamentos-dados/:id/gateway/dashboard e /gateway/tendencia;
+ *  - SSU (A-966 / TON-V2): corpo próprio em MedidorSsu.tsx (NEXON-246);
  *  - telemetria direta (PM M160/PD666): Pt/Qt/St em W; intervalo de 15 min, fluxo
  *    do dia e FP saem do histórico; demanda do mês e energia por posto de /custos-energia.
  * O que não tem fonte de dado (geração dos inversores, reativo excedente…) aparece com "—".
@@ -181,8 +179,6 @@ const fpDe = (d: Record<string, unknown>) => {
   const p = Number(d?.Pt), q = Number(d?.St);
   return Number.isFinite(p) && Number.isFinite(q) && q > 0 ? Math.min(1, Math.abs(p) / q) : null;
 };
-/** FP a partir de P e Q (kW/kvar). */
-const fpPQ = (p: number, q: number) => { const sv = Math.hypot(p, q); return sv > 0 ? Math.abs(p) / sv : null; };
 const hhmm = (t: number) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 const ddmm = (t: number) => new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 const n0 = (v: number | null | undefined) => fmt(v, 0);
@@ -214,8 +210,6 @@ interface LinhaMes extends Record<string, unknown> { k: string; v: number | null
 
 /** Tudo o que a tela mostra; as duas fontes (SSU e PM) preenchem este modelo. */
 interface Vista {
-  /** Acima de tudo (card do controle automático); null = nada. */
-  topo?: ReactNode;
   tone: NxTone; stLabel: string; stText: string;
   terminaEm: string; proj: number | null; contr: number | null; tol: number | null;
   kpis: Kpi[];
@@ -365,41 +359,6 @@ function FpCard({ fps }: { fps: FpRow[] }) {
   );
 }
 
-interface LogMqtt { mensagem?: string | null; severidade?: string | null; created_at?: string; regra?: { nome?: string | null } | null }
-
-/** Registros do equipamento (regras de log MQTT), no formato do mockup: DATA · evento. */
-function RegistrosMed({ equipamentoId }: { equipamentoId: string }) {
-  const [rows, setRows] = useState<LogMqtt[] | null>(null);
-  useEffect(() => {
-    let vivo = true;
-    api.get('/logs-mqtt', { params: { equipamentoId: equipamentoId.trim(), limit: 4, page: 1 } })
-      .then((r) => { if (vivo) { const d = unwrap<LogMqtt[] | { data?: LogMqtt[] }>(r); setRows(Array.isArray(d) ? d : d?.data ?? []); } })
-      .catch(() => { if (vivo) setRows([]); });
-    return () => { vivo = false; };
-  }, [equipamentoId]);
-  const logs = (rows ?? []).map((l) => {
-    const sev = String(l.severidade ?? '').toUpperCase();
-    const t = l.created_at ? new Date(l.created_at).getTime() : 0;
-    return { t, q: t ? `${ddmm(t)} ${hhmm(t)}` : '—', txt: l.mensagem ?? l.regra?.nome ?? 'Evento', w: sev === 'CRITICA' || sev === 'CRÍTICA' || sev === 'ALTA' || sev === 'MEDIA' || sev === 'MÉDIA' };
-  }).sort((a, b) => b.t - a.t).slice(0, 4);
-  return (
-    <div style={{ ...card14, overflow: 'hidden' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px' }}>
-        <span style={{ fontSize: 15, fontWeight: 800 }}>Registros</span>
-        <Link to={`/eventos?equipamentoId=${encodeURIComponent(equipamentoId.trim())}`} style={{ fontSize: 13, fontWeight: 800, textDecoration: 'none' }}>Ver todos ›</Link>
-      </div>
-      {rows == null || logs.length === 0 ? (
-        <div style={{ padding: '10px 16px', borderTop: `1px solid ${NX.linha}`, fontSize: 14, color: NX.mudo }}>{rows == null ? 'Carregando…' : 'Nenhum registro deste equipamento.'}</div>
-      ) : logs.map((l, i) => (
-        <div key={i} style={{ display: 'grid', gridTemplateColumns: '120px 1fr', gap: 12, alignItems: 'center', padding: '10px 16px', borderTop: `1px solid ${NX.linha}` }}>
-          <span style={{ fontSize: 13, color: NX.mudo, ...tab }}>{l.q}</span>
-          <span style={{ fontSize: 14, color: l.w ? AMBAR : NX.texto, ...(l.w ? { fontWeight: 700 } : {}) }}>{l.txt}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 /** Corpo da aba Operação — mesma marcação do mockup para as duas fontes. */
 function MedidorVista({ v }: { v: Vista }) {
   const { contr, tol, proj } = v;
@@ -454,7 +413,6 @@ function MedidorVista({ v }: { v: Vista }) {
   return (
     <div style={{ padding: '20px 24px 28px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
       <style>{CSS_MED}</style>
-      {v.topo}
       <div className="nxm-g2">
         <div style={{ ...card16, padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
@@ -622,7 +580,7 @@ function MedidorVista({ v }: { v: Vista }) {
         {gen && <FpCard fps={fps} />}
       </div>
 
-      <RegistrosMed equipamentoId={v.equipamentoId} />
+      <HistoricoMedidor equipamentoId={v.equipamentoId} />
     </div>
   );
 }
@@ -792,166 +750,6 @@ function MedidorPm({ equipamentoId, onStatus }: { equipamentoId: string; onStatu
   );
 }
 
-// ------------------------------------------------------------------ fonte SSU
-
-interface Bloco { t: number; c: number; i: number; h: number }
-interface MesBlocos { k: string; ini: number; fim: number; blocos: Bloco[] | null }
-
-/**
- * Blocos de 15 min (kW consumo/injeção) dos últimos n meses — /gateway/tendencia?periodo=custom.
- * intervalo=15 força blocos de 15 min em janelas de até 62 dias (API, PR #10): um pedido por
- * mês. O timestamp do bloco é o FIM da janela do medidor.
- * Carrega do mês atual para trás e vai publicando mês a mês.
- */
-function useBlocosMeses(equipamentoId: string, n = 6) {
-  const [meses, setMeses] = useState<MesBlocos[]>(() => listaMeses(n));
-  useEffect(() => {
-    let vivo = true;
-    const lista = listaMeses(n);
-    setMeses(lista);
-    const buscar = (ini: number, fim: number) => api.get(`/equipamentos-dados/${equipamentoId.trim()}/gateway/tendencia`, {
-      params: { periodo: 'custom', inicio: new Date(ini).toISOString(), fim: new Date(fim).toISOString(), intervalo: 15 },
-    })
-      .then((r) => {
-        const d = unwrap<{ intervalo_min?: number; dados?: Array<{ timestamp: string; kW_consumo: number; kW_injecao: number }> }>(r);
-        const h = (Number(d?.intervalo_min) || 15) / 60;
-        return (d?.dados ?? []).map((x) => ({ t: new Date(x.timestamp).getTime(), c: Number(x.kW_consumo) || 0, i: Number(x.kW_injecao) || 0, h }));
-      })
-      .catch(() => [] as Bloco[]);
-    void (async () => {
-      for (let k = lista.length - 1; k >= 0 && vivo; k--) {
-        const m = lista[k];
-        const bs = (await buscar(m.ini, m.fim)).sort((x, y) => x.t - y.t);
-        if (vivo) setMeses((prev) => prev.map((p, j) => (j === k ? { ...p, blocos: bs } : p)));
-      }
-    })();
-    return () => { vivo = false; };
-  }, [equipamentoId, n]);
-  return meses;
-}
-function listaMeses(n: number): MesBlocos[] {
-  const hoje = new Date();
-  return Array.from({ length: n }, (_, k) => {
-    const ini = new Date(hoje.getFullYear(), hoje.getMonth() - (n - 1 - k), 1);
-    const fim = new Date(ini.getFullYear(), ini.getMonth() + 1, 1);
-    return { k: MESES[ini.getMonth()], ini: ini.getTime(), fim: Math.min(fim.getTime(), Date.now()), blocos: null };
-  });
-}
-
-/** Energia por posto a partir dos blocos (kWh = kW × duração do bloco). */
-function energiaPorPosto(blocos: Bloco[], horarios: Horarios): Postos {
-  const acc: Postos = { Ponta: { c: 0, i: 0 }, 'Fora de ponta': { c: 0, i: 0 }, Reservado: { c: 0, i: 0 }, Total: { c: 0, i: 0 } };
-  for (const b of blocos) {
-    const p = postoEm(new Date(b.t - 60_000), horarios);
-    acc[p].c = (acc[p].c ?? 0) + b.c * b.h; acc[p].i = (acc[p].i ?? 0) + b.i * b.h;
-    acc.Total.c = (acc.Total.c ?? 0) + b.c * b.h; acc.Total.i = (acc.Total.i ?? 0) + b.i * b.h;
-  }
-  return acc;
-}
-
-/** Operação do medidor lido pela SSU (A-966 / TON-V2). */
-function MedidorSsu({ equipamentoId, onStatus, topo }: { equipamentoId: string; onStatus: (s: StatusMed) => void; topo?: ReactNode }) {
-  const { data, error } = useGatewayDashboard(equipamentoId);
-  const horarios = useHorarios(equipamentoId);
-  const [per, setPer] = useState<Per>('hoje');
-  const { data: tend, refetch } = useGatewayTendencia(equipamentoId, '24H');
-  useEffect(() => { const t = setInterval(() => void refetch(), 60_000); return () => clearInterval(t); }, [refetch]);
-  const meses = useBlocosMeses(equipamentoId);
-  const mesAtual = meses[meses.length - 1];
-
-  const agora = data?.minuto_a_minuto?.agora ?? null;
-  const serie = data?.minuto_a_minuto?.serie ?? [];
-  const intervalo = data?.minuto_a_minuto?.intervalo ?? null;
-  const snap = data?.snapshot ?? null;
-  const dia = data?.resumo_dia;
-  const mes = data?.resumo_mes;
-  const contr = data?.unidade?.demanda_carga ?? null;
-  const tol = contr != null ? contr * 1.05 : null;
-  const gen = (dia?.injecao_kwh ?? 0) > 0 || (mes?.pico_injecao?.kw ?? 0) > 0 || (agora?.kW_injecao ?? 0) > 0
-    || !!mesAtual?.blocos?.some((b) => b.i > 0);
-
-  // Fim do intervalo do medidor: "fecha em N s" contado a partir da leitura do dashboard.
-  const [fimInt, setFimInt] = useState<number | null>(null);
-  useEffect(() => {
-    setFimInt(intervalo?.fecha_em_s != null ? Math.round((Date.now() + intervalo.fecha_em_s * 1000) / 60_000) * 60_000 : null);
-  }, [intervalo]);
-  const now = Date.now();
-  const dIni = inicioDoDia(now);
-  const qIni = dIni + Math.floor((now - dIni) / Q15) * Q15;
-  const terminaEm = hhmm(fimInt ?? qIni + Q15);
-
-  const rede = agora ? agora.kW_consumo - agora.kW_injecao : null;
-  const kvar = agora ? agora.kvar_ind - agora.kvar_cap : null;
-  // Projeção: energia líquida já medida no intervalo + minuto atual mantido até o fim.
-  const noIntervalo = serie.filter((m) => new Date(m.timestamp).getTime() >= qIni);
-  const proj = intervalo && intervalo.fecha_em_s != null
-    ? (intervalo.kwh_consumo - intervalo.kwh_injecao + (rede ?? 0) * (intervalo.fecha_em_s / 3600)) / 0.25
-    : noIntervalo.length ? noIntervalo.reduce((a, m) => a + (m.kW_consumo - m.kW_injecao), 0) / noIntervalo.length : rede;
-
-  const info = tsInfo(agora?.timestamp ?? snap?.timestamp_dados ?? null);
-  let tone: NxTone = 'ok', stLabel = 'Normal', stText = 'Comunicando · TON online';
-  if (!data && !error) { tone = 'off'; stLabel = 'Carregando…'; stText = 'Buscando a última leitura'; }
-  else if (!info.online) { tone = 'off'; stLabel = 'Sem comunicação'; stText = error ?? (info.hasTs ? `Última leitura ${info.idade}` : 'Sem leitura do medidor'); }
-  else if (tol != null && proj != null && proj > tol) { tone = 'warn'; stLabel = 'Alerta'; stText = 'Projeção acima da tolerância'; }
-  // Posto informado pelo próprio medidor (TON-V2); sem ele, pela janela da concessionária.
-  const POSTO_PILL: Record<number, string> = { 1: 'Ponta', 2: 'Fora de ponta', 3: 'Reservado' };
-  const posto = (agora?.posto ? POSTO_PILL[agora.posto] : null) ?? postoEm(new Date(now), horarios);
-  useEffect(() => { onStatus({ tone, label: stLabel, posto }); }, [tone, stLabel, posto]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const fpMin = agora ? (agora.FP ?? fpPQ(rede ?? 0, kvar ?? 0)) : null;
-  const natMin = agora ? (agora.FP_natureza ?? ((kvar ?? 0) < 0 ? 'cap' : 'ind')) : null;
-  const sp = noIntervalo.reduce((a, m) => a + (m.kW_consumo - m.kW_injecao), 0);
-  const sq = noIntervalo.reduce((a, m) => a + (m.kvar_ind - m.kvar_cap), 0);
-  const fpInt = noIntervalo.length ? fpPQ(sp, sq) : null;
-  const kpis: Kpi[] = [
-    { k: 'Rede agora', v: rede != null ? `${kwTxt(Math.abs(rede))} kW` : '—', s: rede == null ? '' : `${rede < 0 ? 'injetando' : 'importando'} · média 1 min` },
-    { k: 'Reativo agora', v: kvar != null ? `${kwTxt(Math.abs(kvar))} kvar` : '—', s: kvar == null ? '' : `${kvar < 0 ? 'capacitivo' : 'indutivo'} · média 1 min` },
-    { k: 'FP último minuto', v: fpMin != null ? fmt(fpMin, 2) : '—', s: natMin == null ? '' : natMin === 'cap' ? 'capacitivo' : 'indutivo' },
-    { k: 'FP do intervalo', v: fpInt != null ? fmt(fpInt, 2) : '—', s: 'intervalo em andamento' },
-  ];
-
-  // Hoje: 96 intervalos; o bloco com timestamp T é a janela [T−15 min, T).
-  const hoje = useMemo(() => {
-    if (!tend) return null;
-    const out: Array<number | null> = Array.from({ length: 96 }, () => null);
-    for (const p of tend.dados ?? []) {
-      const i = Math.round((new Date(p.timestamp).getTime() - dIni) / Q15) - 1;
-      if (i >= 0 && i < 96) out[i] = p.kW_consumo - (gen ? p.kW_injecao : 0);
-    }
-    return out;
-  }, [tend, dIni, gen]);
-  const iAtual = Math.floor((now - dIni) / Q15);
-  const hojeComProj = hoje ? hoje.map((x, i) => (i === iAtual && proj != null ? proj : x)) : null;
-  const ciclo = useMemo(() => {
-    if (!mesAtual?.blocos) return null;
-    const out = Array.from({ length: diasNoMes(mesAtual.ini) }, () => ({ c: null as number | null, i: null as number | null }));
-    for (const b of mesAtual.blocos) {
-      const d = new Date(b.t - 60_000).getDate() - 1;
-      if (!out[d]) continue;
-      out[d] = { c: Math.max(out[d].c ?? 0, b.c), i: Math.max(out[d].i ?? 0, b.i) };
-    }
-    return out;
-  }, [mesAtual]);
-
-  const barras = meses.map((m, k) => {
-    const v = m.blocos?.length ? Math.max(...m.blocos.map((b) => b.c)) : null;
-    // Mês atual: o pico do dashboard é o mesmo cálculo do faturamento.
-    return { k: m.k, v: k === meses.length - 1 && mes?.pico_consumo ? Math.max(mes.pico_consumo.kw, v ?? 0) : v };
-  });
-  const postos = mesAtual?.blocos ? energiaPorPosto(mesAtual.blocos, horarios) : null;
-
-  return (
-    <MedidorVista v={{
-      topo, tone, stLabel, stText, terminaEm, proj, contr, tol, kpis, gen, per, setPer,
-      hoje: hojeComProj, ciclo, horarios,
-      maxMes: mes?.pico_consumo ? { kw: mes.pico_consumo.kw, t: new Date(mes.pico_consumo.timestamp).getTime() } : null,
-      meses: barras,
-      injMaxMes: mes?.pico_injecao ? { kw: mes.pico_injecao.kw, t: new Date(mes.pico_injecao.timestamp).getTime() } : null,
-      fps: fpsSemFonte(), postos, reativa: '—', excedente: '—', equipamentoId,
-    }} />
-  );
-}
-
 // ------------------------------------------------------------- Configuração
 
 function CfgRow({ t, h, v, first }: { t: string; h?: string; v: ReactNode; first?: boolean }) {
@@ -1023,20 +821,21 @@ export function MedidorSheet({ equipamentoId, nome, onClose, onConfigurarPontos 
   const idDados = fonte?.id ?? equipamentoId;
   const { dados, carregado } = useDados(fonteOk ? idDados : null);
   const g = (p: string) => getPath(dados, p);
-  // Bloco da SSU (A-966 / TON-V2): tem NSU e pulsos em data.phf — não é telemetria instantânea.
-  const ehSsu = !!dados && (g('NSU') != null || g('data.phf') != null);
+  // Telemetria direta (PM M160/PD666) tem Pt; o resto é a SSU (A-966 / TON-V2), inclusive sem leitura ainda.
+  const ehPm = !!dados && g('Pt') != null && g('NSU') == null && g('data.phf') == null;
+  const ehSsu = !ehPm;
   const [aba, setAba] = useState('op');
   const [status, setStatus] = useState<StatusMed>({ tone: 'off', label: 'Carregando…' });
-  const { res: custos } = useCustos(fonteOk ? idDados : null, 'mes');
+  const { res: custos } = useCustos(fonteOk && ehPm ? idDados : null, 'mes');
   const un = custos?.unidade;
   const tarifa = !custos ? null : custos.tarifa_fonte === 'PERSONALIZADA' ? 'tarifa personalizada' : un?.subgrupo ? `tarifa ${un.subgrupo}` : null;
-  const subtitle = ['Entrada', un?.nome ?? fonte?.nome ?? null, ehSsu ? 'SSU via TON' : 'medidor direto', tarifa].filter(Boolean).join(' · ');
+  const subtitle = ['Entrada', un?.nome ?? fonte?.nome ?? null, 'medidor direto', tarifa].filter(Boolean).join(' · ');
 
   return (
     <NxShell
-      title={nome || 'Medidor da concessionária'}
-      subtitle={subtitle}
-      right={(
+      title={ehSsu ? 'Medidor Concessionária: SSU' : nome || 'Medidor da concessionária'}
+      subtitle={ehSsu ? undefined : subtitle}
+      right={ehSsu ? undefined : (
         <>
           {status.posto && <span style={{ height: 30, padding: '0 12px', borderRadius: 15, background: NX.trilho, fontSize: 13, fontWeight: 800, display: 'flex', alignItems: 'center', whiteSpace: 'nowrap' }}>{status.posto}</span>}
           <span style={s.pill(status.tone)}><span style={s.pillDot(status.tone)} />{status.label}</span>
@@ -1053,10 +852,10 @@ export function MedidorSheet({ equipamentoId, nome, onClose, onConfigurarPontos 
         ? <>
             {onConfigurarPontos && <div style={{ padding: '20px 24px 0 24px' }}><RotulosUnifilar onConfigurar={onConfigurarPontos} /></div>}
             <MedidorConfig equipamentoId={idDados} ssuId={ehSsu ? idDados : null} />
-            <div style={{ padding: '0 24px 28px 24px' }}><ControleMedConfig medId={equipamentoId} /></div>
+            <div style={{ padding: '0 24px 28px 24px' }}><ControleMedResumo medId={equipamentoId} /><ControleMedConfig medId={equipamentoId} /></div>
           </>
         : ehSsu
-          ? <MedidorSsu equipamentoId={idDados} onStatus={setStatus} topo={<ControleMedResumo medId={equipamentoId} />} />
+          ? <MedidorSsu leituraId={idDados} equipamentoId={equipamentoId} />
           : <MedidorPm equipamentoId={idDados} onStatus={setStatus} />}
     </NxShell>
   );
