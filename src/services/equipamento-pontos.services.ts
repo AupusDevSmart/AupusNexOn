@@ -4,7 +4,7 @@
 
 import { api } from '@/config/api';
 
-export type PontoTipo = 'comando' | 'status' | 'medicao';
+export type PontoTipo = 'comando' | 'status' | 'medicao' | 'alarme';
 
 export interface EquipamentoPonto {
   id: string;

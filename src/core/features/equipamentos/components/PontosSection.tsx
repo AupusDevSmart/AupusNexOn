@@ -50,6 +50,7 @@ const TIPO_LABELS: Record<PontoTipo, string> = {
   comando: 'Comando',
   status: 'Status',
   medicao: 'Medicao',
+  alarme: 'Alarme',
 };
 
 export function PontosSection({ pontos, onChange, readOnly }: PontosSectionProps) {
@@ -171,7 +172,7 @@ export function PontosSection({ pontos, onChange, readOnly }: PontosSectionProps
               const erro = erros[idx];
               const isMedicao = ponto.tipo === 'medicao';
 
-              if (readOnly) {
+              if (readOnly || ponto.tipo === 'alarme') {
                 return (
                   <tr
                     key={ponto.id ?? `idx_${idx}`}
@@ -187,6 +188,7 @@ export function PontosSection({ pontos, onChange, readOnly }: PontosSectionProps
                     <td className="px-3 py-2 text-xs text-muted-foreground">
                       {ponto.ativo ? 'Sim' : 'Nao'}
                     </td>
+                    {!readOnly && <td />}
                   </tr>
                 );
               }
