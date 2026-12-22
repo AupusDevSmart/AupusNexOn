@@ -116,7 +116,7 @@ describe('AssistenteRaspberry', () => {
     expect(screen.getByRole('heading', { name: 'Abra o PowerShell' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Feito, próximo/ }));
     // O comando leva o jeito escolhido (cabo), para o instalador pular o que não é desse jeito.
-    expect(screen.getByText(/\$env:NEXON_MODO='cabo'; irm 'https:\/\/exemplo\/instalar\?so=windows' \| iex/)).toBeInTheDocument();
+    expect(screen.getByText(/Set-Item Env:NEXON_MODO 'cabo'; irm 'https:\/\/exemplo\/instalar\?so=windows' \| iex/)).toBeInTheDocument();
   });
 
   it('cartão no computador: 9 telas, cartão no computador antes do comando e depois a etapa Ligar', async () => {

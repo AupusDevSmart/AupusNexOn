@@ -130,6 +130,7 @@ export function sistemaDoComputador(ua = typeof navigator !== 'undefined' ? navi
 
 /** O comando do NexON com o jeito escolhido (o instalador pula o que não é desse jeito). */
 export function comandoComModo(comando: string, modo: 'cartao' | 'cabo' | 'pendrive', win: boolean): string {
-  if (win) return comando.replace('-Command "', `-Command "$env:NEXON_MODO='${modo}'; `);
+  // Sem "$env:": colado no PowerShell, o que está entre aspas duplas é trocado antes de rodar e o jeito se perdia (NEXON-252).
+  if (win) return comando.replace('-Command "', `-Command "Set-Item Env:NEXON_MODO '${modo}'; `);
   return comando.replace(/\| bash$/, `| NEXON_MODO=${modo} bash`);
 }
