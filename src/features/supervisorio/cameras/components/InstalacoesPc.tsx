@@ -13,6 +13,11 @@ import { mensagemErro } from '../utils/erros';
 
 /** Sem relato há 30 min, "em andamento" vira "parou sem avisar" (fechou o Terminal, desligou o computador). */
 const PARADO_MS = 30 * 60_000;
+/** O Raspberry instalando (passo "1/4 …") avisa a cada 30 s: 5 min calado já é problema (NEXON-252). */
+const PARADO_RASPBERRY_MS = 5 * 60_000;
+
+const doRaspberry = (i: InstalacaoPc) => i.versao === 'primeiro-boot';
+const limiteParado = (i: InstalacaoPc) => (doRaspberry(i) && /^\d\/\d /.test(i.passo ?? '') ? PARADO_RASPBERRY_MS : PARADO_MS);
 
 /**
  * Configurações › Aparelhos das câmeras (NEXON-108): instalações feitas pelo computador. O instalador manda
@@ -25,6 +30,7 @@ export function InstalacoesPc() {
     queryKey: [...chavesCameras.instalacoesPc, 'registro', aberta?.id],
     queryFn: () => CamerasService.registroInstalacao(aberta!.id),
     enabled: !!aberta,
+    refetchInterval: aberta?.estado === 'andamento' ? 15_000 : false,
   });
 
   const itens = lista.data ?? [];
@@ -47,7 +53,7 @@ export function InstalacoesPc() {
       ) : (
         <ul className="flex flex-col divide-y divide-border" aria-label="Instalações">
           {itens.map((i) => {
-            const parada = i.estado === 'andamento' && agora - Date.parse(i.updated_at) > PARADO_MS;
+            const parada = i.estado === 'andamento' && agora - Date.parse(i.updated_at) > limiteParado(i);
             return (
               <li key={i.id} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:gap-4">
                 <div className="w-36 shrink-0">
@@ -62,11 +68,11 @@ export function InstalacoesPc() {
                     </span>
                   </p>
                   <p className="truncate text-xs text-muted-foreground">
-                    {[i.sistema, i.passo ? `passo ${i.passo}` : null].filter(Boolean).join(' · ')}
+                    {[i.sistema, i.passo ? `passo ${i.passo}` : null, i.estado === 'andamento' ? `último aviso ${tempoRelativo(i.updated_at) ?? ''}` : null].filter(Boolean).join(' · ')}
                   </p>
                   {i.mensagem && <p className={i.estado === 'erro' ? 'text-sm text-destructive' : 'text-sm text-foreground'}>{i.mensagem}</p>}
                 </div>
-                {i.estado !== 'andamento' && (
+                {(i.estado !== 'andamento' || doRaspberry(i)) && (
                   <Button type="button" size="sm" variant="outline" className="h-10 shrink-0 gap-1.5 self-start sm:self-center" onClick={() => setAberta(i)}>
                     <FileText className="h-4 w-4" aria-hidden />
                     Ver registro
