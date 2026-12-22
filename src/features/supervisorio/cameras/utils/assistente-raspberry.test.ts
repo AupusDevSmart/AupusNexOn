@@ -71,7 +71,7 @@ describe('textos', () => {
       "{ curl -fsSL 'u' 2>/dev/null || wget -qO- 'u'; } | NEXON_MODO=cartao bash",
     );
     expect(comandoComModo(`powershell -ExecutionPolicy Bypass -Command "irm 'u' | iex"`, 'cabo', true)).toBe(
-      `powershell -ExecutionPolicy Bypass -Command "$env:NEXON_MODO='cabo'; irm 'u' | iex"`,
+      `powershell -ExecutionPolicy Bypass -Command "Set-Item Env:NEXON_MODO 'cabo'; irm 'u' | iex"`,
     );
   });
 });
