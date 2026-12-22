@@ -57,7 +57,7 @@ export function InstalacoesPc() {
             return (
               <li key={i.id} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:gap-4">
                 <div className="w-36 shrink-0">
-                  <Estado estado={i.estado} parada={parada} />
+                  <Estado estado={i.estado} parada={parada} raspberry={doRaspberry(i)} />
                 </div>
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <p className="truncate text-sm font-semibold">
@@ -70,6 +70,7 @@ export function InstalacoesPc() {
                   <p className="truncate text-xs text-muted-foreground">
                     {[i.sistema, i.passo ? `passo ${i.passo}` : null, i.estado === 'andamento' ? `último aviso ${tempoRelativo(i.updated_at) ?? ''}` : null].filter(Boolean).join(' · ')}
                   </p>
+                  {parada && doRaspberry(i) && <p className="text-sm text-foreground">Desligado, travado ou sem internet.</p>}
                   {i.mensagem && <p className={i.estado === 'erro' ? 'text-sm text-destructive' : 'text-sm text-foreground'}>{i.mensagem}</p>}
                 </div>
                 {(i.estado !== 'andamento' || doRaspberry(i)) && (
@@ -109,10 +110,10 @@ export function InstalacoesPc() {
   );
 }
 
-function Estado({ estado, parada }: { estado: string; parada: boolean }) {
+function Estado({ estado, parada, raspberry }: { estado: string; parada: boolean; raspberry: boolean }) {
   if (estado === 'ok') return <StatusBadge tom="sucesso">Deu certo</StatusBadge>;
   if (estado === 'erro') return <StatusBadge tom="perigo">Deu erro</StatusBadge>;
-  if (parada) return <StatusBadge tom="aviso">Parou sem avisar</StatusBadge>;
+  if (parada) return <StatusBadge tom="aviso">{raspberry ? 'Parou de responder' : 'Parou sem avisar'}</StatusBadge>;
   return (
     <StatusBadge tom="info" ponto pulsar>
       Em andamento
