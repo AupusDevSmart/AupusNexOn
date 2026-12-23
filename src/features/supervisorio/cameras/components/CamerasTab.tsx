@@ -243,9 +243,11 @@ export function CamerasTab({ unidadeId, unidadeNome }: CamerasTabProps) {
   });
 
   const marcarTodos = useMutation({
-    mutationFn: () => CamerasService.marcarTodosLidos({ unidade_id: unidadeId }),
-    onMutate: () => marcarTodosLidosNoCache(queryClient, unidadeId),
-    onSuccess: () => toast.success('Eventos marcados como vistos'),
+    // Com câmera filtrada, só os dela (o resto da usina continua não visto).
+    mutationFn: (alvo: CameraFiltro | null) =>
+      CamerasService.marcarTodosLidos({ unidade_id: unidadeId, ...(alvo && { camera_id: alvo.id }) }),
+    onMutate: (alvo) => marcarTodosLidosNoCache(queryClient, unidadeId, alvo?.id),
+    onSuccess: (_r, alvo) => toast.success(alvo ? `Eventos marcados como vistos em ${alvo.nome}` : 'Eventos marcados como vistos'),
     onError: (e) => toast.error(mensagemErro(e, 'Não foi possível marcar como vistos')),
     onSettled: () => void invalidarTudo(),
   });
@@ -265,7 +267,8 @@ export function CamerasTab({ unidadeId, unidadeNome }: CamerasTabProps) {
     onSettled: () => void invalidarTudo(),
   });
 
-  const selecionarCamera = (id: string) => escreverUrl({ camera: id, evento: null }, 'push');
+  /** Escolher a câmera (faixa ou seletor) troca o player e filtra os eventos dela; os outros filtros ficam. */
+  const selecionarCamera = (id: string) => escreverUrl({ camera: id, escopo: id, evento: null }, 'push');
 
   /**
    * Abre o evento no player (câmera do evento), marca como visto e, no celular, sobe até o player.
@@ -297,7 +300,8 @@ export function CamerasTab({ unidadeId, unidadeNome }: CamerasTabProps) {
   const eventoProximo = eventoSel ? (indiceSel >= 0 ? listaEventos[indiceSel + 1] : listaEventos[0]) ?? null : null;
 
   const verNaoVistos = () => {
-    escreverUrl({ filtro: null, naoVistos: '1' });
+    // O número do topo é da usina toda: a lista precisa mostrar todas as câmeras.
+    escreverUrl({ filtro: null, naoVistos: '1', escopo: null });
     rolarAte(eventosRef.current);
   };
 
@@ -477,12 +481,12 @@ export function CamerasTab({ unidadeId, unidadeNome }: CamerasTabProps) {
             onSomenteNaoVistos={setSomenteNaoVistos}
             cameras={camerasFiltro}
             cameraFiltro={cameraFiltroId}
-            onCameraFiltro={(id) => escreverUrl({ escopo: id })}
+            onCameraFiltro={(id) => (id ? selecionarCamera(id) : escreverUrl({ escopo: null }))}
             cameraPlayerId={cameraSel?.id ?? null}
             naoVistos={resumo.nao_lidos}
             eventoSelId={eventoSel?.id ?? null}
             onAbrirEvento={(ev) => abrirEvento(ev)}
-            onMarcarTodos={() => marcarTodos.mutate()}
+            onMarcarTodos={() => marcarTodos.mutate(camerasFiltro.find((c) => c.id === cameraFiltroId) ?? null)}
             marcandoTodos={marcarTodos.isPending}
             onMostrarMais={() => setLimite((l) => l + PAGINA)}
             urlMidia={midia.url}

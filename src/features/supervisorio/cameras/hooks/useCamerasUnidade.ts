@@ -13,7 +13,7 @@ export function useCamerasUnidade(unidadeId?: string, habilitado = true) {
     queryKey: chavesCameras.lista(unidadeId),
     queryFn: async () => {
       const lista = await CamerasService.listar(unidadeId!);
-      return [...lista].sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0) || a.nome.localeCompare(b.nome, 'pt-BR'));
+      return [...lista].sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0) || a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }));
     },
     enabled: !!unidadeId?.trim() && habilitado,
     refetchInterval: INTERVALO_CAMERAS_MS,

@@ -46,6 +46,7 @@ interface PainelEventosProps {
   onCameraFiltro: (id: string | null) => void;
   /** Câmera do player: ganha a nota "no player" no seletor. */
   cameraPlayerId?: string | null;
+  /** Não vistos da usina; com câmera filtrada a tela usa os dela. */
   naoVistos: number;
   eventoSelId: string | null;
   onAbrirEvento: (ev: CameraEvento) => void;
@@ -55,7 +56,7 @@ interface PainelEventosProps {
   urlMidia: (caminho: string | null | undefined) => string | null;
   /** Só admin: apaga os eventos marcados (a aba confirma antes). Sem ele, não há modo seleção. */
   onApagar?: (eventos: CameraEvento[]) => void;
-  /** Muda depois de apagar: limpa a seleção. */
+  /** Muda depois de apagar: limpa a seleção (trocar de câmera também limpa). */
   apagadosEm?: number;
   /** Filtro de período (dia/intervalo e faixa de hora); sem `onPeriodo` o botão não aparece. */
   periodo?: PeriodoEventos;
@@ -79,7 +80,7 @@ export const PainelEventos = forwardRef<HTMLElement, PainelEventosProps>(functio
     cameraFiltro,
     onCameraFiltro,
     cameraPlayerId = null,
-    naoVistos,
+    naoVistos: naoVistosUsina,
     eventoSelId,
     onAbrirEvento,
     onMarcarTodos,
@@ -99,13 +100,16 @@ export const PainelEventos = forwardRef<HTMLElement, PainelEventosProps>(functio
   useEffect(() => {
     setMarcados(new Set());
     setSelecionando(false);
-  }, [apagadosEm]);
+  }, [apagadosEm, cameraFiltro]);
   const grupos = useMemo(() => agruparPorDia(eventos.data?.data ?? [], (e) => e.inicio_em), [eventos.data]);
   const total = eventos.data?.pagination.total ?? 0;
   const carregados = eventos.data?.data.length ?? 0;
   const comPeriodo = temPeriodo(periodo);
   const cameraSel = cameraFiltro ? cameras.find((c) => c.id === cameraFiltro) ?? null : null;
   const comCamera = !!cameraSel;
+  const naoVistos = cameraSel ? cameraSel.naoVistos : naoVistosUsina;
+  const soCamera = comCamera && filtro === 'todas' && !somenteNaoVistos && !comPeriodo;
+  const dicaMarcar = cameraSel ? `Marcar vistos em ${cameraSel.nome}` : onApagar ? 'Marcar vistos' : 'Marcar todos como vistos';
   const comFiltro = filtro !== 'todas' || somenteNaoVistos || comPeriodo || comCamera;
   const seletorCamera = cameras.length > 1;
   const opcoesCamera = useMemo<OpcaoSeletor<string>[]>(
@@ -125,6 +129,8 @@ export const PainelEventos = forwardRef<HTMLElement, PainelEventosProps>(functio
   const resultado = contando || eventos.isError ? null : total;
 
   const lista = eventos.data?.data ?? [];
+  // Câmera nova carregando: a lista na tela ainda é da anterior ("Mostrar mais" não entra aqui).
+  const trocandoCamera = !!eventos.isPlaceholderData && !!cameraFiltro && lista.some((e) => e.camera_id !== cameraFiltro);
   const sairDaSelecao = () => {
     setSelecionando(false);
     setMarcados(new Set());
@@ -185,13 +191,13 @@ export const PainelEventos = forwardRef<HTMLElement, PainelEventosProps>(functio
             <div className="-mr-2 flex items-center gap-1">
               <button
                 type="button"
-                title={onApagar ? 'Marcar vistos' : 'Marcar todos como vistos'}
+                title={dicaMarcar}
                 className={cn(BOTAO_SECUNDARIO, 'h-10 min-w-10 px-2.5 text-sm touch:h-11')}
                 disabled={naoVistos === 0 || marcandoTodos}
                 onClick={onMarcarTodos}
               >
                 <CheckCheck className="h-[18px] w-[18px] shrink-0" aria-hidden />
-                <span className={cn(onApagar && 'lg:max-xl:sr-only')}>{onApagar ? 'Marcar vistos' : 'Marcar todos como vistos'}</span>
+                <span className={cn(onApagar && 'lg:max-xl:sr-only')}>{onApagar || cameraSel ? 'Marcar vistos' : 'Marcar todos como vistos'}</span>
               </button>
               {onApagar && (
                 <button
@@ -259,8 +265,8 @@ export const PainelEventos = forwardRef<HTMLElement, PainelEventosProps>(functio
 
         {comFiltro && (
           <div className="-mb-1 flex min-h-10 items-center justify-between gap-2 text-sm">
-            <p aria-live="polite" className="tabular-nums text-muted-foreground">
-              {resultado === null ? (eventos.isError ? '' : 'Procurando…') : textoResultado(resultado, comPeriodo)}
+            <p aria-live="polite" className="min-w-0 truncate tabular-nums text-muted-foreground">
+              {resultado === null ? (eventos.isError ? '' : 'Procurando…') : textoResultado(resultado, comPeriodo, cameraSel?.nome)}
             </p>
             {/* lista vazia já traz o botão de limpar no meio da tela */}
             {!!resultado && (
@@ -270,14 +276,15 @@ export const PainelEventos = forwardRef<HTMLElement, PainelEventosProps>(functio
                 className={cn(BOTAO_SECUNDARIO, '-mr-2 h-10 shrink-0 px-2.5 text-sm text-foreground touch:h-11')}
               >
                 <X className="h-[18px] w-[18px]" aria-hidden />
-                Limpar filtros
+                {soCamera ? 'Ver todas' : 'Limpar filtros'}
               </button>
             )}
           </div>
         )}
       </div>
 
-      <AreaRolagem className="min-h-0 flex-1">
+      {/* key: câmera ou tipo novo começa do topo da lista */}
+      <AreaRolagem key={`${cameraFiltro ?? TODAS}|${filtro}`} className="min-h-0 flex-1">
         {eventos.isPending ? (
           <div className="p-4">
             <EventosSkeleton linhas={6} />
@@ -302,7 +309,7 @@ export const PainelEventos = forwardRef<HTMLElement, PainelEventosProps>(functio
             onLimpar={limparFiltros}
           />
         ) : (
-          <div className="pb-3">
+          <div aria-busy={trocandoCamera || undefined} className={cn('pb-3 transition-opacity', trocandoCamera && 'pointer-events-none opacity-40')}>
             {grupos.map((g) => (
               <section key={g.chave || 'sem-data'} aria-label={g.rotulo}>
                 <h3 className="sticky top-0 z-10 bg-card px-4 pb-2 pt-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -313,6 +320,7 @@ export const PainelEventos = forwardRef<HTMLElement, PainelEventosProps>(functio
                     <ItemEvento
                       key={ev.id}
                       evento={ev}
+                      semCamera={comCamera}
                       selecionado={eventoSelId === ev.id}
                       miniatura={urlMidia(ev.snapshot_url)}
                       marcado={selecionando ? marcados.has(ev.id) : undefined}
@@ -338,9 +346,9 @@ export const PainelEventos = forwardRef<HTMLElement, PainelEventosProps>(functio
 
 const OPCOES_TIPO: OpcaoSeletor<FiltroEventos>[] = FILTROS_EVENTOS.map((f) => ({ valor: f.valor, rotulo: f.rotulo }));
 
-/** "12 eventos neste período" · "1 evento com esse filtro" · "Nenhum evento neste período". */
-function textoResultado(n: number, comPeriodo: boolean): string {
-  const onde = comPeriodo ? 'neste período' : 'com esse filtro';
+/** "12 eventos em Portão" · "12 eventos neste período" · "1 evento com esse filtro". */
+function textoResultado(n: number, comPeriodo: boolean, camera?: string): string {
+  const onde = camera ? `em ${camera}` : comPeriodo ? 'neste período' : 'com esse filtro';
   if (n === 0) return `Nenhum evento ${onde}`;
   return `${n} evento${n > 1 ? 's' : ''} ${onde}`;
 }
