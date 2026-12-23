@@ -309,13 +309,13 @@ describe('CamerasTab', () => {
     await usuario.click(screen.getByRole('button', { name: /^Pessoa detectada · Cabine \/ SSU · 05:12/ }));
     expect(screen.getByTestId('busca')).toHaveTextContent('?camera=cab&evento=e1');
     await usuario.click(screen.getByRole('button', { name: 'Portão — online' }));
-    expect(screen.getByTestId('busca')).toHaveTextContent(/^\?camera=por$/);
+    expect(screen.getByTestId('busca')).toHaveTextContent(/^\?camera=por&escopo=por$/);
     await usuario.click(screen.getByRole('button', { name: 'Tipo: Todos os tipos' }));
     await usuario.click(screen.getByRole('button', { name: 'Pessoas' }));
-    expect(screen.getByTestId('busca')).toHaveTextContent('?camera=por&filtro=pessoas');
+    expect(screen.getByTestId('busca')).toHaveTextContent('?camera=por&escopo=por&filtro=pessoas');
   });
 
-  it('seletor de câmera filtra a lista sem trocar o player e cabe em escopo=<id>', async () => {
+  it('seletor de câmera filtra a lista e leva o player junto', async () => {
     const usuario = userEvent.setup();
     render('/?camera=por');
     await usuario.click(screen.getByRole('button', { name: 'Câmera: Todas as câmeras' }));
@@ -324,10 +324,32 @@ describe('CamerasTab', () => {
     expect(within(opcoes).getByRole('button', { name: 'Arranjo IV3, sem sinal' })).toBeInTheDocument();
     expect(within(opcoes).getByRole('button', { name: 'Portão, no player' })).toBeInTheDocument();
     await usuario.click(within(opcoes).getByRole('button', { name: 'Cabine / SSU, 2 não vistos' }));
-    expect(screen.getByTestId('busca')).toHaveTextContent(/^\?camera=por&escopo=cab$/);
+    expect(screen.getByTestId('busca')).toHaveTextContent(/^\?camera=cab&escopo=cab$/);
     expect(screen.getByRole('button', { name: 'Câmera: Cabine / SSU' })).toBeInTheDocument();
     const player = screen.getByRole('region', { name: 'Câmera' });
-    expect(within(player).getByRole('heading', { level: 2, name: 'Portão' })).toBeInTheDocument();
+    expect(within(player).getByRole('heading', { level: 2, name: 'Cabine / SSU' })).toBeInTheDocument();
+  });
+
+  it('escolher na faixa filtra os eventos da câmera; "Marcar vistos" vale só para ela e "Ver todas" volta', async () => {
+    const usuario = userEvent.setup();
+    render();
+    await usuario.click(screen.getByRole('button', { name: /^Cabine \/ SSU — online/ }));
+    expect(screen.getByRole('button', { name: 'Câmera: Cabine / SSU' })).toBeInTheDocument();
+    // Contador da câmera (2), não o da usina (3).
+    expect(screen.getByRole('button', { name: 'Não vistos 2' })).toBeInTheDocument();
+
+    await usuario.click(screen.getByTitle('Marcar vistos em Cabine / SSU'));
+    expect(CamerasService.marcarTodosLidos).toHaveBeenCalledWith({ unidade_id: expect.any(String), camera_id: 'cab' });
+
+    await usuario.click(screen.getByRole('button', { name: 'Ver todas' }));
+    expect(screen.getByTestId('busca')).toHaveTextContent(/^\?camera=cab$/);
+    expect(screen.getByRole('button', { name: 'Câmera: Todas as câmeras' })).toBeInTheDocument();
+  });
+
+  it('não vistos do topo mostra a usina toda, mesmo com câmera filtrada', async () => {
+    render('/?camera=por&escopo=por');
+    await userEvent.click(screen.getByRole('button', { name: /^3\s*não vistos$/ }));
+    expect(screen.getByTestId('busca')).toHaveTextContent(/^\?camera=por&naoVistos=1$/);
   });
 
   it('escopo com câmera que não existe vale como todas', () => {

@@ -190,3 +190,13 @@ export function textoChamado(ev: Pick<CameraEvento, 'chamado_numero'>): string |
   if (ev.chamado_numero == null) return null;
   return `chamado CH-${String(ev.chamado_numero).padStart(4, '0')} aberto`;
 }
+
+/** `Durou 12 s` / `Durou 3 min`; `null` sem fim registrado ou com menos de 1 s. */
+export function textoDuracao(ev: Pick<CameraEvento, 'inicio_em' | 'fim_em'>): string | null {
+  if (!ev.fim_em) return null;
+  const s = Math.round((Date.parse(ev.fim_em) - Date.parse(ev.inicio_em)) / 1000);
+  if (!(s >= 1)) return null;
+  if (s < 60) return `Durou ${s} s`;
+  if (s < 3600) return `Durou ${Math.round(s / 60)} min`;
+  return `Durou ${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`;
+}

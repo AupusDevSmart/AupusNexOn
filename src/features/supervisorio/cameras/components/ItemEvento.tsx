@@ -2,7 +2,7 @@ import { Check } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
 import type { CameraEvento, TipoEvento } from '../types';
-import { corTipo, ehNaoLido, horaCurta, iconeEvento, rotuloTipo, textoChamado, tituloEvento } from '../utils/eventos';
+import { corTipo, ehNaoLido, horaCurta, iconeEvento, rotuloTipo, textoChamado, textoDuracao, tituloEvento } from '../utils/eventos';
 
 interface ItemEventoProps {
   evento: CameraEvento;
@@ -12,6 +12,8 @@ interface ItemEventoProps {
   onClick: () => void;
   /** Modo seleção (admin apagando em lote): `true/false` mostra a caixa; clique marca em vez de abrir. */
   marcado?: boolean;
+  /** Lista de uma câmera só: no lugar do nome repetido, quanto o evento durou. */
+  semCamera?: boolean;
 }
 
 /** Ponto vermelho de "não visto" (alerta sem `lido_em`). */
@@ -31,7 +33,7 @@ export function EtiquetaTipo({ tipo, className }: { tipo: TipoEvento; className?
 }
 
 /** Linha da lista de eventos: foto, tipo colorido, câmera e hora; ponto vermelho se não visto. */
-export function ItemEvento({ evento, selecionado, miniatura, onClick, marcado }: ItemEventoProps) {
+export function ItemEvento({ evento, selecionado, miniatura, onClick, marcado, semCamera }: ItemEventoProps) {
   const emSelecao = marcado !== undefined;
   const [falhou, setFalhou] = useState(false);
   useEffect(() => setFalhou(false), [miniatura]);
@@ -39,6 +41,7 @@ export function ItemEvento({ evento, selecionado, miniatura, onClick, marcado }:
   const naoLido = ehNaoLido(evento);
   const chamado = textoChamado(evento);
   const hora = horaCurta(evento.inicio_em);
+  const detalhe = (semCamera && textoDuracao(evento)) || evento.camera_nome;
 
   return (
     <li>
@@ -84,7 +87,7 @@ export function ItemEvento({ evento, selecionado, miniatura, onClick, marcado }:
             <span className="ml-auto shrink-0 text-xs font-medium tabular-nums text-muted-foreground">{hora}</span>
           </span>
           <span className="truncate text-[13px] text-[color-mix(in_srgb,var(--foreground)_90%,transparent)]">
-            {evento.camera_nome}
+            {detalhe}
             {chamado && <span className="text-muted-foreground"> · {chamado}</span>}
           </span>
         </span>
