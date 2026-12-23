@@ -20,7 +20,7 @@ export const QuadroVideo = forwardRef<HTMLDivElement, { children: ReactNode; cla
         className,
       )}
     >
-      <div ref={ref} className="relative aspect-video w-full overflow-hidden bg-black lg:w-[min(100cqw,calc(100cqh*16/9))]">
+      <div ref={ref} data-palco className="group/palco relative aspect-video w-full overflow-hidden bg-black lg:w-[min(100cqw,calc(100cqh*16/9))]">
         {children}
       </div>
     </div>

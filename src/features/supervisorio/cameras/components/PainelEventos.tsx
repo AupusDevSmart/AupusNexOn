@@ -1,5 +1,5 @@
 import { CalendarX2, Cctv, CheckCheck, ListChecks, ListFilter, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-react';
-import { forwardRef, useEffect, useMemo, useState } from 'react';
+import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { CameraEvento, FiltroEventos, Paginado } from '../types';
@@ -101,6 +101,12 @@ export const PainelEventos = forwardRef<HTMLElement, PainelEventosProps>(functio
     setMarcados(new Set());
     setSelecionando(false);
   }, [apagadosEm, cameraFiltro]);
+  // Andando pelos eventos (‹ › ou setas), a linha aberta acompanha. Só no desktop, onde a lista rola sozinha.
+  const listaRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!eventoSelId || !window.matchMedia?.('(min-width: 1024px)').matches) return;
+    listaRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest' });
+  }, [eventoSelId]);
   const grupos = useMemo(() => agruparPorDia(eventos.data?.data ?? [], (e) => e.inicio_em), [eventos.data]);
   const total = eventos.data?.pagination.total ?? 0;
   const carregados = eventos.data?.data.length ?? 0;
@@ -309,7 +315,7 @@ export const PainelEventos = forwardRef<HTMLElement, PainelEventosProps>(functio
             onLimpar={limparFiltros}
           />
         ) : (
-          <div aria-busy={trocandoCamera || undefined} className={cn('pb-3 transition-opacity', trocandoCamera && 'pointer-events-none opacity-40')}>
+          <div ref={listaRef} aria-busy={trocandoCamera || undefined} className={cn('pb-3 transition-opacity', trocandoCamera && 'pointer-events-none opacity-40')}>
             {grupos.map((g) => (
               <section key={g.chave || 'sem-data'} aria-label={g.rotulo}>
                 <h3 className="sticky top-0 z-10 bg-card px-4 pb-2 pt-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">

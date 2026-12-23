@@ -352,6 +352,94 @@ describe('CamerasTab', () => {
     expect(screen.getByTestId('busca')).toHaveTextContent(/^\?camera=por&naoVistos=1$/);
   });
 
+  describe('atalhos do teclado', () => {
+    it('setas trocam de câmera dando a volta e filtram os eventos dela', async () => {
+      const usuario = userEvent.setup();
+      render();
+      await usuario.keyboard('{ArrowRight}');
+      expect(screen.getByTestId('busca')).toHaveTextContent(/^\?camera=por&escopo=por$/);
+      await usuario.keyboard('{ArrowLeft}{ArrowLeft}');
+      expect(screen.getByTestId('busca')).toHaveTextContent(/^\?camera=iv3&escopo=iv3$/);
+      await usuario.keyboard('2');
+      expect(screen.getByTestId('busca')).toHaveTextContent(/^\?camera=por&escopo=por$/);
+    });
+
+    it('com evento aberto, ↑ ↓ andam pelos eventos; sem evento, não fazem nada', async () => {
+      const usuario = userEvent.setup();
+      render();
+      await usuario.keyboard('{ArrowDown}');
+      expect(screen.getByTestId('busca')).toBeEmptyDOMElement();
+      await usuario.click(screen.getByRole('button', { name: /05:12/ }));
+      await usuario.keyboard('{ArrowDown}');
+      expect(screen.getByTestId('busca')).toHaveTextContent('evento=e2');
+    });
+
+    it('não rouba a tecla de janela aberta', async () => {
+      const usuario = userEvent.setup();
+      render();
+      await usuario.click(screen.getByRole('button', { name: 'Desarmar' }));
+      await usuario.keyboard('{ArrowRight}');
+      expect(screen.getByTestId('busca')).toBeEmptyDOMElement();
+    });
+
+    it('setas do vídeo (toque e tela cheia) trocam de câmera', async () => {
+      render();
+      await userEvent.click(screen.getByRole('button', { name: 'Próxima câmera' }));
+      expect(screen.getByTestId('busca')).toHaveTextContent(/^\?camera=por&escopo=por$/);
+    });
+  });
+
+  describe('grade ao vivo', () => {
+    beforeEach(() => window.localStorage?.clear?.());
+
+    it('abre com várias ao vivo; marcar filtra, ampliar abre grande e Esc volta', async () => {
+      const usuario = userEvent.setup();
+      render();
+      await usuario.click(screen.getByRole('button', { name: 'Grade' }));
+      const grade = screen.getByRole('region', { name: 'Grade de câmeras' });
+      // Duas online tocando; a sem sinal não pede vídeo.
+      expect(within(grade).getAllByTestId('player')).toHaveLength(2);
+      expect(within(grade).getByText(/Sem sinal desde 05:30/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Câmera: Todas as câmeras' })).toBeInTheDocument();
+
+      await usuario.keyboard('{ArrowRight}{ArrowRight}');
+      expect(screen.getByTestId('busca')).toHaveTextContent(/^\?camera=por&escopo=por&modo=grade$/);
+      await usuario.click(within(grade).getByRole('button', { name: 'Ampliar Portão' }));
+      expect(screen.getByTestId('busca')).toHaveTextContent(/^\?camera=por&escopo=por$/);
+      await usuario.keyboard('{Escape}');
+      expect(screen.getByTestId('busca')).toHaveTextContent(/^\?camera=por&modo=grade$/);
+    });
+
+    it('a faixa põe e tira câmeras; a última não sai', async () => {
+      const usuario = userEvent.setup();
+      render('/?modo=grade');
+      const faixa = screen.getByRole('region', { name: 'Escolher câmeras da grade' });
+      await usuario.click(within(faixa).getByRole('button', { name: 'Portão — online, na grade' }));
+      expect(screen.getByText('2 de 3 câmeras')).toBeInTheDocument();
+      expect(within(faixa).getByRole('button', { name: 'Portão — online, fora da grade' })).toBeInTheDocument();
+      await usuario.click(within(faixa).getByRole('button', { name: /^Cabine/ }));
+      await usuario.click(within(faixa).getByRole('button', { name: /^Arranjo IV3/ }));
+      expect(screen.getByText('1 de 3 câmeras')).toBeInTheDocument();
+      await usuario.click(screen.getByRole('button', { name: 'Pôr todas' }));
+      expect(screen.getByText('3 de 3 câmeras')).toBeInTheDocument();
+    });
+
+    it('evento aberto na grade volta para a grade', async () => {
+      const usuario = userEvent.setup();
+      render('/?modo=grade');
+      await usuario.click(screen.getByRole('button', { name: /05:12/ }));
+      await usuario.click(screen.getByRole('button', { name: 'Voltar à grade' }));
+      expect(screen.getByRole('region', { name: 'Grade de câmeras' })).toBeInTheDocument();
+    });
+
+    it('com uma câmera só, sem grade', () => {
+      camerasMock.mockReturnValue(pronto([CAMERAS[0]]));
+      render('/?modo=grade');
+      expect(screen.queryByRole('button', { name: 'Grade' })).not.toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Câmera' })).toBeInTheDocument();
+    });
+  });
+
   it('escopo com câmera que não existe vale como todas', () => {
     render('/?escopo=sumiu');
     expect(screen.getByRole('button', { name: 'Câmera: Todas as câmeras' })).toBeInTheDocument();
@@ -412,7 +500,7 @@ describe('CamerasTab', () => {
       expect(screen.getByText('Toque na linha do tempo para ver um horário')).toBeInTheDocument();
       expect(CamerasService.pedirTrecho).not.toHaveBeenCalled();
 
-      await usuario.click(screen.getByRole('button', { name: 'Ao vivo' }));
+      await usuario.click(screen.getByRole('button', { name: 'Câmera' }));
       expect(screen.getByTestId('busca')).toBeEmptyDOMElement();
       expect(screen.getByTestId('player')).toBeInTheDocument();
     });
