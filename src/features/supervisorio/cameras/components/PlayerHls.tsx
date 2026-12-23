@@ -17,6 +17,8 @@ interface PlayerHlsProps {
   cameraNome?: string;
   /** Última foto da câmera: aparece enquanto o vídeo conecta (a tela não fica preta). */
   capa?: string | null;
+  /** Quadro pequeno da grade: no toque, sem o botão de salvar foto por cima do vídeo. */
+  compacto?: boolean;
   className?: string;
 }
 
@@ -26,7 +28,7 @@ interface PlayerHlsProps {
  * Estados: "Conectando…" (aguardando o agente publicar), "Sem sinal" (offline) e
  * erro do hls com "Tentar de novo". Ao desmontar, destrói o hls e solta o <video>.
  */
-export function PlayerHls({ cameraId, cameraNome, capa, className }: PlayerHlsProps) {
+export function PlayerHls({ cameraId, cameraNome, capa, compacto, className }: PlayerHlsProps) {
   const hlsRef = useRef<Hls | null>(null);
   const [atrasado, setAtrasado] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -211,7 +213,10 @@ export function PlayerHls({ cameraId, cameraNome, capa, className }: PlayerHlsPr
             onClick={salvarFoto}
             aria-label="Salvar foto deste momento"
             title="Salvar foto deste momento"
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white opacity-0 backdrop-blur transition-opacity focus-visible:opacity-100 group-hover:opacity-100 touch:h-10 touch:w-10 touch:opacity-100"
+            className={cn(
+              'flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white opacity-0 backdrop-blur transition-opacity focus-visible:opacity-100 group-hover:opacity-100',
+              compacto ? 'touch:hidden' : 'touch:h-10 touch:w-10 touch:opacity-100',
+            )}
           >
             <ImageDown className="h-4 w-4" aria-hidden />
           </button>

@@ -1,4 +1,4 @@
-import { Camera as CameraIcon, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Camera as CameraIcon, Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { cn } from '@/lib/utils';
 import type { Camera } from '../types';
@@ -10,6 +10,8 @@ interface GradeCamerasProps {
   cameras: Camera[];
   selecionadaId: string | null;
   onSelecionar: (id: string) => void;
+  /** Montando a grade: a faixa vira a escolha de quem entra (`onSelecionar` põe ou tira). */
+  naGrade?: string[];
   /** Aplica origem da API + token de mídia ao caminho da miniatura. */
   urlMidia: (caminho: string | null | undefined) => string | null;
   className?: string;
@@ -22,9 +24,10 @@ const TECLAS_PROXIMA = new Set(['ArrowRight', 'ArrowDown']);
  * Faixa de miniaturas para trocar a câmera do player (NEXON-108): uma linha só, com
  * rolagem lateral, em qualquer tela. Altura fixa para o player ficar com o resto no
  * desktop; com 10, 20, 30 câmeras a faixa rola e, no desktop, ganha setas nas pontas.
- * Setas do teclado andam entre as câmeras; Enter/espaço escolhe.
+ * As setas do teclado trocam a câmera (a aba cuida); montando a grade, andam pela faixa
+ * e Enter/espaço põe ou tira.
  */
-export function GradeCameras({ cameras, selecionadaId, onSelecionar, urlMidia, className }: GradeCamerasProps) {
+export function GradeCameras({ cameras, selecionadaId, onSelecionar, naGrade, urlMidia, className }: GradeCamerasProps) {
   const listaRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const [pontas, setPontas] = useState({ inicio: false, fim: false });
@@ -51,11 +54,15 @@ export function GradeCameras({ cameras, selecionadaId, onSelecionar, urlMidia, c
     };
   }, [medir, cameras.length]);
 
-  // Câmera escolhida fora da tela (F5, link, clique num evento): traz para a faixa.
+  const montando = !!naGrade;
+  // Câmera escolhida fora da tela (F5, link, seta, clique num evento): traz para a faixa. Se o
+  // foco estava na faixa, vai junto com a escolhida.
   useEffect(() => {
+    if (montando) return;
     const alvo = listaRef.current?.querySelector<HTMLElement>('button[aria-pressed="true"]');
     alvo?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-  }, [selecionadaId]);
+    if (alvo && listaRef.current?.contains(document.activeElement)) alvo.focus({ preventScroll: true });
+  }, [selecionadaId, montando]);
 
   const mover = (e: KeyboardEvent<HTMLDivElement>) => {
     const delta = TECLAS_ANTERIOR.has(e.key) ? -1 : TECLAS_PROXIMA.has(e.key) ? 1 : 0;
@@ -77,14 +84,15 @@ export function GradeCameras({ cameras, selecionadaId, onSelecionar, urlMidia, c
   };
 
   return (
-    <section aria-label="Câmeras da usina" className={cn('relative min-w-0 shrink-0', className)}>
+    <section aria-label={montando ? 'Escolher câmeras da grade' : 'Câmeras da usina'} className={cn('relative min-w-0 shrink-0', className)}>
       <AreaRolagem ref={viewportRef} orientacao="ambas">
-        <div ref={listaRef} onKeyDown={mover} className="flex gap-2.5 p-1 pb-3.5">
+        <div ref={listaRef} onKeyDown={montando ? mover : undefined} className="flex gap-2.5 p-1 pb-3.5">
           {cameras.map((c) => (
             <TileCamera
               key={c.id}
               camera={c}
-              selecionada={c.id === selecionadaId}
+              selecionada={naGrade ? naGrade.includes(c.id) : c.id === selecionadaId}
+              montando={montando}
               onSelecionar={() => onSelecionar(c.id)}
               src={miniaturaComVersao(urlMidia(c.miniatura_url), c.miniatura_em)}
             />
@@ -120,11 +128,13 @@ function SetaFaixa({ lado, onClick }: { lado: 'esquerda' | 'direita'; onClick: (
 function TileCamera({
   camera,
   selecionada,
+  montando,
   onSelecionar,
   src,
 }: {
   camera: Camera;
   selecionada: boolean;
+  montando: boolean;
   onSelecionar: () => void;
   src: string | null;
 }) {
@@ -134,6 +144,7 @@ function TileCamera({
   const offline = camera.status === 'offline';
   const alerta = camera.nao_lidos > 0;
   const situacao = offline ? 'sem sinal' : 'online';
+  const grade = montando ? (selecionada ? ', na grade' : ', fora da grade') : '';
   const avisos = alerta ? `, ${camera.nao_lidos} ${camera.nao_lidos === 1 ? 'evento não visto' : 'eventos não vistos'}` : '';
 
   return (
@@ -141,11 +152,11 @@ function TileCamera({
       type="button"
       data-camera
       onClick={onSelecionar}
-      aria-label={`${camera.nome} — ${situacao}${avisos}`}
+      aria-label={`${camera.nome} — ${situacao}${grade}${avisos}`}
       aria-pressed={selecionada}
       className={cn(
         'relative block aspect-video w-44 shrink-0 overflow-hidden rounded-lg border-2 bg-zinc-900 text-left transition-[border-color,opacity] [@media(min-height:900px)]:lg:w-52',
-        selecionada ? 'border-nexon-verde' : 'border-transparent opacity-90 mouse:hover:border-[color-mix(in_srgb,var(--nx-verde)_50%,transparent)] mouse:hover:opacity-100',
+        selecionada ? 'border-nexon-verde' : montando ? 'border-transparent opacity-60 mouse:hover:opacity-100' : 'border-transparent opacity-90 mouse:hover:border-[color-mix(in_srgb,var(--nx-verde)_50%,transparent)] mouse:hover:opacity-100',
         FOCO,
       )}
     >
@@ -164,6 +175,11 @@ function TileCamera({
       )}
       {offline && (
         <span className="absolute inset-x-0 top-0 flex h-[calc(100%-2rem)] items-center justify-center text-xs font-medium text-white/75">Sem sinal</span>
+      )}
+      {montando && selecionada && (
+        <span aria-hidden className="absolute left-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-nexon-verde text-nexon-azul">
+          <Check className="h-4 w-4" strokeWidth={3} />
+        </span>
       )}
       {alerta && (
         <span className="absolute right-1.5 top-1.5 flex h-6 min-w-6 items-center justify-center rounded-full bg-red-500 px-1.5 text-xs font-semibold text-white tabular-nums">

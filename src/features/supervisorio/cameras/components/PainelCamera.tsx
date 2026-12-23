@@ -1,4 +1,4 @@
-import { Camera as CameraIcon, ChevronDown, ChevronUp, Download, Image as ImageIcon, Loader2, Maximize, Radio, Trash2, Video, VideoOff, type LucideIcon } from 'lucide-react';
+import { Camera as CameraIcon, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, Image as ImageIcon, Loader2, Maximize, Radio, Trash2, Video, VideoOff, type LucideIcon } from 'lucide-react';
 import { forwardRef, useEffect, useRef, useState, type ReactNode } from 'react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -6,11 +6,13 @@ import { cn } from '@/lib/utils';
 import type { Camera, CameraEvento } from '../types';
 import { miniaturaComVersao, paraBaixar } from '../utils/midia';
 import { carimboDataHora, diaHoraCurta, horaCurta, textoChamado, tituloEvento } from '../utils/eventos';
-import { BOTAO_PRIMARIO, FOCO, ITEM_ATIVO } from './estilo-filtro';
+import { alternarTelaCheia } from '../utils/tela-cheia';
+import { BOTAO_PRIMARIO } from './estilo-filtro';
 import { EtiquetaTipo } from './ItemEvento';
 import { PlayerHls } from './PlayerHls';
 import { PlayerVideo } from './PlayerVideo';
 import { QuadroVideo } from './QuadroVideo';
+import { SeletorModo, type ModoPlayer } from './SeletorModo';
 
 interface PainelCameraProps {
   camera: Camera | null;
@@ -24,16 +26,20 @@ interface PainelCameraProps {
   podeComandar: boolean;
   onFoto: () => void;
   fotoPendente: boolean;
-  /** NEXON-108: "Ao vivo | Histórico". Sem `onModo` o seletor não aparece. */
+  /** "Câmera | Grade | Histórico": só os modos que a câmera e a usina têm. */
   modo?: ModoPlayer;
+  modos?: ModoPlayer[];
   onModo?: (modo: ModoPlayer) => void;
+  /** Câmera vizinha na faixa; sem eles (uma câmera só) as setas do vídeo não aparecem. */
+  onCameraAnterior?: () => void;
+  onCameraProxima?: () => void;
+  /** Para onde o evento volta ao fechar. */
+  rotuloVoltar?: string;
   /** Vídeo + linha do tempo do histórico (no lugar do ao vivo quando `modo = historico`). */
   historico?: ReactNode;
   /** Só admin: apaga o evento aberto (a aba confirma antes). */
   onApagarEvento?: (evento: CameraEvento) => void;
 }
-
-export type ModoPlayer = 'aovivo' | 'historico';
 
 /**
  * Player principal: ao vivo da câmera escolhida ou a gravação do evento aberto.
@@ -52,7 +58,11 @@ export const PainelCamera = forwardRef<HTMLElement, PainelCameraProps>(function 
     onFoto,
     fotoPendente,
     modo = 'aovivo',
+    modos = [],
     onModo,
+    onCameraAnterior,
+    onCameraProxima,
+    rotuloVoltar = 'Voltar ao vivo',
     historico,
     onApagarEvento,
   },
@@ -72,22 +82,6 @@ export const PainelCamera = forwardRef<HTMLElement, PainelCameraProps>(function 
     const id = window.setInterval(() => setAgora(new Date()), 1000);
     return () => window.clearInterval(id);
   }, [aoVivo]);
-
-  const telaCheia = () => {
-    const el = quadroRef.current;
-    if (!el) return;
-    if (document.fullscreenElement) {
-      void document.exitFullscreen();
-      return;
-    }
-    if (el.requestFullscreen) {
-      void el.requestFullscreen();
-      return;
-    }
-    // iPhone: só o <video> entra em tela cheia.
-    const video = el.querySelector('video') as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
-    video?.webkitEnterFullscreen?.();
-  };
 
   if (!camera) {
     return (
@@ -124,7 +118,7 @@ export const PainelCamera = forwardRef<HTMLElement, PainelCameraProps>(function 
         </div>
 
         <div role="group" aria-label="Controles da câmera" className="flex shrink-0 items-center gap-1">
-          {!evento && onModo && <SeletorModo modo={emHistorico ? 'historico' : 'aovivo'} onModo={onModo} />}
+          {!evento && onModo && <SeletorModo modo={emHistorico ? 'historico' : 'aovivo'} modos={modos} onModo={onModo} />}
           {evento ? (
             <>
               <BotaoIcone rotulo="Evento mais novo" icone={ChevronUp} onClick={onEventoAnterior} desabilitado={!onEventoAnterior} />
@@ -133,7 +127,7 @@ export const PainelCamera = forwardRef<HTMLElement, PainelCameraProps>(function 
               {onApagarEvento && <BotaoIcone rotulo="Apagar evento" icone={Trash2} onClick={() => onApagarEvento(evento)} perigo />}
               <button type="button" className={cn(BOTAO_PRIMARIO, 'ml-1 h-9 px-3.5 text-sm touch:h-11')} onClick={onVoltarAoVivo}>
                 <Radio className="h-4 w-4" aria-hidden />
-                Voltar ao vivo
+                {rotuloVoltar}
               </button>
             </>
           ) : (
@@ -142,7 +136,7 @@ export const PainelCamera = forwardRef<HTMLElement, PainelCameraProps>(function 
               <BotaoIcone rotulo="Tirar foto agora" icone={CameraIcon} onClick={onFoto} ocupado={fotoPendente} desabilitado={offline} />
             )
           )}
-          {!emHistorico && !evento && <BotaoIcone rotulo="Tela cheia" icone={Maximize} onClick={telaCheia} />}
+          {!emHistorico && !evento && <BotaoIcone rotulo="Tela cheia" icone={Maximize} onClick={() => alternarTelaCheia(quadroRef.current)} />}
         </div>
       </div>
 
@@ -160,8 +154,14 @@ export const PainelCamera = forwardRef<HTMLElement, PainelCameraProps>(function 
         ) : (
           <PlayerHls cameraId={camera.id} cameraNome={camera.nome} capa={miniaturaComVersao(urlMidia(camera.miniatura_url), camera.miniatura_em)} />
         )}
-        {aoVivo && (
-          <span className="pointer-events-none absolute bottom-2 left-3 text-xs tabular-nums text-white/70">{carimboDataHora(agora)}</span>
+        {!evento && onCameraAnterior && <SetaCamera lado="esquerda" onClick={onCameraAnterior} />}
+        {!evento && onCameraProxima && <SetaCamera lado="direita" onClick={onCameraProxima} />}
+        {!evento && (
+          <span className="pointer-events-none absolute bottom-2 left-3 text-xs tabular-nums text-white/70">
+            {/* em tela cheia o cabeçalho some: o nome vai junto da hora */}
+            <span className="mr-2 hidden text-sm font-semibold text-white [:fullscreen_&]:inline">{camera.nome}</span>
+            {aoVivo && carimboDataHora(agora)}
+          </span>
         )}
       </QuadroVideo>
       )}
@@ -169,30 +169,22 @@ export const PainelCamera = forwardRef<HTMLElement, PainelCameraProps>(function 
   );
 });
 
-/** "Ao vivo | Histórico" (segmentado, dois botões com aria-pressed). */
-function SeletorModo({ modo, onModo }: { modo: ModoPlayer; onModo: (m: ModoPlayer) => void }) {
-  const opcoes: { valor: ModoPlayer; rotulo: string }[] = [
-    { valor: 'aovivo', rotulo: 'Ao vivo' },
-    { valor: 'historico', rotulo: 'Histórico' },
-  ];
+/** ‹ › por cima do vídeo: aparece com o mouse, fica sempre à vista no toque. */
+function SetaCamera({ lado, onClick }: { lado: 'esquerda' | 'direita'; onClick: () => void }) {
+  const Icone = lado === 'esquerda' ? ChevronLeft : ChevronRight;
   return (
-    <div role="group" aria-label="Ver" className="mr-1 flex gap-0.5 rounded-lg border border-border p-0.5">
-      {opcoes.map((o) => (
-        <button
-          key={o.valor}
-          type="button"
-          aria-pressed={modo === o.valor}
-          onClick={() => modo !== o.valor && onModo(o.valor)}
-          className={cn(
-            'h-8 rounded-md border px-3 text-sm font-medium transition-colors touch:h-10',
-            modo === o.valor ? ITEM_ATIVO : 'border-transparent text-muted-foreground mouse:hover:text-foreground',
-            FOCO,
-          )}
-        >
-          {o.rotulo}
-        </button>
-      ))}
-    </div>
+    <button
+      type="button"
+      aria-label={lado === 'esquerda' ? 'Câmera anterior' : 'Próxima câmera'}
+      title={lado === 'esquerda' ? 'Câmera anterior (←)' : 'Próxima câmera (→)'}
+      onClick={onClick}
+      className={cn(
+        'absolute top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/55 text-white opacity-0 transition-[opacity,background-color] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white group-hover/palco:opacity-100 mouse:hover:bg-black/75 touch:opacity-100',
+        lado === 'esquerda' ? 'left-2' : 'right-2',
+      )}
+    >
+      <Icone className="h-6 w-6" aria-hidden />
+    </button>
   );
 }
 

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Lightbulb, Loader2, RefreshCw, Settings, Shield, ShieldOff, Siren, type LucideIcon } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { paramData, paramFlag, paramOpcao, paramTexto, useEscreverParamsUrl, useParamUrl } from '@/hooks/useParamUrl';
 import { toast } from 'sonner';
 import {
@@ -21,22 +21,28 @@ import { marcarLidoNoCache, marcarTodosLidosNoCache } from '../hooks/cache';
 import { chavesCameras } from '../hooks/chaves';
 import { useCamerasUnidade } from '../hooks/useCamerasUnidade';
 import { useEventosCameras } from '../hooks/useEventosCameras';
+import { MAXIMO_GRADE, useGradeCameras } from '../hooks/useGradeCameras';
 import { useResumoCameras } from '../hooks/useResumoCameras';
 import { useTokenMidia } from '../hooks/useTokenMidia';
 import { CamerasService } from '../services/cameras.service';
 import type { CameraEvento, DispositivoAcionavel, FiltroEventos, ResumoCameras } from '../types';
+import { atalhoLiberado, vizinho } from '../utils/atalhos';
+import { alternarTelaCheia } from '../utils/tela-cheia';
 import { mensagemErro } from '../utils/erros';
 import { FILTROS_EVENTOS, ehNaoLido, textoArmamento, textoNoite } from '../utils/eventos';
 import { horaMinValida, type PeriodoEventos } from '../utils/periodo';
 import { diaHoraDe, diasDisponiveis, horaDeSegundos, horaValida, inicioDoTrecho, segundosDeHora } from '../utils/historico';
+import { AtalhosTeclado } from './AtalhosTeclado';
 import { AvisoCamerasNovas } from './AvisoCamerasNovas';
 import { CamerasSkeleton } from './CamerasSkeleton';
 import { ConfigCamerasSheet, type AbaConfigCameras } from './ConfigCamerasSheet';
+import { GradeAoVivo, colunasGrade } from './GradeAoVivo';
 import { GradeCameras } from './GradeCameras';
 import { HistoricoCamera } from './HistoricoCamera';
-import { PainelCamera, type ModoPlayer } from './PainelCamera';
+import { PainelCamera } from './PainelCamera';
 import { PainelEventos, type CameraFiltro } from './PainelEventos';
 import { FOCO, ITEM_ATIVO } from './estilo-filtro';
+import type { ModoPlayer } from './SeletorModo';
 import { TutorialCameras } from './TutorialCameras';
 
 const PAGINA = 50;
@@ -51,8 +57,8 @@ const P_NAO_VISTOS = paramFlag();
  * `escopo=camera` (links antigos, do segmento "Todas / esta câmera") = a câmera do player.
  */
 const P_ESCOPO = paramTexto();
-/** Histórico gravado no aparelho: `?modo=historico&dia=AAAA-MM-DD&hora=HH:MM:SS` (início do trecho). */
-const P_MODO = paramOpcao<ModoPlayer>(['aovivo', 'historico'], 'aovivo');
+/** `?modo=grade` = várias ao vivo. Histórico gravado no aparelho: `?modo=historico&dia=AAAA-MM-DD&hora=HH:MM:SS` (início do trecho). */
+const P_MODO = paramOpcao<ModoPlayer>(['aovivo', 'grade', 'historico'], 'aovivo');
 const P_DIA = paramData('dia');
 const P_HORA = paramTexto(horaValida);
 // Período da lista de eventos (de/até e faixa de hora): separado do `dia`/`hora` do histórico.
@@ -175,11 +181,16 @@ export function CamerasTab({ unidadeId, unidadeNome }: CamerasTabProps) {
   const emHistorico = modo === 'historico' && !!cameraSel?.gravacao;
   const diasHistorico = diasDisponiveis(cameraSel?.gravacao);
   const diaHistorico = diaUrl && diasHistorico.includes(diaUrl) ? diaUrl : diasHistorico[0];
+  const grade = useGradeCameras(unidadeId, lista);
+  /** Ampliou uma câmera da grade: Esc volta para ela. */
+  const veioDaGrade = useRef(false);
   const eventosDoDia = useEventosCameras({ unidadeId, cameraId: cameraSel?.id, dia: diaHistorico, limit: 100 }, emHistorico);
   // Evento da URL: o da lista carregada (ou o último aberto); fora dela, ao vivo.
   const eventoSel = eventoId
     ? listaEventos.find((e) => e.id === eventoId) ?? (eventoAberto?.id === eventoId ? eventoAberto : null)
     : null;
+  const emGrade = modo === 'grade' && lista.length > 1 && !eventoSel;
+  const modos: ModoPlayer[] = ['aovivo', ...(lista.length > 1 ? (['grade'] as const) : []), ...(cameraSel?.gravacao ? (['historico'] as const) : [])];
   const eventosCarregados = !!eventos.data && !eventos.isPending && !eventos.isFetching;
 
   // Link/F5 com evento que não está na lista: fica ao vivo e tira o id da URL.
@@ -192,6 +203,7 @@ export function CamerasTab({ unidadeId, unidadeNome }: CamerasTabProps) {
   useEffect(() => {
     if (unidadeAnterior.current === unidadeId) return;
     unidadeAnterior.current = unidadeId;
+    veioDaGrade.current = false;
     escreverUrl({ camera: null, evento: null, filtro: null, naoVistos: null, escopo: null, config: null, modo: null, dia: null, hora: null });
     setEventoAberto(null);
     setLimite(PAGINA);
@@ -268,7 +280,21 @@ export function CamerasTab({ unidadeId, unidadeNome }: CamerasTabProps) {
   });
 
   /** Escolher a câmera (faixa ou seletor) troca o player e filtra os eventos dela; os outros filtros ficam. */
-  const selecionarCamera = (id: string) => escreverUrl({ camera: id, escopo: id, evento: null }, 'push');
+  const selecionarCamera = (id: string, historico: 'push' | 'replace' = 'push') =>
+    escreverUrl({ camera: id, escopo: id, evento: null, ...(modo === 'grade' && { modo: null }) }, historico);
+  /** Na grade, marcar só filtra os eventos: os vídeos continuam todos na tela. */
+  const marcarNaGrade = (id: string | null) => escreverUrl(id ? { camera: id, escopo: id } : { escopo: null });
+  const ampliarDaGrade = (id: string) => {
+    veioDaGrade.current = true;
+    selecionarCamera(id);
+  };
+  const alternarNaGrade = (id: string) => {
+    const r = grade.alternar(id);
+    if (r === 'cheia') toast.info(`A grade mostra até ${MAXIMO_GRADE} câmeras. Tire uma para pôr outra.`);
+    else if (r === 'ultima') toast.info('Deixe pelo menos uma câmera na grade.');
+    // Saiu da grade a câmera marcada: a lista volta para todas.
+    else if (id === cameraFiltroId && grade.naGrade.some((c) => c.id === id)) marcarNaGrade(null);
+  };
 
   /**
    * Abre o evento no player (câmera do evento), marca como visto e, no celular, sobe até o player.
@@ -292,8 +318,13 @@ export function CamerasTab({ unidadeId, unidadeNome }: CamerasTabProps) {
 
   const voltarAoVivo = () => escreverUrl({ evento: null });
 
-  const trocarModo = (m: ModoPlayer) =>
-    escreverUrl(m === 'historico' ? { modo: 'historico', evento: null } : { modo: null, dia: null, hora: null }, 'push');
+  const trocarModo = (m: ModoPlayer) => {
+    veioDaGrade.current = false;
+    if (m === 'historico') escreverUrl({ modo: 'historico', evento: null }, 'push');
+    // A grade é a usina toda: começa com os eventos de todas.
+    else if (m === 'grade') escreverUrl({ modo: 'grade', evento: null, escopo: null, dia: null, hora: null }, 'push');
+    else escreverUrl({ modo: null, dia: null, hora: null }, 'push');
+  };
 
   const indiceSel = eventoSel ? listaEventos.findIndex((e) => e.id === eventoSel.id) : -1;
   const eventoAnterior = indiceSel > 0 ? listaEventos[indiceSel - 1] : null;
@@ -305,11 +336,72 @@ export function CamerasTab({ unidadeId, unidadeNome }: CamerasTabProps) {
     rolarAte(eventosRef.current);
   };
 
-  const teclas = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== 'Escape' || !eventoSel) return;
-    if ((e.target as Element).closest('[role="dialog"],[role="alertdialog"]')) return;
-    voltarAoVivo();
+  /** Atalhos da aba (lista em `AtalhosTeclado`). Devolve se a tecla foi usada. */
+  const atalho = (e: globalThis.KeyboardEvent): boolean => {
+    if (lista.length === 0) return false;
+    const passo = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    const linha = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    const tecla = e.key.toLowerCase();
+
+    if (emGrade) {
+      if (passo) {
+        const alvo = vizinho(grade.naGrade, cameraFiltroId, passo);
+        if (alvo) marcarNaGrade(alvo.id);
+        return true;
+      }
+      if (linha) {
+        const i = grade.naGrade.findIndex((c) => c.id === cameraFiltroId);
+        const alvo = i < 0 ? grade.naGrade[0] : grade.naGrade[i + linha * colunasGrade(grade.naGrade.length)];
+        if (alvo) marcarNaGrade(alvo.id);
+        return true;
+      }
+      if (e.key === 'Enter' && cameraFiltroId && !(e.target as Element).closest?.('button,a')) {
+        ampliarDaGrade(cameraFiltroId);
+        return true;
+      }
+    } else if (passo) {
+      if (lista.length < 2) return false;
+      const alvo = vizinho(lista, cameraSel?.id, passo);
+      if (alvo) selecionarCamera(alvo.id, 'replace');
+      return true;
+    } else if (linha) {
+      const alvo = linha > 0 ? eventoProximo : eventoAnterior;
+      if (!eventoSel) return false;
+      if (alvo) abrirEvento(alvo, 'replace');
+      return true;
+    }
+
+    if (/^[1-9]$/.test(e.key)) {
+      const alvo = lista[Number(e.key) - 1];
+      if (alvo) (emGrade ? ampliarDaGrade : selecionarCamera)(alvo.id);
+      return !!alvo;
+    }
+    if (tecla === 'g' && lista.length > 1) {
+      trocarModo(emGrade ? 'aovivo' : 'grade');
+      return true;
+    }
+    if (tecla === 'f') {
+      alternarTelaCheia(document.querySelector<HTMLElement>('[data-palco]'));
+      return true;
+    }
+    if (e.key === 'Escape') {
+      if (eventoSel) voltarAoVivo();
+      else if (veioDaGrade.current && !emGrade) trocarModo('grade');
+      else return false;
+      return true;
+    }
+    return false;
   };
+  const atalhoRef = useRef(atalho);
+  atalhoRef.current = atalho;
+  useEffect(() => {
+    // Na janela: vale logo que a aba abre, sem precisar clicar no vídeo antes, e em tela cheia.
+    const aoTeclar = (e: globalThis.KeyboardEvent) => {
+      if (atalhoLiberado(e) && atalhoRef.current(e)) e.preventDefault();
+    };
+    window.addEventListener('keydown', aoTeclar);
+    return () => window.removeEventListener('keydown', aoTeclar);
+  }, []);
 
   // Configuração: aberta = `?config=<aba>`; sem aba pedida abre na primeira permitida.
   const abaConfig = abaDaUrl(configUrl);
@@ -337,12 +429,11 @@ export function CamerasTab({ unidadeId, unidadeNome }: CamerasTabProps) {
   const semCameras = lista.length === 0;
 
   return (
-    // Esc volta ao vivo de qualquer ponto da aba.
     // Desktop (lg+): a aba ocupa a altura que sobra da janela e a página não rola; o player
     // encolhe para caber e só a lista de eventos (vertical) e a faixa de câmeras (lateral)
     // rolam. A rolagem daqui só aparece em janela muito baixa (nada fica cortado).
     // Celular: tudo empilha e esta caixa rola (status, player, faixa, eventos).
-    <div onKeyDown={teclas} className="flex h-full min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">
       <header className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2.5 border-b border-border px-3 py-3 sm:px-4 lg:py-2.5">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-5 gap-y-1.5">
           <h1 className="text-xl font-bold leading-tight">Câmeras</h1>
@@ -417,6 +508,7 @@ export function CamerasTab({ unidadeId, unidadeNome }: CamerasTabProps) {
               {resumo.armado ? 'Desarmar' : 'Armar'}
             </Button>
           )}
+          {!semCameras && <AtalhosTeclado />}
           {podeAbrirConfig && <BotaoComando rotulo="Configurar câmeras" icone={Settings} onClick={() => abrirConfig()} />}
         </div>
       </header>
@@ -436,6 +528,21 @@ export function CamerasTab({ unidadeId, unidadeNome }: CamerasTabProps) {
         {podeCadastrar && <AvisoCamerasNovas unidadeId={unidadeId} onAdicionar={() => abrirConfig('cameras')} />}
         <div className="grid gap-3 p-3 sm:p-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_380px] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_420px] 2xl:grid-cols-[minmax(0,1fr)_460px]">
           <div className="flex min-w-0 flex-col gap-3 lg:min-h-0">
+            {emGrade ? (
+              <GradeAoVivo
+                ref={playerRef}
+                cameras={grade.naGrade}
+                totalCameras={lista.length}
+                marcadaId={cameraFiltroId}
+                onMarcar={marcarNaGrade}
+                onAmpliar={ampliarDaGrade}
+                onTirar={alternarNaGrade}
+                onTodas={grade.porTodas}
+                modos={modos}
+                onModo={trocarModo}
+                urlMidia={midia.url}
+              />
+            ) : (
             <PainelCamera
               ref={playerRef}
               camera={cameraSel}
@@ -449,7 +556,11 @@ export function CamerasTab({ unidadeId, unidadeNome }: CamerasTabProps) {
               fotoPendente={foto.isPending}
               onApagarEvento={podeApagar ? (ev) => setParaApagar([ev]) : undefined}
               modo={emHistorico ? 'historico' : 'aovivo'}
-              onModo={cameraSel?.gravacao ? trocarModo : undefined}
+              modos={modos}
+              onModo={trocarModo}
+              onCameraAnterior={lista.length > 1 ? () => selecionarCamera(vizinho(lista, cameraSel?.id, -1)!.id, 'replace') : undefined}
+              onCameraProxima={lista.length > 1 ? () => selecionarCamera(vizinho(lista, cameraSel?.id, 1)!.id, 'replace') : undefined}
+              rotuloVoltar={modo === 'grade' ? 'Voltar à grade' : undefined}
               historico={
                 emHistorico && cameraSel ? (
                   <HistoricoCamera
@@ -465,9 +576,16 @@ export function CamerasTab({ unidadeId, unidadeNome }: CamerasTabProps) {
                 ) : undefined
               }
             />
+            )}
             {/* uma câmera só: a faixa não tem o que trocar */}
             {lista.length > 1 && (
-              <GradeCameras cameras={lista} selecionadaId={cameraSel?.id ?? null} onSelecionar={selecionarCamera} urlMidia={midia.url} />
+              <GradeCameras
+                cameras={lista}
+                selecionadaId={cameraSel?.id ?? null}
+                onSelecionar={emGrade ? alternarNaGrade : selecionarCamera}
+                naGrade={emGrade ? grade.naGrade.map((c) => c.id) : undefined}
+                urlMidia={midia.url}
+              />
             )}
           </div>
 
@@ -481,7 +599,7 @@ export function CamerasTab({ unidadeId, unidadeNome }: CamerasTabProps) {
             onSomenteNaoVistos={setSomenteNaoVistos}
             cameras={camerasFiltro}
             cameraFiltro={cameraFiltroId}
-            onCameraFiltro={(id) => (id ? selecionarCamera(id) : escreverUrl({ escopo: null }))}
+            onCameraFiltro={(id) => (id && !emGrade ? selecionarCamera(id) : marcarNaGrade(id))}
             cameraPlayerId={cameraSel?.id ?? null}
             naoVistos={resumo.nao_lidos}
             eventoSelId={eventoSel?.id ?? null}
