@@ -29,8 +29,10 @@ export type VarianteHistorico = 'padrao' | 'compacta';
  * Não repete o nome do equipamento (o modal já é dele) e agrupa por dia, para a linha trazer só
  * a hora. Recarrega ao abrir, quando `recarga` muda (comando enviado do modal) e a cada 30 s.
  */
-export function HistoricoEventosCard({ equipamentoId, recarga, variante = 'padrao' }: {
+export function HistoricoEventosCard({ equipamentoId, recarga, variante = 'padrao', verTodos }: {
   equipamentoId: string; recarga?: number; variante?: VarianteHistorico;
+  /** Compacta: no lugar de «Ver mais», «Ver todos ›» abre o Histórico filtrado pelo equipamento. */
+  verTodos?: boolean;
 }) {
   const { eventos, proximo, erro, carregandoMais, carregar, verMais } = useHistoricoEventos({
     equipamentoId, porPagina: POR_PAGINA_MODAL, recarga,
@@ -47,7 +49,8 @@ export function HistoricoEventosCard({ equipamentoId, recarga, variante = 'padra
   if (variante === 'compacta') {
     return (
       <HistoricoCompacto eventos={eventos} erro={!!erro} proximo={!!proximo} carregandoMais={carregandoMais}
-        onTentar={() => void carregar()} onVerMais={() => void verMais()} abertos={abertos} onAlternar={alternar} />
+        onTentar={() => void carregar()} onVerMais={() => void verMais()} abertos={abertos} onAlternar={alternar}
+        verTodosUrl={verTodos ? `/supervisorio/eventos-protecao?equipamentoId=${encodeURIComponent(equipamentoId.trim())}` : undefined} />
     );
   }
 
@@ -150,9 +153,9 @@ const dataLonga = (iso: string) => {
 };
 
 /** Variante compacta (modal do DJ): cartão próprio, sem agrupar por dia (a data vai na linha). */
-function HistoricoCompacto({ eventos, erro, proximo, carregandoMais, onTentar, onVerMais, abertos, onAlternar }: {
+function HistoricoCompacto({ eventos, erro, proximo, carregandoMais, onTentar, onVerMais, abertos, onAlternar, verTodosUrl }: {
   eventos: EventoHistorico[] | null; erro: boolean; proximo: boolean; carregandoMais: boolean;
-  onTentar: () => void; onVerMais: () => void; abertos: ReadonlySet<string>; onAlternar: (id: string) => void;
+  onTentar: () => void; onVerMais: () => void; abertos: ReadonlySet<string>; onAlternar: (id: string) => void; verTodosUrl?: string;
 }) {
   const [recolhido, setRecolhido] = useState(false);
   const idLista = useId();
@@ -197,7 +200,11 @@ function HistoricoCompacto({ eventos, erro, proximo, carregandoMais, onTentar, o
                   <LinhaCompacta key={e.id} evento={e} aberto={abertos.has(e.id)} onAlternar={onAlternar} />
                 ))}
               </ul>
-              {proximo && (
+              {verTodosUrl ? (
+                <Link to={verTodosUrl} className="flex min-h-11 items-center justify-center text-[13px] font-bold" style={{ borderTop: `1px solid ${NX.linha}`, color: NX.acao }}>
+                  Ver todos ›
+                </Link>
+              ) : proximo && (
                 <button type="button" onClick={onVerMais} disabled={carregandoMais} className="block w-full" style={{ borderTop: `1px solid ${NX.linha}` }}>
                   <span className="block py-2.5 text-center text-[13px] font-bold" style={{ color: carregandoMais ? NX.mudo : NX.acao }}>
                     {carregandoMais ? 'Carregando…' : 'Ver mais'}

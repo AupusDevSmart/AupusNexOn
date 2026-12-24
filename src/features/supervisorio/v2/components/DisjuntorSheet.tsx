@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Activity } from 'lucide-react';
 import { api } from '@/config/api';
@@ -13,6 +13,8 @@ import { NX, NX_MONO, s, NxShell, NxDialog, NxDialogButtons, NxTabsLinha, type N
 import { HistoricoEventosCard } from '@/features/historico-eventos/HistoricoEventosCard';
 import { Bloco, Rotulo, RotulosUnifilar, Exclama, LinhasNx, Duas, Coluna } from './sheets/InversorSheet';
 import { GraficoFluxoDJ } from './disjuntor/GraficoFluxoDJ';
+import { DisjuntorMedicao, SeloMedicao } from './disjuntor/DisjuntorMedicao';
+import { comSinal, fpDasFases, fpTotal, situacaoMedicao } from './disjuntor/medicao';
 import { DialogoComandoCamera, TEMPO_LIMITE_COMANDO_S } from './disjuntor/DialogoComandoCamera';
 
 /**
@@ -30,6 +32,9 @@ import { DialogoComandoCamera, TEMPO_LIMITE_COMANDO_S } from './disjuntor/Dialog
  * Layout (NEXON-219, mockup web-modal): esquerda = Proteção atuada (só com proteção/86) →
  * Posição · Comando · Mola (três colunas) → botão de comando → Fase (FF | FN); direita = Potência;
  * largura total = Gráfico → Histórico de eventos (compacto). Oscilografias pelo ícone do cabeçalho.
+ *
+ * DJ SÓ COM MEDIÇÃO (PM alocado, sem comando e sem status, NEXON-256): mesma grade, com o cartão Custo no
+ * lugar do status e do botão, «Grandezas» com sinal e o selo de comunicação no cabeçalho (DisjuntorMedicao).
  */
 interface Bundle {
   equipamento: { id: string; nome: string | null; tipo?: string | null };
@@ -39,7 +44,7 @@ interface Bundle {
   comandos: Array<{ ponto: string; ponto_id: string; bo_numero: number; pulso_ms: number; ton_id: string }>;
   cadastro?: { corrente_nominal_a: number | null; tensao_nominal_v: number | null; alimentado_por: string[]; alimenta: string[] };
   manobras?: { hoje: number; ultima_em: string | null; ultima_msg: string | null };
-  pm_hoje?: { fp_min: number | null; pt_max_kw: number | null; leituras: number } | null;
+  pm_hoje?: { fp_min: number | null; pt_max_kw: number | null; corrente_max_a?: number | null; leituras: number } | null;
   /** NEXON-217: Reset remoto do relé bloqueado até a validação; true só no DJ/relé liberado. */
   reset_remoto_liberado?: boolean;
 }
@@ -128,6 +133,8 @@ const fmt = (n: unknown, d = 1) => {
 function useDados(equipamentoId?: string | null, intervaloMs = 5000) {
   const [dados, setDados] = useState<Telemetria | null>(null);
   const [ts, setTs] = useState<string | null>(null);
+  /** Quando a leitura chegou ao NexON (o relógio do aparelho pode estar errado). */
+  const [chegada, setChegada] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   // `reload` força uma leitura fora do polling de 5 s (usado logo após um comando).
   const reload = useCallback(() => setTick((t) => t + 1), []);
@@ -141,15 +148,16 @@ function useDados(equipamentoId?: string | null, intervaloMs = 5000) {
           const dado = r?.data?.dado ?? r?.data?.data?.dado ?? null;
           setDados((dado?.dados ?? null) as Telemetria | null);
           setTs((dado?.timestamp_dados ?? dado?.created_at ?? dado?.timestamp ?? null) as string | null);
+          setChegada((dado?.created_at ?? null) as string | null);
         })
-        .catch(() => { if (vivo) { setDados(null); setTs(null); } });
+        .catch(() => { if (vivo) { setDados(null); setTs(null); setChegada(null); } });
     load();
     // 5 s: a TON publica na hora quando o estado do DJ/seletora muda — o sheet acompanha rápido.
     // 1 s enquanto o diálogo com câmera espera o relé confirmar a posição (NEXON-219).
     const t = setInterval(load, intervaloMs);
     return () => { vivo = false; clearInterval(t); };
   }, [equipamentoId, tick, intervaloMs]);
-  return { dados, reload, ts };
+  return { dados, reload, ts, chegada };
 }
 
 /** Parâmetros de proteção do mockup (sem leitura/gravação pelo NexON ainda). */
@@ -176,9 +184,15 @@ function ColunaStatus({ k, v, cor, grande, primeira }: { k: string; v: ReactNode
 const COR_FASE_DJ = ['var(--chart-2)', 'var(--chart-fase-b)', 'var(--chart-fase-c)'];
 
 /** Cartão «Fase»: abas FF | FN e linhas bolinha + fase + tensão + corrente (números em mono). */
-function CartaoFase({ rows, ff, onFF, temToggle }: { rows: Array<[string, string, string]>; ff: boolean; onFF: (v: boolean) => void; temToggle: boolean }) {
+function CartaoFase({ rows, ff, onFF, temToggle, esticar, cor }: {
+  rows: Array<[string, string, string]>; ff: boolean; onFF: (v: boolean) => void; temToggle: boolean;
+  /** As linhas dividem a altura do cartão (DJ só com medição). */
+  esticar?: boolean;
+  /** Cor dos valores (cinza = sem dados novos). */
+  cor?: string;
+}) {
   return (
-    <Bloco style={{ padding: '16px 18px' }}>
+    <Bloco style={{ padding: '16px 18px', ...(esticar ? { display: 'flex', flexDirection: 'column' } : {}) }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 32 }}>
         <span style={{ flex: 1, fontSize: 12, color: NX.mudo }}>Fase</span>
         {temToggle && (
@@ -188,28 +202,31 @@ function CartaoFase({ rows, ff, onFF, temToggle }: { rows: Array<[string, string
       </div>
       <div style={{ height: 6 }} />
       {rows.map((f, i) => (
-        <div key={f[0]} style={{ display: 'flex', alignItems: 'center', padding: '9px 0', borderTop: `1px solid ${NX.linha}`, fontSize: 14 }}>
+        <div key={f[0]} style={{ display: 'flex', alignItems: 'center', padding: '9px 0', borderTop: `1px solid ${NX.linha}`, fontSize: 14, ...(esticar ? { flex: 1, minHeight: 40 } : {}) }}>
           <span style={{ flex: 1, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
             <span aria-hidden style={{ width: 7, height: 7, borderRadius: 4, background: COR_FASE_DJ[i] }} />{f[0]}
           </span>
-          <span style={{ fontFamily: NX_MONO, minWidth: 90, textAlign: 'right', whiteSpace: 'nowrap' }}>{f[1]}</span>
-          <span style={{ fontFamily: NX_MONO, minWidth: 90, textAlign: 'right', whiteSpace: 'nowrap' }}>{f[2]}</span>
+          <span style={{ fontFamily: NX_MONO, minWidth: 90, textAlign: 'right', whiteSpace: 'nowrap', color: cor }}>{f[1]}</span>
+          <span style={{ fontFamily: NX_MONO, minWidth: 90, textAlign: 'right', whiteSpace: 'nowrap', color: cor }}>{f[2]}</span>
         </div>
       ))}
     </Bloco>
   );
 }
 
-/** Cartão «Potência»: título com divisor e linhas rótulo → valor que dividem a altura do cartão. */
-function CartaoPotencia({ rows }: { rows: Array<{ k: string; v: string }> }) {
+/** Cartão «Potência» («Grandezas» no DJ só com medição): título com divisor e linhas rótulo → valor que dividem a altura do cartão. */
+function CartaoPotencia({ rows, titulo = 'Potência', cor }: { rows: Array<{ k: string; v: string; info?: ReactNode; abaixo?: ReactNode }>; titulo?: string; cor?: string }) {
   return (
     <Bloco style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column' }}>
-      <div style={{ fontWeight: 800, fontSize: 16, paddingBottom: 10, borderBottom: `1px solid ${NX.borda}` }}>Potência</div>
+      <div style={{ fontWeight: 800, fontSize: 16, paddingBottom: 10, borderBottom: `1px solid ${NX.borda}` }}>{titulo}</div>
       {rows.map((r) => (
-        <div key={r.k} style={{ flex: 1, minHeight: 40, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '8px 0', borderBottom: `1px solid ${NX.linha}`, fontSize: 15 }}>
-          <span style={{ fontWeight: 700 }}>{r.k}</span>
-          <span style={{ fontWeight: 800, textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: r.v === '—' ? NX.mudo : NX.texto }}>{r.v}</span>
+        <Fragment key={r.k}>
+        <div style={{ flex: 1, minHeight: 40, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '8px 0', borderBottom: r.abaixo ? undefined : `1px solid ${NX.linha}`, fontSize: 15 }}>
+          <span style={{ fontWeight: 700, ...(r.info ? { display: 'inline-flex', alignItems: 'center', gap: 4 } : {}) }}>{r.k}{r.info}</span>
+          <span style={{ fontWeight: 800, textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: r.v === '—' ? NX.mudo : cor ?? NX.texto }}>{r.v}</span>
         </div>
+        {r.abaixo}
+        </Fragment>
       ))}
     </Bloco>
   );
@@ -222,6 +239,7 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
   const [ff, setFf] = useState(true);
   const [ffCalc, setFfCalc] = useState(false);   // medição só com FN: FF calculada pelas FN (alternável)
   const [oscAberto, setOscAberto] = useState(false);
+  const [fpAberto, setFpAberto] = useState(false);
   // PER-36: sem capacidade de comandar, os botões Abrir/Fechar nem aparecem.
   const podeComandar = useUserStore((st) => st.capacidades.comandar);
   const buscarCamera = useBuscarCameraDoEquipamento();
@@ -260,7 +278,7 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
 
   const temPm = bundle?.scs.medicao === 'pm';
   const temIed = bundle?.scs.medicao === 'ied';
-  const { dados: pmDados, ts: pmTs } = useDados(temPm ? bundle?.pm?.equipamento_id : null);
+  const { dados: pmDados, ts: pmTs, chegada: pmChegada } = useDados(temPm ? bundle?.pm?.equipamento_id : null);
   // Relé: fonte do status (aberto/fechado) e, na medição 'ied', das grandezas.
   const { dados: releDadosRaw, reload: reloadRele, ts: releTs } = useDados(
     (bundle?.scs.status || temIed) ? bundle?.status_fonte?.rele_equipamento_id : null,
@@ -556,6 +574,39 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
     { k: 'Corrente máxima', v: medDados ? `${fmt(iMax, 0)} A${In ? ` · ${fmt((iMax / In) * 100, 0)}%` : ''}` : '—' },
   ];
 
+  // ---- DJ só com medição (NEXON-256) ----
+  const soMedicao = temPm && medOk && !temStatus && !temComando;
+  const sitMed = situacaoMedicao(dataUtc(pmTs), dataUtc(pmChegada));
+  const selo = <SeloMedicao leitura={dataUtc(pmTs)} chegada={dataUtc(pmChegada)} />;
+  const corMed = sitMed.online ? undefined : NX.mudo;
+  const fp = fpTotal(num);
+  const iMaxDia = Math.max(bundle?.pm_hoje?.corrente_max_a ?? 0, sitMed.online ? iMax : 0);
+  const grandezas = [
+    { k: 'Ativa', v: pt != null ? `${comSinal(pt, 1)} kW` : '—' },
+    ...potRows.slice(1, 3),
+    {
+      k: 'Fator de potência', v: fp == null ? '—' : comSinal(fp, 2),
+      info: (
+        <button type="button" onClick={() => setFpAberto((v) => !v)} aria-expanded={fpAberto} aria-label="Fator de potência por fase"
+          style={{ width: 32, height: 32, margin: '-6px 0', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+          <span aria-hidden style={{ width: 18, height: 18, borderRadius: 9, border: `1.5px solid ${NX.mudo}`, color: NX.mudo, fontSize: 12, fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>i</span>
+        </button>
+      ),
+      abaixo: fpAberto ? (
+        <div style={{ display: 'flex', gap: 8, padding: '0 0 10px', borderBottom: `1px solid ${NX.linha}` }}>
+          {fpDasFases(num).map((v, i) => (
+            <span key={'ABC'[i]} style={{ flex: 1, display: 'flex', justifyContent: 'space-between', gap: 6, padding: '6px 10px', borderRadius: 8, background: NX.caixa, fontSize: 13 }}>
+              <span style={{ color: NX.mudo }}>{'ABC'[i]}</span>
+              <span style={{ fontFamily: NX_MONO, color: v == null ? NX.mudo : corMed }}>{v == null ? '—' : fmt(v, 2).replace('-', '−')}</span>
+            </span>
+          ))}
+        </div>
+      ) : undefined,
+    },
+    potRows[4],
+    { k: 'Corrente máxima', v: iMaxDia > 0 || sitMed.online ? `${fmt(iMaxDia, 0)} A` : '—' },
+  ];
+
   const subtitulo = [bundle?.status_fonte?.rele_nome && `via ${bundle.status_fonte.rele_nome}`, bundle?.pm?.nome && `PM ${bundle.pm.nome}`].filter(Boolean).join(' · ') || (ehSoft ? 'Soft-starter' : 'Disjuntor');
 
   const notaMed = temPm && !bundle?.pm
@@ -698,8 +749,9 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
     <NxShell
       className="nx-lexend"
       title={nome}
-      subtitle={subtitulo}
-      right={temOsc ? (
+      // Celular: o selo desce para baixo do subtítulo, senão espreme o nome do DJ.
+      subtitle={soMedicao ? <>{subtitulo}<span className="mt-2 flex min-[640px]:hidden">{selo}</span></> : subtitulo}
+      right={soMedicao ? <span className="hidden min-[640px]:block">{selo}</span> : temOsc ? (
         // Mockup: só ícones no cabeçalho (oscilografias com bolinha vermelha, engrenagem, fechar).
         <button type="button" onClick={() => setOscAberto(true)} title="Oscilografias"
           aria-label={naoAnalisadas > 0 ? `Oscilografias · ${naoAnalisadas} não analisada${naoAnalisadas > 1 ? 's' : ''}` : 'Oscilografias'}
@@ -748,6 +800,15 @@ export function DisjuntorSheet({ equipamentoId, onClose, onConfigurarPontos }: {
           ]} />
           <span style={{ fontSize: 12, color: NX.mudo, marginTop: 6 }}>Comando, status e medição vêm dos pontos ligados às BO/BI da TON e do PM/relé associado (edição do equipamento no unifilar → Configurações SCS).</span>
         </div>
+      ) : soMedicao && bundle.pm ? (
+        <DisjuntorMedicao
+          equipamentoId={equipamentoId}
+          medidorId={bundle.pm.equipamento_id.trim()}
+          nome={nome}
+          potenciaAgora={pt != null && sitMed.online ? `${comSinal(pt, 1)} kW agora` : undefined}
+          fases={<CartaoFase rows={fases} ff={mostraFF} onFF={temFF ? setFf : setFfCalc} temToggle={temFN} esticar cor={corMed} />}
+          grandezas={<CartaoPotencia titulo="Grandezas" rows={grandezas} cor={corMed} />}
+        />
       ) : (
         <div className="px-4 pb-6 pt-4 min-[640px]:px-6 min-[640px]:pb-7 min-[640px]:pt-5" style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
           {temEsquerda ? (

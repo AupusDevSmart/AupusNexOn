@@ -1,7 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { curveMonotoneX } from '@visx/curve';
-import { api } from '@/config/api';
 import { LineChart } from '@/components/charts/line-chart';
 import { Line } from '@/components/charts/line';
 import { Area } from '@/components/charts/area';
@@ -15,6 +13,7 @@ import { ChartTooltip } from '@/components/charts/tooltip';
 import { COR as COR_GRAF } from '@/components/graficos/cores';
 import { NX, NX_MONO, NxTabsLinha, IcoChevron } from '../sheets/nxMock';
 import { Bloco } from '../sheets/InversorSheet';
+import { diaLocal, kwh, maiuscula, numBr, numOuNull, pad2, rotuloEixo, semPonto, useFluxo, ymd, type PeriodoFluxo } from './fluxo';
 
 /**
  * Gráfico do modal do DJ (NEXON-219): consumida × injetada do medidor do DJ (PM; sem PM, o relé).
@@ -25,52 +24,10 @@ import { Bloco } from '../sheets/InversorSheet';
  * pílula com a hora sob o eixo. O eixo Y nunca mostra "-0,0".
  */
 
-type PeriodoFluxo = 'dia' | 'semana' | 'mes';
-interface PontoFluxo { em: string; consumida_kw: number | null; injetada_kw: number | null }
-interface DiaFluxo { dia: string; consumida_kwh: number | null; injetada_kwh: number | null }
-interface Totais { consumida_kwh: number | null; injetada_kwh: number | null }
-interface RespostaFluxo { periodo: PeriodoFluxo; inicio: string; fim: string; pontos?: PontoFluxo[]; dias?: DiaFluxo[]; totais?: Totais | null }
-
 const ALTURA = 240;
 const CONSUMIDA = COR_GRAF.potencia; // azul
 const INJETADA = COR_GRAF.geracao;   // verde Aupus
 const MARGEM = { top: 12, right: 8, bottom: 26, left: 56 };
-
-const pad2 = (n: number) => String(n).padStart(2, '0');
-const ymd = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-/** "YYYY-MM-DD" → meia-noite local (o `new Date('YYYY-MM-DD')` cairia em UTC). */
-const diaLocal = (s: string) => { const [y, m, d] = s.slice(0, 10).split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1); };
-const numOuNull = (v: unknown) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Math.max(0, Number(v)));
-const semPonto = (s: string) => s.replace('.', '');
-const maiuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
-/** Número pt-BR sem "-0": tudo abaixo de meia casa decimal vira 0 positivo. */
-function numBr(v: number | null | undefined, casas = 1): string {
-  if (v == null || !Number.isFinite(v)) return '—';
-  const x = Math.abs(v) < 0.5 / 10 ** casas ? 0 : v;
-  return x.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
-}
-/** Rótulo do eixo Y: inteiro sem casa, demais com uma (kW) ou nenhuma acima de 100. */
-const rotuloEixo = (u: string) => (v: number) => {
-  const x = Math.abs(v) < 1e-6 ? 0 : v;
-  return `${numBr(x, Number.isInteger(x) || Math.abs(x) >= 100 ? 0 : 1)} ${u}`;
-};
-const kwh = (v: number | null | undefined) => (v == null ? '—' : `${numBr(v, Math.abs(v) >= 100 ? 0 : 1)} kWh`);
-
-function useFluxo(id: string | null | undefined, periodo: PeriodoFluxo, data: string, ativo: boolean) {
-  return useQuery<RespostaFluxo | null>({
-    queryKey: ['dj-fluxo', id?.trim(), periodo, data],
-    queryFn: async () => {
-      const r = await api.get(`/equipamentos-dados/${id!.trim()}/fluxo`, { params: { periodo, data } });
-      const b = r?.data as { data?: unknown } | RespostaFluxo | null;
-      return ((b && 'data' in b && b.data && typeof b.data === 'object' ? b.data : b) ?? null) as RespostaFluxo | null;
-    },
-    enabled: ativo && !!id?.trim(),
-    // Hoje acompanha o dia (ponto novo a cada 5 min); semana e mês mudam pouco.
-    refetchInterval: periodo === 'dia' ? 60_000 : false,
-    staleTime: 30_000,
-  });
-}
 
 export function GraficoFluxoDJ({ equipamentoId, resumo }: { equipamentoId: string | null | undefined; resumo?: ReactNode }) {
   const [aberto, setAberto] = useState(true);
