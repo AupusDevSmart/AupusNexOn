@@ -27,7 +27,7 @@ const CONSUMIDA = COR_GRAF.potencia;
 const INJETADA = COR_GRAF.geracao;
 const MARGEM = { top: 12, right: 8, bottom: 26, left: 56 };
 
-function BotaoPeriodo({ lado, onClick, disabled }: { lado: 'anterior' | 'proximo'; onClick: () => void; disabled?: boolean }) {
+export function BotaoPeriodo({ lado, onClick, disabled }: { lado: 'anterior' | 'proximo'; onClick: () => void; disabled?: boolean }) {
   return (
     <button type="button" onClick={onClick} disabled={disabled} aria-label={lado === 'anterior' ? 'Período anterior' : 'Próximo período'}
       style={{ width: 44, height: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.3 : 1 }}>

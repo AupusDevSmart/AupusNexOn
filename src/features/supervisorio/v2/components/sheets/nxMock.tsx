@@ -83,9 +83,9 @@ export const s = {
   /** Aba de diálogo (Irrigação · Mês · Safra). */
   dTab: (sel: boolean): CSSProperties => ({ height: 34, borderRadius: 9, fontSize: 13, fontWeight: 800, textAlign: 'center', ...(sel ? { background: NX.card, color: NX.texto } : { color: NX.mudo, fontWeight: 700 }) }),
   /** Botão largo de comando. */
-  cmd: (kind: 'primary' | 'outline' | 'busy'): CSSProperties => ({
+  cmd: (kind: 'primary' | 'danger' | 'outline' | 'busy'): CSSProperties => ({
     height: 52, borderRadius: 12, fontSize: 16, fontWeight: 800, textAlign: 'center', width: '100%',
-    ...(kind === 'busy' ? { background: NX.trilho, color: NX.neutro } : kind === 'outline' ? { background: NX.card, border: `1.5px solid ${NX.off}`, color: NX.texto } : { background: NX.acao, color: '#FFFFFF' }),
+    ...(kind === 'busy' ? { background: NX.trilho, color: NX.neutro } : kind === 'outline' ? { background: NX.card, border: `1.5px solid ${NX.off}`, color: NX.texto } : { background: kind === 'danger' ? NX.bad : NX.acao, color: '#FFFFFF' }),
   }),
   /** Botão Salvar / Revisar N alterações. */
   save: (off: boolean): CSSProperties => ({ height: 50, borderRadius: 12, marginTop: 10, fontSize: 16, fontWeight: 800, textAlign: 'center', color: '#FFFFFF', background: off ? NX.acaoOff : NX.acao, width: '100%' }),
@@ -260,14 +260,19 @@ export function NxDialog({ open, onClose, label, width = 380, altura, children, 
 }
 
 /** Cabeçalho de diálogo com título, subtítulo e X (Irrigação avançada, Custos, Exportar). */
-export function NxDialogHead({ title, sub, onClose }: { title: string; sub?: ReactNode; onClose: () => void }) {
+export function NxDialogHead({ title, sub, onClose, acao }: { title: string; sub?: ReactNode; onClose: () => void;
+  /** Botão discreto ao lado do X (ex.: baixar planilha). */
+  acao?: ReactNode }) {
   return (
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
       <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         <span style={{ fontSize: 19, fontWeight: 800 }}>{title}</span>
         {sub && <span style={{ fontSize: 13, color: NX.mudo }}>{sub}</span>}
       </span>
-      <button type="button" aria-label="Fechar" onClick={onClose} style={{ width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><IcoX /></button>
+      <span style={{ display: 'flex', alignItems: 'center', gap: 4, flex: 'none', alignSelf: 'flex-start' }}>
+        {acao}
+        <button type="button" aria-label="Fechar" onClick={onClose} style={{ width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><IcoX /></button>
+      </span>
     </div>
   );
 }

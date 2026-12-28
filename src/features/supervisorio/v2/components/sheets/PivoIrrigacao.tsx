@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { fmt } from './sheetParts';
 import { NX, s, NxSwitch, NxDialogHead } from './nxMock';
+import { FundoSatelite, useSatelite } from './FundoSatelite';
+import { ATRIBUICAO_SATELITE, type GeoPivo } from './pivoSatelite';
 import { baixarModelo, lerPlanilha, textoAgenda, type AgendaItem, type ItemPlanilha } from './pivoAgendaPlanilha';
 
 /**
@@ -177,27 +179,34 @@ const anguloDo = (e: RPointerEvent<SVGSVGElement>, cx: number, cy: number, vb: n
   return { g: norm((Math.atan2(x - cx, -(y - cy)) * 180) / Math.PI), d: Math.hypot(x - cx, y - cy), x, y };
 };
 
-// ------------------------------------------------------------------ dials
-/** Aba Ângulo: círculo de 220 px do app (toque escolhe o ângulo final). */
+/** Letra branca sobre o satélite: contorno escuro para ler em qualquer terreno. */
+const CONTORNO: CSSProperties = { paintOrder: 'stroke', stroke: 'rgba(0,0,0,0.6)', strokeWidth: 3 };
+/** Atribuição exigida pela Esri, embaixo do círculo. */
+const creditoSatelite = (geo?: GeoPivo | null) => (geo ? <span style={{ fontSize: 9, color: NX.mudo }}>© {ATRIBUICAO_SATELITE}</span> : null);
+
 // ------------------------------------------------------------------ dials
 /** Parada por ângulo: círculo do app (toque escolhe o ângulo final). */
-function DialAngulo({ atual, final, direcao, onChange }: { atual: number; final: number; direcao: Direcao; onChange: (g: number) => void }) {
+function DialAngulo({ atual, final, direcao, onChange, geo }: { atual: number; final: number; direcao: Direcao; onChange: (g: number) => void; geo?: GeoPivo | null }) {
+  const area = { cx: 110, cy: 110, r: 100, w: 220, h: 220 };
+  const sat = useSatelite(geo, area);
+  const letra = sat ? { fill: '#FFFFFF', style: CONTORNO } : { fill: NX.mudo };
   const [ini, len] = direcao === 'Reverso' ? [final, norm(atual - final)] : [atual, norm(final - atual)];
   const [ax, ay] = ponto(110, 110, 100, atual), [fx, fy] = ponto(110, 110, 100, final);
   const set = (e: RPointerEvent<SVGSVGElement>) => onChange(anguloDo(e, 110, 110, 220).g);
   return (
-    <svg viewBox="0 0 220 220" width="190" height="190" role="img" aria-label="Ângulo final" style={{ touchAction: 'none', cursor: 'pointer' }}
+    <svg viewBox="0 0 220 220" width="190" height="190" role="img" aria-label="Ângulo final" style={{ touchAction: 'none', cursor: 'pointer', borderRadius: 16 }}
       onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); set(e); }}
       onPointerMove={(e) => { if (e.buttons) set(e); }}>
-      <circle cx="110" cy="110" r="100" fill="#26301F" stroke={NX.borda} />
+      {sat && <FundoSatelite sat={sat} {...area} />}
+      <circle cx="110" cy="110" r="100" fill={sat ? 'none' : '#26301F'} stroke={sat ? '#FFFFFF' : NX.borda} strokeOpacity={sat ? 0.7 : 1} />
       {len > 0 && <path d={arco(110, 110, 100, ini, len, true)} fill="rgba(114,191,74,0.35)" />}
       <line x1="110" y1="110" x2={ax} y2={ay} stroke="#FFFFFF" strokeWidth="2.5" strokeLinecap="round" />
       <line x1="110" y1="110" x2={fx} y2={fy} stroke={VERDE} strokeWidth="2.5" strokeDasharray="4 4" />
       <circle cx={fx} cy={fy} r="9" fill={VERDE} />
-      <text x="110" y="24" fontSize="11" fill={NX.mudo} textAnchor="middle">0°</text>
-      <text x="200" y="114" fontSize="11" fill={NX.mudo} textAnchor="end">90°</text>
-      <text x="110" y="204" fontSize="11" fill={NX.mudo} textAnchor="middle">180°</text>
-      <text x="20" y="114" fontSize="11" fill={NX.mudo}>270°</text>
+      <text x="110" y="24" fontSize="11" {...letra} textAnchor="middle">0°</text>
+      <text x="200" y="114" fontSize="11" {...letra} textAnchor="end">90°</text>
+      <text x="110" y="204" fontSize="11" {...letra} textAnchor="middle">180°</text>
+      <text x="20" y="114" fontSize="11" {...letra}>270°</text>
     </svg>
   );
 }
@@ -228,8 +237,10 @@ function AnelSegmentos({ sel, onSel }: { sel: number; onSel: (n: number) => void
 }
 
 /** Canhão: o círculo inteiro é canhão ligado; os arcos (`faixas`) são os trechos onde NÃO irrigar, com alças de início e fim. */
-function DialCanhao({ atual, faixas, onChange }: { atual: number; faixas: FaixaCanhao[]; onChange: (fs: FaixaCanhao[]) => void }) {
+function DialCanhao({ atual, faixas, onChange, geo }: { atual: number; faixas: FaixaCanhao[]; onChange: (fs: FaixaCanhao[]) => void; geo?: GeoPivo | null }) {
   const VB = 290, cx = 145, cy = 145, r = 117;
+  const area = { cx, cy, r, w: VB, h: VB };
+  const sat = useSatelite(geo, area);
   const arraste = useRef<{ i: number; alca: 'liga' | 'desliga' } | null>(null);
   const inicio = useRef<{ x: number; y: number } | null>(null);
   const [ax, ay] = ponto(cx, cy, r, atual);
@@ -261,21 +272,24 @@ function DialCanhao({ atual, faixas, onChange }: { atual: number; faixas: FaixaC
   };
   return (
     <svg viewBox={`0 0 ${VB} ${VB}`} width="260" height="260" role="img" aria-label={`Canhão final, ${faixas.length} trecho(s) sem irrigar`}
-      style={{ touchAction: 'none', display: 'block', maxWidth: '100%' }} onPointerDown={down} onPointerMove={move} onPointerUp={up}>
-      <circle cx={cx} cy={cy} r={r} fill={NX.ok} fillOpacity="0.35" stroke={NX.ok} strokeWidth="5" />
+      style={{ touchAction: 'none', display: 'block', maxWidth: '100%', borderRadius: 16 }} onPointerDown={down} onPointerMove={move} onPointerUp={up}>
+      {sat && <FundoSatelite sat={sat} {...area} />}
+      {/* No satélite o verde cobre só onde irriga: o trecho marcado mostra o terreno, avermelhado. */}
+      {sat && (faixas.length ? complementoFaixas(faixas) : []).map((f) => <path key={f.id} d={arco(cx, cy, r, f.liga, comp(f), true)} fill={NX.ok} fillOpacity="0.35" />)}
+      <circle cx={cx} cy={cy} r={r} fill={sat && faixas.length ? 'none' : NX.ok} fillOpacity="0.35" stroke={NX.ok} strokeWidth="5" />
       {[0, 90, 180, 270].map((g) => {
         const [x, y] = ponto(cx, cy, r + 16, g);
-        return <text key={g} x={x} y={y + 4} fontSize="11" textAnchor="middle" fill={NX.mudo}>{g}°</text>;
+        return <text key={g} x={x} y={y + 4} fontSize="11" textAnchor="middle" {...(sat ? { fill: '#FFFFFF', style: CONTORNO } : { fill: NX.mudo })}>{g}°</text>;
       })}
       {faixas.map((f) => (
         <g key={f.id}>
-          <path d={arco(cx, cy, r, f.liga, comp(f), true)} fill={NX.card} />
-          <path d={arco(cx, cy, r, f.liga, comp(f), true)} fill={NX.bad} fillOpacity="0.25" />
+          {!sat && <path d={arco(cx, cy, r, f.liga, comp(f), true)} fill={NX.card} />}
+          <path d={arco(cx, cy, r, f.liga, comp(f), true)} fill={NX.bad} fillOpacity={sat ? 0.35 : 0.25} />
           <path d={arco(cx, cy, r, f.liga, comp(f))} fill="none" stroke={NX.bad} strokeWidth="5" />
         </g>
       ))}
-      <line x1={cx} y1={cy} x2={ax} y2={ay} stroke={NX.texto} strokeWidth="3" strokeLinecap="round" />
-      <circle cx={cx} cy={cy} r="4" fill={NX.texto} />
+      <line x1={cx} y1={cy} x2={ax} y2={ay} stroke={sat ? '#FFFFFF' : NX.texto} strokeWidth="3" strokeLinecap="round" />
+      <circle cx={cx} cy={cy} r="4" fill={sat ? '#FFFFFF' : NX.texto} />
       {faixas.map((f, i) => (['liga', 'desliga'] as const).map((alca) => {
         const [hx, hy] = ponto(cx, cy, r, f[alca]);
         return (
@@ -339,6 +353,8 @@ interface Props {
   exigeParada?: boolean;
   /** Com encoder na TON a parada é só por graus/voltas: "Por tempo" não é oferecido. */
   semParadaPorTempo?: boolean;
+  /** GPS da calibração do ângulo: com ele os círculos ganham o satélite do mapa da ficha (NEXON-257). */
+  geo?: GeoPivo | null;
 }
 
 /** Parada da irrigação em curso → a que o formulário edita (tipo desconhecido vira "sem parar"). */
@@ -394,7 +410,7 @@ export function IrrigacaoAvancada({
   nome, angulo, ultima, lamina100, tempoVolta100, ponta, feriadosPonta, enviando, semCanhaoMotivo = null, abaInicial = 'simples',
   programacoes, onRemoverProgramacao, onSalvarProgramacao, onEnviar, onClose,
   ligado = false, emCurso = null, onDesligar, desligarOff = false, enviarOff = false, semRegistro = false, notaParada = null, semReinicio,
-  podeParado = false, agenda = null, onImportarAgenda, onLimparAgenda, exigeParada = false, semParadaPorTempo = false,
+  podeParado = false, agenda = null, onImportarAgenda, onLimparAgenda, exigeParada = false, semParadaPorTempo = false, geo = null,
 }: Props) {
   const atual = angulo ?? 0;
   // Ligado: parte da irrigação em curso (o que o operador vê girando), não da última enviada.
@@ -705,7 +721,8 @@ export function IrrigacaoAvancada({
           )}
           {parada.tipo === 'porAngulo' && (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-              <DialAngulo atual={atual} final={parada.angulo} direcao={cfg.direcao} onChange={(g) => mudarParada({ tipo: 'porAngulo', angulo: g })} />
+              <DialAngulo atual={atual} final={parada.angulo} direcao={cfg.direcao} onChange={(g) => mudarParada({ tipo: 'porAngulo', angulo: g })} geo={geo} />
+              {creditoSatelite(geo)}
               <span style={{ fontSize: 13, color: NX.mudo }}>Toque no círculo para escolher o ângulo final · {parada.angulo}°</span>
             </div>
           )}
@@ -733,7 +750,8 @@ export function IrrigacaoAvancada({
             {canhaoAtivo && !parado && faixasAbertas && (
               <div style={{ border: `1px solid ${NX.borda}`, borderRadius: 14, padding: 12, ...col(10) }}>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-                  <DialCanhao atual={atual} faixas={zonas} onChange={setZonas} />
+                  <DialCanhao atual={atual} faixas={zonas} onChange={setZonas} geo={geo} />
+                  {creditoSatelite(geo)}
                   <span style={{ fontSize: 13, color: NX.mudo }}>Verde = canhão ligado · toque no círculo para marcar onde não irrigar</span>
                   {dica(`A TON desliga o canhão nesses trechos e religa ao sair deles (até ${MAX_TRECHOS} trechos).`)}
                   {tudoMarcado && dica('A volta toda está marcada: o canhão vai desligado.', NX.warn)}
