@@ -9,7 +9,7 @@ import type { EventoHistorico } from '@/services/historico-eventos.services';
 import { Card } from '@/features/supervisorio/v2/components/sheets/equipUi';
 import { NX, NX_MONO, IcoChevron } from '@/features/supervisorio/v2/components/sheets/nxMock';
 import { DetalheEvento, IconeEvento, MetaEvento, SeloConfirmacao } from './EventoPartes';
-import { agruparPorDia, chaveDia, diaBrasilia, horaBrasilia, horaCurta, tomDoMarcador } from './historico';
+import { agruparPorDia, chaveDia, criticidadeDe, diaBrasilia, estadoAtual, horaBrasilia, horaCurta, tomDoMarcador } from './historico';
 import { useHistoricoEventos } from './useHistoricoEventos';
 
 /** Quantos eventos o card mostra de cada vez. */
@@ -19,10 +19,12 @@ const POR_PAGINA_MODAL = 6;
  * `padrao`: ícone, etiqueta, origem e selo na linha (pivô, inversor).
  * `compacta` (modal do DJ, NEXON-219, mockup web-modal): cabeçalho com relógio verde e seta de
  * recolher; cada linha = data/hora em mono · bolinha pelo `marcador` + título + origem · seta.
+ * `estado` (modal do pivô, NEXON-257): a compacta com a bolinha no estado atual («Normalizado · 30 min»,
+ * «Ativo · há 12 min») e a criticidade em texto cinza, sem outra bolinha na linha.
  * A seta abre a linha do tempo recuada (hora em mono + texto, protocolo da concessionária em
  * negrito) e o atalho para a análise do trip.
  */
-export type VarianteHistorico = 'padrao' | 'compacta';
+export type VarianteHistorico = 'padrao' | 'compacta' | 'estado';
 
 /**
  * Card "Histórico de eventos" dos modais de equipamento (pivô, disjuntor, inversor) — NEXON-203.
@@ -46,9 +48,9 @@ export function HistoricoEventosCard({ equipamentoId, recarga, variante = 'padra
   }), []);
   const grupos = useMemo(() => (eventos ? agruparPorDia(eventos) : []), [eventos]);
 
-  if (variante === 'compacta') {
+  if (variante !== 'padrao') {
     return (
-      <HistoricoCompacto eventos={eventos} erro={!!erro} proximo={!!proximo} carregandoMais={carregandoMais}
+      <HistoricoCompacto comEstado={variante === 'estado'} eventos={eventos} erro={!!erro} proximo={!!proximo} carregandoMais={carregandoMais}
         onTentar={() => void carregar()} onVerMais={() => void verMais()} abertos={abertos} onAlternar={alternar}
         verTodosUrl={verTodos ? `/supervisorio/eventos-protecao?equipamentoId=${encodeURIComponent(equipamentoId.trim())}` : undefined} />
     );
@@ -153,11 +155,12 @@ const dataLonga = (iso: string) => {
 };
 
 /** Variante compacta (modal do DJ): cartão próprio, sem agrupar por dia (a data vai na linha). */
-function HistoricoCompacto({ eventos, erro, proximo, carregandoMais, onTentar, onVerMais, abertos, onAlternar, verTodosUrl }: {
-  eventos: EventoHistorico[] | null; erro: boolean; proximo: boolean; carregandoMais: boolean;
+function HistoricoCompacto({ comEstado, eventos, erro, proximo, carregandoMais, onTentar, onVerMais, abertos, onAlternar, verTodosUrl }: {
+  comEstado: boolean; eventos: EventoHistorico[] | null; erro: boolean; proximo: boolean; carregandoMais: boolean;
   onTentar: () => void; onVerMais: () => void; abertos: ReadonlySet<string>; onAlternar: (id: string) => void; verTodosUrl?: string;
 }) {
   const [recolhido, setRecolhido] = useState(false);
+  const minuto = Math.floor(Date.now() / 60_000);
   const idLista = useId();
   return (
     <section aria-label="Histórico de eventos" className="rounded-[14px] border px-4 py-4 sm:px-5" style={{ background: NX.card, borderColor: NX.borda }}>
@@ -197,7 +200,7 @@ function HistoricoCompacto({ eventos, erro, proximo, carregandoMais, onTentar, o
             <>
               <ul className="m-0 list-none p-0">
                 {eventos.map((e) => (
-                  <LinhaCompacta key={e.id} evento={e} aberto={abertos.has(e.id)} onAlternar={onAlternar} />
+                  <LinhaCompacta key={e.id} comEstado={comEstado} minuto={comEstado ? minuto : 0} evento={e} aberto={abertos.has(e.id)} onAlternar={onAlternar} />
                 ))}
               </ul>
               {verTodosUrl ? (
@@ -227,10 +230,12 @@ function TextoPasso({ texto, protocolo }: { texto: string; protocolo?: string | 
 }
 
 /** Linha da variante compacta (modal do DJ). */
-const LinhaCompacta = memo(function LinhaCompacta({ evento, aberto, onAlternar }: {
-  evento: EventoHistorico; aberto: boolean; onAlternar: (id: string) => void;
+const LinhaCompacta = memo(function LinhaCompacta({ evento, aberto, onAlternar, comEstado }: {
+  /** Só para a linha memorizada redesenhar a cada minuto: o «há 12 min» precisa andar. */
+  comEstado: boolean; minuto: number; evento: EventoHistorico; aberto: boolean; onAlternar: (id: string) => void;
 }) {
   const idDetalhe = useId();
+  const estado = estadoAtual(evento);
   const protocolo = evento.chamado?.protocolo?.trim() || null;
   const passos = evento.linha_do_tempo;
   const dia = chaveDia(evento.em);
@@ -245,10 +250,17 @@ const LinhaCompacta = memo(function LinhaCompacta({ evento, aberto, onAlternar }
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 text-[15px] font-extrabold leading-snug">
-            <span aria-hidden className={cn('nx-tom-ponto h-2 w-2 shrink-0 rounded-full', classeTom(tomDoMarcador(evento)))} />
+            {!comEstado && <span aria-hidden className={cn('nx-tom-ponto h-2 w-2 shrink-0 rounded-full', classeTom(tomDoMarcador(evento)))} />}
             <span className="min-w-0">{evento.titulo}</span>
           </div>
-          {(evento.origem || evento.confirmacao) && (
+          {comEstado ? (
+            <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-[13px]" style={{ color: NX.mudo }}>
+              <span aria-hidden className={cn('nx-tom-ponto h-2 w-2 shrink-0 rounded-full', classeTom(estado.tom))} />
+              {estado.texto && <span style={{ color: NX.texto }}>{estado.texto}</span>}
+              <span className="min-w-0">{[estado.texto && '', criticidadeDe(evento.criticidade)?.texto, evento.origem].filter((x) => x != null).join(' · ').trim()}</span>
+              <SeloConfirmacao evento={evento} />
+            </div>
+          ) : (evento.origem || evento.confirmacao) && (
             <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 pl-4 text-[13px]" style={{ color: NX.mudo }}>
               {evento.origem && <span className="min-w-0 truncate">{evento.origem}</span>}
               <SeloConfirmacao evento={evento} />

@@ -3,11 +3,11 @@ import { Skeleton } from '@/core/components/ui/skeleton';
 import { NX, NxDialog, NxDialogHead, s } from '../sheets/nxMock';
 import { brl } from '../sheets/equipUi';
 import { numBr } from './fluxo';
-import { useCustosHorario, type PeriodoCusto, type Posto } from './useCustosHorario';
+import { useCustosHorario, type CustosHorario, type PeriodoCusto, type Posto } from './useCustosHorario';
 
 /** «Custos por horário» do DJ só com medição (NEXON-256): mesmo diálogo do pivô, com Hoje · Mês · Ano. */
 
-const POSTO: Record<Posto, { nome: string; cor: string }> = {
+export const POSTO: Record<Posto, { nome: string; cor: string }> = {
   ponta: { nome: 'Ponta', cor: NX.bad },
   fora_ponta: { nome: 'Fora de ponta', cor: '#3B6FD6' },
   reservado: { nome: 'Reservado', cor: NX.ok },
@@ -33,21 +33,30 @@ export function CustosPorHorario({ aberto, onFechar, medidorId, nome }: { aberto
           <button key={v} type="button" aria-pressed={per === v} onClick={() => setPer(v)} style={s.dTab(per === v)}>{t}</button>
         ))}
       </div>
+      <TabelaCustos c={c} carregando={q.isLoading} onTentar={() => void q.refetch()} />
+    </NxDialog>
+  );
+}
+
+/** Tabela Posto · kWh · R$/kWh · R$ com Demanda e Total (DJ e pivô, NEXON-257). `ordem` escolhe a sequência dos postos. */
+export function TabelaCustos({ c, carregando, onTentar, ordem }: { c: CustosHorario | null | undefined; carregando: boolean; onTentar: () => void; ordem?: readonly Posto[] }) {
+  return (
+    <>
       <div style={{ ...GRADE, fontSize: 12, fontWeight: 700, color: NX.mudo, padding: '4px 0' }}>
         <span>Posto</span><span style={NUM}>kWh</span><span style={NUM}>R$/kWh</span><span style={NUM}>R$</span>
       </div>
-      {q.isLoading ? (
+      {carregando ? (
         <div aria-busy="true" aria-label="Calculando os custos" style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '6px 0' }}>
           {[0, 1, 2].map((i) => <Skeleton key={i} className="h-6 w-full" />)}
         </div>
       ) : !c ? (
         <div style={{ fontSize: 14, color: NX.mudo, padding: '8px 0', borderTop: `1px solid ${NX.linha}` }}>
           Não foi possível calcular o custo. Confira a unidade e a tarifa do equipamento.{' '}
-          <button type="button" onClick={() => void q.refetch()} style={{ fontWeight: 800, color: NX.acao }}>Tentar de novo</button>
+          <button type="button" onClick={onTentar} style={{ fontWeight: 800, color: NX.acao }}>Tentar de novo</button>
         </div>
       ) : (
         <>
-          {c.linhas.map((l) => (
+          {(ordem ? ordem.flatMap((p) => c.linhas.filter((l) => l.posto === p)) : c.linhas).map((l) => (
             <div key={l.posto} style={{ ...GRADE, fontSize: 14, padding: '8px 0', borderTop: `1px solid ${NX.linha}` }}>
               <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span aria-hidden style={{ width: 10, height: 10, borderRadius: 3, flex: 'none', background: POSTO[l.posto].cor }} />{POSTO[l.posto].nome}
@@ -69,6 +78,6 @@ export function CustosPorHorario({ aberto, onFechar, medidorId, nome }: { aberto
           {c.aviso && <span style={{ fontSize: 13, color: NX.warn }}>{c.aviso}</span>}
         </>
       )}
-    </NxDialog>
+    </>
   );
 }

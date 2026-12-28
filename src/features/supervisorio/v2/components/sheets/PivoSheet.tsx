@@ -5,29 +5,20 @@ import { api } from '@/config/api';
 import { useUserStore } from '@/store/useUserStore';
 import { MSG_SOMENTE_LEITURA } from '@/store/papeis';
 import { useDados, getPath, fmt, tsInfo } from './sheetParts';
-import { useCustos, linhasPosto, brl, useHistorico, janela, bucketize, type Periodo } from './equipUi';
-import { curveMonotoneX } from '@visx/curve';
-import { LineChart } from '@/components/charts/line-chart';
-import { Line } from '@/components/charts/line';
-import { Grid } from '@/components/charts/grid';
-import { YAxis } from '@/components/charts/y-axis';
-import { ChartTooltip } from '@/components/charts/tooltip';
-import { corSerie } from '@/components/graficos/cores';
-import { linhasDeBuckets } from '@/components/graficos/linhas-de-buckets';
-import { EixoTempo } from '@/components/graficos/eixo-tempo';
-import { BarChart } from '@/components/charts/bar-chart';
-import { Bar } from '@/components/charts/bar';
-import { BarXAxis } from '@/components/charts/bar-x-axis';
-import { diasEntre, mediasPorDia, linhasPorDia, type LinhaDia } from '@/components/graficos/barras-por-dia';
+import { brl } from './equipUi';
 import {
-  NX, s, NxShell, NxDialog, NxDialogButtons, NxSwitchRow, IcoChevron, IcoLixo, type NxTone,
+  NX, s, NxShell, NxDialog, NxDialogButtons, NxSwitchRow, IcoChevron, IcoLixo,
 } from './nxMock';
 import {
   IrrigacaoAvancada, CONFIG_PADRAO, arco, resumoConfig, previsao, textoProgramacao, ehParado,
   type ConfigIrrigacao, type EnvioIrrigacao, type FaixaCanhao, type Parada, type Programacao, type NovaProgramacao, type AbaIrrigacao,
   DIRECAO_LABEL, fmtPct, paradaValida, complementoFaixas, textoZonas,
 } from './PivoIrrigacao';
-import { tilesDoPivo, ATRIBUICAO_SATELITE, ALTURA_MAPA, geometriaMapa, passoBraco, normalizado, type GeoPivo } from './pivoSatelite';
+import { ATRIBUICAO_SATELITE, ALTURA_MAPA, geometriaMapa, passoBraco, normalizado, type GeoPivo } from './pivoSatelite';
+import { FundoSatelite, useSatelite } from './FundoSatelite';
+import { GraficoPivo } from './GraficoPivo';
+import { PivoCustos, consultaDaIrrigacao } from './PivoCustos';
+import { useCustosHorario } from '../disjuntor/useCustosHorario';
 import type { AgendaItem, ItemPlanilha } from './pivoAgendaPlanilha';
 import { rascunhoDe, mudancas, mesmaParada } from './PivoRapido';
 import { corpo, erroMsg, col, secao, Linha } from './pivoPartes';
@@ -47,25 +38,22 @@ import { HistoricoEventosCard } from '@/features/historico-eventos/HistoricoEven
  */
 
 type Bin = 0 | 1 | null;
-/** Depois do Desligar, quanto tempo a ficha espera as entradas confirmarem o pivô parado (rádio). */
 /** Medição elétrica sem leitura há mais que isto: os valores somem do card (não são "agora"). */
 const MEDICAO_VELHA_MS = 5 * 60 * 1000;
-const DESLIGANDO_MS = 90_000;
-/**
- * Partida concluída (a TON aceitou), mas as entradas ainda não dizem "girando" (pressurização + rádio):
- * a ficha segue em "Ligando…" com a bolinha girando por até isto, em vez de voltar ao botão Ligar
- * (11/12/2026, Pivô 11). Uma parada da TON (falta de pressão…) vira Desligar e encerra antes.
- */
-const LIGANDO_MS = 4 * 60_000;
-/**
- * Depois do Desligar, a bomba (outra TON, pelo rádio) pode seguir com corrente por alguns minutos (Pivô 11,
- * 11/12/2026: ~2 min). Até isto a ficha diz "Desligando… aguardando a bomba desligar"; depois, aviso
- * "Bomba ligada — confira no painel". Nunca "Parado" seco com a bomba rodando (NEXON-201).
- */
-const BOMBA_PARANDO_MS = 5 * 60_000;
-/** Corrente média acima disto = motor da bomba girando (o PM em vazio lê ~0 A). */
-const CORRENTE_BOMBA_A = 5;
 type Acao = 'girar_direita' | 'girar_esquerda' | 'desligar';
+/**
+ * Estado real do pivô, calculado no servidor pelas entradas do campo (NEXON-257, `pivo-situacao.util.ts` da API).
+ * A tela só mostra: nenhuma regra de «ligado», origem ou trava mora aqui.
+ */
+interface Situacao {
+  estado: 'operando' | 'parado' | 'ligando' | 'desligando' | 'sem_comunicacao';
+  operando: boolean; texto: string; detalhe: string | null;
+  rotulo: string; tom: 'ok' | 'warn' | 'bad' | 'off';
+  sentido: 'direita' | 'esquerda' | null; percentual: number | null; com_agua: boolean | null;
+  origem: 'nexon' | 'painel' | null; chave: 'local' | 'remoto' | null; bomba_ligada: boolean | null;
+  lido_em: string | null;
+  botao: { acao: 'ligar' | 'desligar_modificar' | 'cancelar_agendamento'; rotulo: string; ativo: boolean; aviso: string | null };
+}
 interface Passo { t: string; etapa: string; msg: string; ok: boolean | null }
 /** Onde está um sinal da bomba/válvula: "TON4v2 · 46:A8" + "BO5" (Topologia IoT). */
 interface Saida { ton: string | null; saida: string }
@@ -78,6 +66,7 @@ interface Bombeamento {
   saidas?: { ligar: Saida; desligar: Saida | null; confirma: Saida | null };
 }
 interface Estado {
+  situacao?: Situacao;
   pivo: {
     /** `parado`: dá para ligar a água sem girar (percentímetro em 0 % ou, sem o ponto, só a bomba). Ausente em API antiga. */
     comandos: { direita: boolean; esquerda: boolean; desligar: boolean; percentimetro?: boolean; parado?: boolean; libera?: boolean }; status: { direita: Bin; esquerda: Bin; desligado: Bin; erro: Bin };
@@ -91,7 +80,7 @@ interface Estado {
     entradas?: { pressao: Bin; tensao: Bin; alinhamento?: Bin };
     /** Horas com o pivô ligado (histórico do NexON, 12/11): total, no mês e da irrigação atual/última. */
     horimetro_h?: number | null; horimetro_mes_h?: number | null;
-    irrigacao_h?: { horas: number; em_curso: boolean } | null;
+    irrigacao_h?: { horas: number; em_curso: boolean; inicio?: string | null; fim?: string | null } | null;
   };
   bombeamento: null | Bombeamento;
   /** Sistema conjugado: este pivô usa a bomba de outro */
@@ -148,26 +137,42 @@ interface Opcoes { bombas: Array<{ pivo_id: string; nome: string }> }
 const ACAO_LABEL: Record<Acao, string> = { girar_direita: 'Ligar · Direita', girar_esquerda: 'Ligar · Esquerda', desligar: 'Desligar' };
 const VERDE = '#1F7A43';
 
+/** Última notícia do pivô mais velha que isto: a ficha pergunta de novo à TON, em segundo plano. */
+const RECONSULTA_MS = 4 * 60_000;
+
 function usePivoEstado(id: string) {
   const [estado, setEstado] = useState<Estado | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  // Ao abrir, a TON é consultada na hora; até responder não há status nem botão (nada de leitura velha como atual).
+  const [consultando, setConsultando] = useState(true);
   const carregar = useCallback(() =>
     api.get(`/pivos/${id}/estado`).then((r) => { setEstado(corpo<Estado>(r)); setErro(null); }).catch((e) => setErro(erroMsg(e))), [id]);
+  const consultadoEm = useRef(0);
+  const consultar = useCallback(async () => {
+    consultadoEm.current = Date.now();
+    try { setEstado(corpo<Estado>(await api.post(`/pivos/${id}/consultar`, {}))); setErro(null); }
+    catch { await carregar(); }   // sem a consulta vale a leitura que o servidor tem
+  }, [id, carregar]);
+  useEffect(() => {
+    let vivo = true;
+    setConsultando(true); setEstado(null);
+    void consultar().finally(() => { if (vivo) setConsultando(false); });
+    return () => { vivo = false; };
+  }, [consultar]);
   const executando = estado?.sequencia?.status === 'executando';
-  // Logo depois de um Desligar (até 90 s) atualiza rápido: a confirmação do pivô (entradas) chega pelo rádio.
-  const sq = estado?.sequencia;
-  const posDesligar = sq?.acao === 'desligar' && Date.now() - new Date(sq.finished_at ?? sq.created_at).getTime() < DESLIGANDO_MS;
-  const posLigar = !!sq && sq.acao !== 'desligar' && sq.status === 'concluida' && !sq.erro
-    && Date.now() - new Date(sq.finished_at ?? sq.created_at).getTime() < LIGANDO_MS;
-  const rapido = executando || posDesligar || posLigar;
-  const ligadoAgora = !!sq && sq.acao !== 'desligar' && sq.status === 'concluida';
+  const sit = estado?.situacao?.estado;
+  // Ligando/desligando: a confirmação chega pelo rádio. Ligado: a notícia da TON chega a qualquer hora.
+  const passo = executando || sit === 'ligando' || sit === 'desligando' ? 1500 : sit === 'operando' ? 5000 : 10000;
+  const lidoEm = estado?.situacao?.lido_em ?? null;
   useEffect(() => {
     void carregar();
-    // Pivô ligado (girando pelas entradas ou irrigação em curso): 5 s — a notícia da TON chega a qualquer hora.
-    const t = setInterval(carregar, rapido ? 1500 : ligadoAgora ? 5000 : 10000);
+    const t = setInterval(() => {
+      const velha = !!lidoEm && Date.now() - new Date(lidoEm).getTime() > RECONSULTA_MS;
+      if (velha && !executando && Date.now() - consultadoEm.current > 60_000) void consultar(); else void carregar();
+    }, passo);
     return () => clearInterval(t);
-  }, [carregar, rapido, ligadoAgora]);
-  return { estado, erro, carregar, executando };
+  }, [carregar, consultar, passo, lidoEm, executando]);
+  return { estado, erro, carregar, executando, consultando };
 }
 
 /** Programação de horários (/pivos/:id/programacoes) — mesma lista na Configuração e na aba Agenda. */
@@ -332,7 +337,7 @@ export function MapaPivo({ angulo: anguloLido, aviso, girando, comAgua = false, 
     arco: `M${pt(cx, cy, rs, a0).join(' ')} A${rs} ${rs} 0 0 ${lado > 0 ? 1 : 0} ${pt(cx, cy, rs, a1).join(' ')}`,
     ponta: `M${pt(cx, cy, rs + 4.5 * k, a1 - lado * 5).join(' ')} L${pt(cx, cy, rs, a1).join(' ')} L${pt(cx, cy, rs - 4.5 * k, a1 - lado * 5).join(' ')}`,
   } : null;
-  const sat = useMemo(() => tilesDoPivo(geo, g), [geo?.centro.lat, geo?.centro.lon, geo?.ponta.lat, geo?.ponta.lon, w]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sat = useSatelite(geo, g);
   const avisoTxt = semCalibracao
     ? bruto != null ? `Sem calibração · leitura bruta ${bruto}` : `Sem calibração · ${aviso && !/^sem calibra/i.test(aviso) ? aviso : 'sem leitura atual do encoder'}`
     : aviso ? (/^última leitura/.test(aviso) ? `Posição da ${aviso}` : `Posição indisponível: ${aviso}`) : null;
@@ -344,13 +349,7 @@ export function MapaPivo({ angulo: anguloLido, aviso, girando, comAgua = false, 
           ? `Mapa do pivô, ângulo atual ${fmt(angulo, 1)} graus, ${lado ? `girando no sentido ${lado > 0 ? 'horário' : 'anti-horário'}` : emGiro ? 'girando' : 'parado'}${avisoTxt ? `. ${avisoTxt}` : ''}`
           : `${semCalibracao ? 'Mapa do pivô, sem calibração do ângulo' : 'Mapa do pivô, ângulo não informado'}${avisoTxt ? `. ${avisoTxt}` : ''}`}>
         {sat ? (
-          <g data-satelite={sat.z}>
-            {/* verde escuro do campo enquanto os tiles chegam */}
-            <rect x="0" y="0" width={w} height={h} fill="#2B3523" />
-            {sat.tiles.map((t) => <image key={t.url} href={t.url} x={t.x} y={t.y} width={t.size + 0.5} height={t.size + 0.5} preserveAspectRatio="none" />)}
-            {/* fora do círculo o satélite fica escurecido, para o desenho e os rótulos lerem bem */}
-            <path d={`M0 0 H${w} V${h} H0 Z M${cx} ${cy - r} A${r} ${r} 0 1 0 ${cx + 0.01} ${cy - r} Z`} fillRule="evenodd" fill="rgba(10,14,8,0.38)" />
-          </g>
+          <FundoSatelite sat={sat} {...g} />
         ) : (
           <g data-ilustrativo>
             <rect x="0" y="0" width={w} height={h} fill={NX.linha2} />
@@ -388,96 +387,8 @@ export function MapaPivo({ angulo: anguloLido, aviso, girando, comAgua = false, 
   );
 }
 
-// ------------------------------------------------------------- gráfico
 const kw = (v: unknown) => { const n = Number(v); return v == null || v === '' || !Number.isFinite(n) ? null : Math.abs(n) > 1000 ? n / 1000 : n; };
-/** Séries do gráfico (total do pivô e bomba), cores da sequência do tema. */
-const SERIES = [
-  { id: 'total', label: 'Total', color: corSerie(0), pick: (d: Record<string, unknown>) => kw(d?.Pt ?? d?.['power.active_total']) },
-  { id: 'bomba', label: 'Bomba', color: corSerie(1), pick: (d: Record<string, unknown>) => kw(getPath(d, 'bomba.Pt') ?? d?.bomba_Pt ?? getPath(d, 'bomba.potencia') ?? d?.bomba_potencia) },
-];
 
-function GraficoPotencia({ equipamentoId, resumo, titulo = 'Gráfico de potência' }: { equipamentoId: string; resumo: string; titulo?: string }) {
-  const [open, setOpen] = useState(false);
-  const [per, setPer] = useState<Periodo>('hoje');
-  // `fimBusca` entra no memo: um `new Date()` solto no render mudava a cada render e refazia a busca em loop.
-  const [ini, fim, fimBusca] = useMemo(() => {
-    const [a, b] = janela(per);
-    if (per === 'hoje') { const e = new Date(a); e.setDate(e.getDate() + 1); return [a, e, new Date()]; }
-    return [a, b, b];
-  }, [per, open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { pts, loading } = useHistorico(equipamentoId, ini, fimBusca, open);
-  const N = per === 'hoje' ? 96 : per === 'semana' ? 168 : 180;
-  const linhas = useMemo(() => {
-    if (!pts) return null;
-    // Hoje = linha (média a cada 15 min); Semana e Mês = barras, uma por dia (NEXON-99).
-    if (per !== 'hoje') {
-      const dias = diasEntre(ini, fim);
-      const barras: LinhaDia[] = linhasPorDia(dias, mediasPorDia(pts, dias, Object.fromEntries(SERIES.map((x) => [x.id, x.pick]))));
-      const vazio = !barras.some((l) => SERIES.some((x) => l[`${x.id}Bruto`] != null));
-      return { rows: [], barras, vazio };
-    }
-    const series: Record<string, Array<number | null>> = {};
-    SERIES.forEach((x) => { series[x.id] = bucketize(pts, ini.getTime(), fim.getTime(), N, x.pick); });
-    const rows = linhasDeBuckets(ini.getTime(), fim.getTime(), series);
-    return { rows, barras: null, vazio: rows.length === 0 };
-  }, [pts, ini, fim, N, per]);
-  const valorTxt = (p: Record<string, unknown>, id: string) => { const b = p[`${id}Bruto`]; return typeof b === 'number' ? `${fmt(b, 1)} kW` : '—'; };
-  const aba = (sel: boolean): CSSProperties => ({ height: 30, padding: '0 12px', borderRadius: 9, fontSize: 13, fontWeight: 700, display: 'flex', alignItems: 'center', ...(sel ? { background: NX.card } : { color: NX.mudo }) });
-
-  return (
-    <div style={{ ...s.card, padding: '0 16px' }}>
-      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} style={{ width: '100%', minHeight: 52, display: 'flex', alignItems: 'center', gap: 12 }}>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={VERDE} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 17l5-6 4 3 5-7 4 4" /><path d="M3 21h18" /></svg>
-        <span style={{ flex: 1, fontSize: 15, fontWeight: 800 }}>{titulo}</span>
-        <span style={{ fontSize: 13, color: NX.mudo }}>{resumo}</span>
-        <IcoChevron size={18} style={{ transition: 'transform .15s', transform: `rotate(${open ? 180 : 0}deg)` }} />
-      </button>
-      {open && (
-        <div style={{ borderTop: `1px solid ${NX.linha2}`, padding: '12px 0 16px 0', ...col(8) }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', gap: 4, padding: 3, borderRadius: 12, background: NX.seg }}>
-              {(['hoje', 'semana', 'mes'] as const).map((p) => (
-                <button key={p} type="button" aria-pressed={per === p} onClick={() => setPer(p)} style={aba(per === p)}>{p === 'hoje' ? 'Hoje' : p === 'semana' ? 'Semana' : 'Mês'}</button>
-              ))}
-            </div>
-            <span style={{ display: 'flex', alignItems: 'center', gap: 14, fontSize: 13, color: NX.mudo }}>
-              {SERIES.map((x) => (
-                <span key={x.label} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ width: 10, height: 3, background: x.color, borderRadius: 2 }} />{x.label}</span>
-              ))}
-              <button type="button" aria-label="Escolher grandezas do gráfico" style={{ width: 32, height: 32, borderRadius: 16, background: NX.seg, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={VERDE} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" /></svg>
-              </button>
-            </span>
-          </div>
-          {linhas?.vazio && !loading ? (
-            <div style={{ height: 170, display: 'grid', placeItems: 'center', fontSize: 13, color: NX.mudo }}>Sem leituras no período</div>
-          ) : (
-            <div style={{ height: 170, display: 'flex', flexDirection: 'column' }} role="img" aria-label="Potência do pivô e da bomba">
-              {per !== 'hoje' ? (
-              <BarChart data={linhas?.barras ?? []} xDataKey="rotulo" aspectRatio="auto" className="min-h-0 flex-1" margin={{ top: 8, right: 12, bottom: 24, left: 56 }} barGap={0.25} animationDuration={0}>
-                <Grid horizontal numTicksRows={4} />
-                {SERIES.map((x) => <Bar key={x.id} dataKey={x.id} fill={x.color} lineCap={3} />)}
-                <BarXAxis maxLabels={per === 'semana' ? 7 : 10} />
-                <YAxis numTicks={4} formatValue={(v) => `${fmt(v, Number.isInteger(v) ? 0 : 1)} kW`} />
-                <ChartTooltip showDatePill={false} showCrosshair={false} showDots={false} rows={(p) => SERIES.map((x) => ({ color: x.color, label: `${x.label} (média)`, value: valorTxt(p, x.id) }))} />
-              </BarChart>
-              ) : (<>
-              <LineChart data={linhas?.rows ?? []} xDomain={[ini, fim]} aspectRatio="auto" className="min-h-0 flex-1" margin={{ top: 8, right: 12, bottom: 6, left: 56 }} animationDuration={0}
-                status={loading || !linhas ? 'loading' : 'ready'} loadingLabel="Carregando…">
-                <Grid horizontal numTicksRows={4} />
-                {SERIES.map((x, i) => <Line key={x.id} dataKey={x.id} stroke={x.color} strokeWidth={i ? 2 : 2.2} curve={curveMonotoneX} fadeEdges={false} animate={false} />)}
-                <YAxis numTicks={4} formatValue={(v) => `${fmt(v, Number.isInteger(v) ? 0 : 1)} kW`} />
-                <ChartTooltip showDots rows={(p) => SERIES.map((x) => ({ color: x.color, label: x.label, value: valorTxt(p, x.id) }))} />
-              </LineChart>
-              <EixoTempo ini={ini} fim={fim} margemEsq={56} margemDir={12} formato="hora" />
-              </>)}
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
 // ------------------------------------------------------------------ modal
 const kpiCel = (i: number): CSSProperties => ({ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, ...(i % 3 ? { borderLeft: `1px solid ${NX.linha}` } : {}) });
 const chaveParada = (id: string) => `nexon:pivo:ultima-parada:${id}`;
@@ -520,7 +431,7 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
   const idMedicao = fonteMedicao ?? id;
   const { dados, ts } = useDados(id);
   const { dados: dadosPm, ts: tsPm } = useDados(fonteMedicao);
-  const { estado, erro, carregar, executando } = usePivoEstado(id);
+  const { estado, erro, carregar, executando, consultando } = usePivoEstado(id);
   const prog = useProgramacoes(id);
   const [aba, setAba] = useState('op');
   // Calibração do ângulo: sub-tela da Configuração (abre pela linha de Posição do pivô).
@@ -563,7 +474,6 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
   const [canhaoEnv, setCanhaoEnv] = useState(false);
   const [percTxt, setPercTxt] = useState<string | null>(null);   // edição do % com o pivô girando
   const [percEnv, setPercEnv] = useState(false);
-  const [custoPer, setCustoPer] = useState<'dia' | 'mes'>('dia');
 
   const g = (p: string) => getPath(dados, p);
   const num = (...ps: string[]) => { for (const p of ps) { const v = g(p); if (v != null && v !== '' && !Number.isNaN(Number(v))) return Number(v); } return null; };
@@ -591,22 +501,17 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
   const info = tsInfo(maisRecente);
   const ptKw = kw(ge('Pt') ?? ge('power.active_total'));
 
-  const st = estado?.pivo.status;
   const b = estado?.bombeamento ?? null;
   const seq = estado?.sequencia ?? null;
   const irrSrv = estado?.irrigacao;
-  const semStatus = st?.direita == null && st?.esquerda == null && st?.desligado == null;
-  // Sem BI de status na TON: vale o que o servidor comandou (sequência concluída e não desligada).
-  // Irrigando PARADO só com a bomba (pivô sem percentímetro): o status diz "parado" de propósito;
-  // quem diz que está ligado é o servidor (irrigacao.ativa com `semGiro`).
-  const irrigandoParado = !!irrSrv?.ativa && irrSrv.atual?.config.semGiro === true && seq?.status !== 'executando';
-  const girando = st?.direita === 1 || st?.esquerda === 1 || (semStatus && !!irrSrv?.ativa && seq?.status !== 'executando') || irrigandoParado;
+  const sit = consultando ? null : estado?.situacao ?? null;
+  const girando = !!sit?.operando;
+  // Irrigando no lugar (só a bomba): o pivô está ligado, mas o braço do mapa não anda.
+  const irrigandoParado = girando && irrSrv?.atual?.config.semGiro === true;
   const cfgAtual = irrSrv?.atual?.config ?? null;
-  const sentido: 'direita' | 'esquerda' | null = st?.direita === 1 ? 'direita' : st?.esquerda === 1 ? 'esquerda'
-    : girando && cfgAtual ? (cfgAtual.direcao === 'Avanço' ? 'direita' : 'esquerda') : null;
+  const sentido = sit?.sentido ?? null;
   const emUsoPor = !girando ? irrSrv?.bomba_em_uso_por ?? null : null;
   const agendada = irrSrv?.agendada ?? null;
-  const pausaPonta = irrSrv?.pausada_ponta ?? null;
   const direcaoAtual = sentido === 'direita' ? 'Avanço' : sentido === 'esquerda' ? 'Reverso' : ultima.direcao;
   const cfgGiro = cfgAtual ?? ultima;
   // Posição: a do servidor (encoder convertido, ou telemetria). API antiga: telemetria do pivô.
@@ -629,71 +534,19 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
   const brutoFresco = !!pos?.lido_em && Date.now() - new Date(pos.lido_em).getTime() < 15 * 60 * 1000;
   const brutoAtual = semCalibracao && pos?.bruto != null && brutoFresco ? pos.bruto : null;
   const angTxt = angulo != null ? `${fmt(angulo, 1)}°` : anguloUltimo != null ? `${fmt(anguloUltimo, 1)}°` : '—°';
-  const aguardandoGiro = !executando && !girando && !!seq && seq.acao !== 'desligar' && seq.status === 'concluida' && !seq.erro
-    && Date.now() - new Date(seq.finished_at ?? seq.created_at).getTime() < LIGANDO_MS;
-  const ligando = (executando && seq?.acao !== 'desligar') || aguardandoGiro;
-  // Desligar enviado e a TON confirmou, mas as entradas ainda dizem "girando" (chegam no próximo POLL
-  // do rádio): mostra "Desligando…" animado em vez de voltar para "Irrigando" (até 90 s).
-  // Bomba rodando de fato: BI de confirmação ou corrente no medidor da bomba (NEXON-201).
-  const correnteBomba = (() => { const v = ['Ia', 'Ib', 'Ic'].map((k) => numE(`bomba.${k}`, `bomba_${k}`, k)).filter((x): x is number => x != null); return v.length ? v.reduce((a, c) => a + c, 0) / v.length : null; })();
-  const bombaRodando = !!b && !emUsoPor && (b.ligada === 1 || (correnteBomba ?? 0) > CORRENTE_BOMBA_A);
-  const bombaParando = !girando && bombaRodando && seq?.acao === 'desligar' && seq.status === 'concluida'
-    && Date.now() - new Date(seq.finished_at ?? seq.created_at).getTime() < BOMBA_PARANDO_MS;
-  const desligando = (executando && seq?.acao === 'desligar') || bombaParando
-    || (seq?.acao === 'desligar' && seq.status === 'concluida' && girando
-      && Date.now() - new Date(seq.finished_at ?? seq.created_at).getTime() < DESLIGANDO_MS);
+  const ligando = sit?.estado === 'ligando', desligando = sit?.estado === 'desligando';
   const on = girando || ligando;
-  // Última partida que falhou (nas últimas 6 h) e o pivô parado: falha.
-  const falhaSeq = !!seq?.erro && !executando && !girando && Date.now() - new Date(seq.finished_at ?? seq.created_at).getTime() < 6 * 3600000;
-  // "Sem permissivo… (bomba, tensão, pressão no painel)" cita pressão mas é falta de permissivo.
-  const falhaPermissivo = falhaSeq && /permissivo/i.test(seq?.erro ?? '');
-  const falhaPressao = falhaSeq && !falhaPermissivo && /press/i.test(seq?.erro ?? '');
-  const falha = st?.erro === 1;   // só o ERRO do painel; partida que falhou vira aviso (11/12/2026)
-  const motivoFalha = (seq?.erro ?? '').replace(/^(A TON não ligou|Falha na TON|TON não aplicou "[^"]*"):\s*/i, '').trim();
+  const falha = sit?.tom === 'bad';
+  const semAgua = girando && sit?.com_agua === false;
 
-  const { tone, label, texto } = ((): { tone: NxTone; label: string; texto: string } => {
-    if (desligando) return { tone: 'ok', label: 'Normal', texto: executando ? 'Desligando…' : bombaParando ? 'Desligando… aguardando a bomba desligar' : 'Desligando… aguardando o pivô confirmar' };
-    // Mostra o passo em que a partida está (ex.: "Aguardando pressurização (120s)").
-    // + estado da bomba pela BI de confirmação (11/12/2026): mostra a água chegando mesmo sem o ack do rádio.
-    const bombaTxt = b?.ligada === 1 ? ' · Bomba ligada' : b?.ligada === 0 && !cfgGiro?.semAgua ? ' · Bomba ainda desligada' : '';
-    const passoTxt = aguardandoGiro ? 'Ligando… aguardando o pivô confirmar' : seq?.passos?.at(-1)?.msg ?? 'Ligando…';
-    if (ligando) return { tone: 'ok', label: 'Normal', texto: `${passoTxt}${/bomba/i.test(passoTxt) ? '' : bombaTxt}` };
-    // O motivo real da última partida/parada (vem da TON ou do servidor), sem o prefixo técnico.
-    // Falha de verdade = o painel sinaliza ERRO. Partida que não deu certo é histórico (11/12/2026): aviso
-    // amarelo com a hora, não "Falha" vermelho por horas — parecia que o pivô estava indisponível.
-    if (st?.erro === 1) return { tone: 'bad', label: 'Falha', texto: 'Falha no painel · Parado' };
-    if (falhaSeq) {
-      const quando = new Date(seq!.finished_at ?? seq!.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-      const porque = motivoFalha || (falhaPressao ? 'falha de pressão' : falhaPermissivo ? 'sem permissivo para ligar' : 'falha na partida');
-      return { tone: 'warn', label: 'Parado', texto: `Última partida falhou às ${quando} · ${porque}` };
-    }
-    // Status presumido (11/12/2026): a TON aceitou a partida, mas nada dela chegou depois (rádio).
-    const semRetorno = (estado?.pivo as any)?.status_presumido ? ' · sem retorno da TON' : '';
-    if (girando) return { tone: 'ok', label: 'Normal', texto: (cfgGiro.semAgua ? `Girando · ${DIRECAO_LABEL[direcaoAtual]} · Seco`
-      : ehParado(cfgGiro) && (irrigandoParado || estado?.pivo.comandos.percentimetro) ? 'Irrigando parado · no lugar · Molhado' : `Irrigando · ${fmtPct(cfgGiro.percentual)}% · ${DIRECAO_LABEL[direcaoAtual]} · Molhado`) + semRetorno };
-    if (pausaPonta) return { tone: 'ok', label: 'Normal', texto: `Pausado pelo horário de ponta · retoma às ${pausaPonta.retoma_as}` };
-    if (emUsoPor) return { tone: 'ok', label: 'Normal', texto: `Parado · Bomba em uso pelo ${emUsoPor}` };
-    // Pivô parado com a bomba rodando (BI ou corrente) e sem Desligar recente: aviso, nunca "Parado" seco.
-    if (bombaRodando) return { tone: 'warn', label: 'Atenção', texto: 'Parado · Bomba ligada — confira no painel' };
-    if (st?.desligado === 1 || st?.direita === 0 || st?.esquerda === 0) return { tone: 'ok', label: 'Normal', texto: `Parado · Painel energizado${semRetorno}` };
-    if (semStatus && estado) return { tone: 'ok', label: 'Normal', texto: 'Parado' };
-    if (!estado && !info.online) return { tone: 'off', label: 'Sem comunicação', texto: info.hasTs ? `Última leitura ${info.idade}` : 'Sem leitura' };
-    return { tone: 'warn', label: 'Alerta', texto: 'Status do pivô não lido da TON' };
-  })();
-
-  // Texto curto na linha (o completo fica no title): corta a explicação depois de " — " e o detalhe entre parênteses.
-  const textoCurto = texto.split(' — ')[0].replace(/\s*\([^)]*\)/g, '').trim();
   // Hora da última atualização do pivô (11/12/2026): sempre à vista — pelo rádio a leitura pode ter minutos.
-  // A mais nova entre as entradas (BIs) e o status da TON; outro dia → com a data.
+  // Outro dia → com a data.
   const atualizadoEm = (() => {
-    const p = estado?.pivo as any;
-    const ts = [p?.lido_em, p?.ton_local?.em].filter(Boolean).map((x: string) => new Date(x).getTime()).filter(Number.isFinite);
-    if (!ts.length) return null;
-    const d = new Date(Math.max(...ts));
+    if (!sit?.lido_em) return null;
+    const d = new Date(sit.lido_em);
     const hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     return d.toDateString() === new Date().toDateString() ? hora : `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${hora}`;
   })();
-  const aguardando = ligando || desligando || !!enviando;
   // "Término previsto hoje 22:10 · ângulo final 0°" (parada por ângulo da última irrigação).
   const eta = useMemo(() => {
     if (girando && irrSrv?.parar_em) {
@@ -704,14 +557,14 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
       const p = irrSrv.atual?.parada;
       return `Término previsto ${quando} ${f.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}${p?.tipo === 'porAngulo' ? ` · ângulo final ${p.angulo}°` : ''}${irrSrv.atual?.programacao ? ` · ${irrSrv.atual.programacao.nome}` : ''}`;
     }
-    if (!girando || ultimaParada.tipo !== 'porAngulo' || angulo == null) return null;
+    if (!girando || sit?.origem !== 'nexon' || ultimaParada.tipo !== 'porAngulo' || angulo == null) return null;
     const p = previsao(ultima, ultimaParada, direcaoAtual as ConfigIrrigacao['direcao'], angulo, 21, new Date());
     if (!p.fim) return null;
     const d0 = new Date(); d0.setHours(0, 0, 0, 0);
     const dias = Math.floor((new Date(p.fim).setHours(0, 0, 0, 0) - d0.getTime()) / 86400000);
     const quando = dias <= 0 ? 'hoje' : dias === 1 ? 'amanhã' : `em ${dias} dias`;
     return `Término previsto ${quando} ${p.fim.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ângulo final ${ultimaParada.angulo}°`;
-  }, [girando, ultimaParada, angulo, ultima, direcaoAtual, irrSrv]);
+  }, [girando, sit?.origem, ultimaParada, angulo, ultima, direcaoAtual, irrSrv]);
   const agendadaTxt = agendada
     ? `Início agendado ${new Date(agendada.inicio_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${agendada.irrigacao ? ` · ${resumoConfig({ ...CONFIG_PADRAO, ...agendada.irrigacao.config })}` : ''}`
     : null;
@@ -824,7 +677,6 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
   // Abaixo de 1 h em minutos (12/11); acima, horas com 1 casa
   const horasTxt = (h: number) => (h < 1 ? `${Math.round(h * 60)} min` : `${fmt(h, 1)} h`);
   const media = (...ks: string[]) => { const v = ks.map((k) => numE(k)).filter((x): x is number => x != null); return v.length ? v.reduce((a, c) => a + c, 0) / v.length : null; };
-  const tensao = media('Vab', 'Vbc', 'Vca') ?? media('Va', 'Vb', 'Vc');
   const corrente = media('Ia', 'Ib', 'Ic');
   const kpis: Array<{ k: string; v: string; nota?: string | null }> = [
     { k: 'Ângulo', v: angTxt, nota: semCalibracao ? (brutoAtual != null ? `Sem calibração · bruto ${brutoAtual}` : 'Sem calibração') : anguloUltimo != null ? `última leitura ${ultimoHora ?? '—'}` : null },
@@ -867,9 +719,10 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
     const vl = bNum(ff) ?? numE(ff), v = vl ?? numE(`V${f}`), i = bNum(`I${f}`) ?? numE(`I${f}`);
     return [vl != null ? ff.slice(1).toUpperCase() : f.toUpperCase(), v != null ? `${fmt(v, 0)} V` : '—', i != null ? `${fmt(i, 1)} A` : '—'];
   });
-  const bStatus = !b ? '—' : falhaPressao ? 'Desligada · falha de pressão' : emUsoPor ? `Em uso pelo ${emUsoPor}` : b.ligada === 1 || (correnteBomba ?? 0) > CORRENTE_BOMBA_A ? 'Ligada'
-    : b.ligada === 0 ? 'Desligada' : girando && !cfgGiro.semAgua ? 'Ligada' : girando ? 'Desligada · girando sem água' : 'Sem retorno';
-  const bCor = !b ? NX.neutro : falhaPressao ? NX.bad : emUsoPor || b.ligada === 1 || (correnteBomba ?? 0) > CORRENTE_BOMBA_A || (b.ligada == null && girando && !cfgGiro.semAgua) ? NX.ok : NX.neutro;
+  const bombaLigada = sit?.bomba_ligada ?? sit?.com_agua ?? null;
+  const bStatus = !b ? '—' : emUsoPor ? `Em uso pelo ${emUsoPor}` : bombaLigada === true ? 'Ligada'
+    : bombaLigada === false ? (semAgua ? 'Desligada · girando sem água' : 'Desligada') : sit ? 'Sem retorno' : '—';
+  const bCor = b && (emUsoPor || bombaLigada) ? NX.ok : NX.neutro;
   // Só avisos: TON, bomba compartilhada e nome do medidor saíram do cartão (NEXON-202).
   const bSub = [
     !b ? (fonteMedicao ? 'Comando não configurado' : 'Não configurado') : b.ton_removida ? `${b.ton_nome ?? 'TON'} (removida!)` : null,
@@ -878,8 +731,8 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
   ].filter(Boolean).join(' · ');
 
   // Energia e custo medidos pelo PM da bomba (compartilhado: pivô 3 e 11 mostram o mesmo).
-  const { res: custoDia } = useCustos(idMedicao, 'dia');
-  const { res: custoSel } = useCustos(idMedicao, custoPer, undefined, modal === 'cost');
+  const irrH = estado?.pivo.irrigacao_h;
+  const custoIrr = useCustosHorario(idMedicao, consultaDaIrrigacao(irrH), !!estado).data;
 
   // Botão principal
   const desligarOff = !estado?.pivo.comandos.desligar && !b;
@@ -891,43 +744,30 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
   const busy = !!enviando || (executando && seq?.acao === 'desligar');
   const canhao = estado?.pivo.canhao;
   // Ativar só com o pivô girando com água; desativar sempre (o backend trava se já está desligado).
-  const canhaoSeco = girando && !!cfgGiro.semAgua;
-  const canhaoOff = canhaoEnv || executando || (canhao?.ligado !== 1 && (!girando || canhaoSeco));
+  const canhaoSeco = semAgua;
+  // Chave em Local: nenhum comando sai do NexON pela ficha.
+  const emLocal = sit?.chave === 'local';
+  const canhaoOff = canhaoEnv || emLocal || executando || (canhao?.ligado !== 1 && (!girando || canhaoSeco));
   // Ajuste do % só girando com água e com o ponto Percentimetro na TON.
   const percAtual = cfgAtual && !cfgAtual.semAgua ? cfgAtual.percentual : null;
   const percNovo = percTxt == null ? null : Number(percTxt.replace(',', '.'));
   const percInvalido = percNovo == null || !Number.isFinite(percNovo) || percNovo < 0 || percNovo > 100;
-  const percOff = percEnv || executando || percInvalido || percNovo === percAtual;
+  const percOff = percEnv || emLocal || executando || percInvalido || percNovo === percAtual;
   // O botão do canhão ALTERNA: sem o Canhao_ligado o NexON não sabe se o pulso liga ou desliga.
   const semCanhaoMotivo = !canhao ? null
     : !canhao.comando ? 'Ligue o ponto Canhao a uma BO (Topologia IoT → Configurar I/O)'
       : !canhao.tem_status ? 'Falta o status Canhao_ligado numa BI: sem ele não dá para saber se o pulso liga ou desliga'
         : null;
-  const desligaAgenda = !on && !!agendada;
-  // NEXON-98: o botão principal abre o Planejamento de irrigação. Parado → "Ligar" (as opções
-  // ficam no diálogo); ligado → "Desligar ou modificar". Só "Cancelar agendamento" confirma direto.
-  const semLigar = !estado?.pivo.comandos.direita && !estado?.pivo.comandos.esquerda;
-  // Condições para LIGAR (mesmas do servidor/TON): qualquer uma não ok deixa o botão cinza e sem
-  // clique, com o motivo no lugar de "Ligar". Ligado, o botão segue (Desligar sempre vale; a
-  // irrigação em curso continua se a chave Local/Remoto mudar). Chave em remoto = "Local".
-  const rem = estado?.pivo.remoto;
-  const ent = estado?.pivo.entradas;
-  const remotoTrava = !on && !desligaAgenda && !!rem?.tem && rem.valor !== 1;
-  const naoLiga: { label: string; dica: string } | null = on || desligaAgenda ? null
-    : remotoTrava ? (rem!.valor === 0
-      ? { label: 'Local', dica: 'Chave do painel em LOCAL (BI07): o pivô é operado manualmente no painel. Passe para REMOTO para ligar pelo NexON.' }
-      : { label: 'Sem leitura Local/Remoto', dica: 'Sem leitura da chave Local/Remoto (BI07): não dá para confirmar que o NexON pode ligar.' })
-    : emUsoPor ? { label: `Bomba em uso pelo ${emUsoPor}`, dica: `Desligue o ${emUsoPor} antes de ligar este pivô.` }
-    : st?.erro === 1 ? { label: 'Falha no painel', dica: 'O painel sinaliza ERRO: verifique antes de ligar.' }
-    : ent?.tensao === 0 ? { label: 'Sem tensão', dica: 'Tensão OK (BI02) em falta: o pivô não parte.' }
-    // Com "Pivo_ligado" (libera parte aérea) a TON confere a segurança depois de liberar: parado ela
-    // fica desenergizada (painel Fockink Supremo) e não pode travar o Ligar.
-    : ent?.alinhamento === 0 && !estado?.pivo.comandos.libera ? { label: 'Desalinhado', dica: 'Segurança (BI05) atuou: alinhe o pivô antes de ligar.' }
-    : semLigar ? { label: 'Ligar', dica: 'O pivô não tem os comandos de giro ligados a BOs da TON.' }
-    : null;
-  const cmdLabel = busy ? 'Executando…' : desligaAgenda ? 'Cancelar agendamento' : on ? 'Desligar ou modificar' : naoLiga ? naoLiga.label : 'Ligar';
-  const cmdBloq = !on && !!naoLiga;
-  const cmdStyle: CSSProperties = { ...s.cmd(busy || cmdBloq ? 'busy' : on || desligaAgenda ? 'outline' : 'primary'), ...(cmdBloq ? { cursor: 'not-allowed' } : {}) };
+  // NEXON-98: o botão principal abre o Planejamento de irrigação (parado liga; ligado desliga ou modifica).
+  // NEXON-257: rótulo, trava e motivo vêm prontos do servidor; em Local a tela não comanda nada.
+  const botao = sit?.botao ?? null;
+  const desligaAgenda = botao?.acao === 'cancelar_agendamento';
+  const cmdOff = busy || !botao?.ativo;
+  const cmdLabel = consultando ? 'Atualizando status do pivô…' : busy ? 'Executando…' : botao?.rotulo ?? 'Sem leitura do pivô';
+  const cmdStyle: CSSProperties = {
+    ...s.cmd(cmdOff ? 'busy' : desligaAgenda ? 'outline' : botao.acao === 'ligar' ? 'primary' : 'danger'),
+    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, ...(cmdOff && !consultando ? { cursor: 'not-allowed' } : {}),
+  };
   const pedirDesligar = () => { setConfirmKind('stop'); setConfirmOpen(true); };
 
   // Edição rápida na ficha (layouts Painel e Atalhos): rascunho sobre a irrigação em curso.
@@ -1026,14 +866,11 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
   const custoGrid: CSSProperties = estreito
     ? { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', rowGap: 8, padding: '12px 0' }
     : { gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' };
-  const linhasCusto = linhasPosto(custoSel);
-  const corPosto = (k: string) => (k === 'Ponta' ? NX.bad : k === 'Fora de ponta' ? '#3B6FD6' : NX.ok);
-
   return (
     <NxShell
       title={titulo}
-      subtitle={[cfgPivo?.unidade_nome ?? custoDia?.unidade?.nome, cfgPivo?.planta_nome, perfil.verNomeProprietario ? cfgPivo?.proprietario_nome : null].filter(Boolean).join(' · ') || (info.hasTs ? info.label : 'Sem leitura de energia')}
-      right={<span style={s.pill(tone)}><span style={s.pillDot(tone)} />{label}</span>}
+      subtitle={[cfgPivo?.unidade_nome, cfgPivo?.planta_nome, perfil.verNomeProprietario ? cfgPivo?.proprietario_nome : null].filter(Boolean).join(' · ') || (info.hasTs ? info.label : 'Sem leitura de energia')}
+      right={sit && <span style={s.pill(sit.tom)}><span style={s.pillDot(sit.tom)} />{sit.rotulo}</span>}
       tabs={[{ key: 'op', label: 'Operação' }, { key: 'cfg', label: 'Configuração' }]}
       tab={aba}
       onTab={(k) => { setAba(k); setCalibrando(false); setVoltou(false); }}
@@ -1044,28 +881,19 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
           <style>{'@keyframes nxPulso{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.25;transform:scale(.7)}}@keyframes nxGira{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){[style*="nxPulso"],[style*="nxGira"]{animation:none!important}}'}</style>
           <div style={{ display: 'grid', gridTemplateColumns: estreito ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))', gap: 16, alignItems: 'start' }}>
             <div style={col(12)}>
-              <MapaPivo angulo={angulo ?? anguloUltimo} aviso={avisoPosicao} semCalibracao={semCalibracao} bruto={brutoAtual} girando={girando && !irrigandoParado && !desligando} comAgua={girando && !cfgGiro.semAgua && !falha && bLigada !== 0 && !desligando} falha={falha} sentido={sentido} direcao={DIRECAO_LABEL[direcaoAtual]} faixas={ultima.canhao ? ultima.faixasCanhao : []} geo={semCalibracao ? null : pos?.calibracao?.geo ?? null} />
+              <MapaPivo angulo={angulo ?? anguloUltimo} aviso={avisoPosicao} semCalibracao={semCalibracao} bruto={brutoAtual} girando={girando && !irrigandoParado && !desligando} comAgua={sit?.com_agua === true && !desligando} falha={falha} sentido={sentido} direcao={DIRECAO_LABEL[direcaoAtual]} faixas={ultima.canhao ? ultima.faixasCanhao : []} geo={semCalibracao ? null : pos?.calibracao?.geo ?? null} />
               <div style={{ ...s.card, padding: '12px 16px', ...col(4) }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }} title={texto}>
-                  {/* Comando esperando confirmação (ack, BIs, status da TON): bolinha girando em vez do ponto. */}
-                  {aguardando
-                    ? <span role="progressbar" aria-label="Aguardando confirmação" style={{ width: 14, height: 14, flex: '0 0 auto', borderRadius: '50%', border: `2px solid ${NX.ok}`, borderTopColor: 'transparent', animation: 'nxGira .8s linear infinite' }} />
-                    : <span style={s.stDot(tone)} />}
-                  <span style={s.stLabel(tone)}>{label}</span>
-                  <span style={{ fontSize: 14, color: NX.mudo, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{textoCurto}</span>
-                  {atualizadoEm && <span title="Última atualização do pivô (entradas do painel ou status da TON)" style={{ fontSize: 12, color: NX.mudo, whiteSpace: 'nowrap', flex: '0 0 auto', fontVariantNumeric: 'tabular-nums' }}>· {atualizadoEm}</span>}
-                </div>
-                {rem?.tem && rem.valor !== 1 && (
-                  // Chave Local/Remoto (BI07) em LOCAL (0): o pivô é operado à mão no painel e o NexON não liga.
-                  <span role="status" title="Chave Local/Remoto do painel (BI07) em LOCAL: operação manual no painel. O NexON só liga em REMOTO; Desligar continua valendo."
-                    style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 2, padding: '4px 10px', borderRadius: 999,
-                      fontSize: 13, fontWeight: 700, color: NX.warn, border: `1px solid ${NX.warn}`, background: 'transparent' }}>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" />
-                    </svg>
-                    {rem.valor === 0 ? 'Local · operação manual no painel' : 'Sem leitura da chave Local/Remoto · ligar travado'}
+                <div role="status" style={{ display: 'flex', alignItems: 'baseline', gap: 8, minWidth: 0 }}>
+                  {/* Consulta ou comando esperando confirmação: bolinha girando em vez do ponto. */}
+                  {consultando || ligando || desligando || enviando
+                    ? <span aria-hidden style={{ width: 12, height: 12, flex: 'none', alignSelf: 'center', borderRadius: '50%', border: `2px solid ${NX.ok}`, borderTopColor: 'transparent', animation: 'nxGira .8s linear infinite' }} />
+                    : <span aria-hidden style={{ ...s.stDot(sit?.tom ?? 'off'), alignSelf: 'center' }} />}
+                  <span style={{ fontSize: 15, fontWeight: 700, minWidth: 0 }}>
+                    {consultando ? 'Atualizando status do pivô…' : sit?.texto ?? 'Sem leitura do pivô'}
+                    {atualizadoEm && <span title="Última atualização do pivô" style={{ fontWeight: 400, color: NX.mudo, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}> · {atualizadoEm}</span>}
                   </span>
-                )}
+                </div>
+                {sit?.detalhe && <span style={{ fontSize: 13, color: NX.warn }}>{sit.detalhe}</span>}
                 {eta && <span style={{ fontSize: 13, color: NX.mudo }}>{eta}</span>}
                 {agendadaTxt && <span style={{ fontSize: 13, color: NX.mudo }}>{agendadaTxt}</span>}
                 {erro && <span style={{ fontSize: 13, color: NX.warn }}>{erro}</span>}
@@ -1098,8 +926,8 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
                   </span>
                   {perfil.comandar && (
                     <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <input inputMode="decimal" aria-label="Novo percentual" value={percTxt ?? fmtPct(percAtual)} disabled={percEnv || executando}
-                        onChange={(e) => setPercTxt(e.target.value)} style={s.campo(percEnv || executando, percTxt != null && percInvalido, 64)} />
+                      <input inputMode="decimal" aria-label="Novo percentual" value={percTxt ?? fmtPct(percAtual)} disabled={percEnv || executando || emLocal}
+                        onChange={(e) => setPercTxt(e.target.value)} style={s.campo(percEnv || executando || emLocal, percTxt != null && percInvalido, 64)} />
                       <span style={{ fontSize: 14, color: NX.mudo }}>%</span>
                       <button type="button" disabled={percOff} onClick={() => percNovo != null && void ajustarPerc(percNovo)}
                         style={{ height: 36, padding: '0 14px', borderRadius: 10, border: `1px solid ${NX.borda}`, fontSize: 14, fontWeight: 700, color: percOff ? NX.desab : NX.texto, background: NX.card, cursor: percOff ? 'default' : 'pointer' }}>
@@ -1110,12 +938,20 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
                 </div>
               )}
               {perfil.comandar && (
-              <button type="button" disabled={busy || cmdBloq} style={cmdStyle}
-                title={cmdBloq ? naoLiga?.dica : undefined} aria-disabled={busy || cmdBloq}
-                onClick={() => (desligaAgenda ? pedirDesligar() : abrirIrr('simples'))}>{cmdLabel}</button>
+              <button type="button" disabled={cmdOff} aria-busy={consultando || busy} style={cmdStyle}
+                onClick={() => (desligaAgenda ? pedirDesligar() : abrirIrr('simples'))}>
+                {(consultando || busy) && <span aria-hidden style={{ width: 16, height: 16, borderRadius: '50%', border: '2px solid currentColor', borderTopColor: 'transparent', animation: 'nxGira .8s linear infinite' }} />}
+                {cmdLabel}
+              </button>
               )}
-              {perfil.comandar && cmdBloq && naoLiga && (
-              <span style={{ fontSize: 13, color: NX.mudo, textAlign: 'center' }}>{naoLiga.dica}</span>
+              {perfil.comandar && !busy && botao?.aviso && (
+              <span style={{ fontSize: 13, color: NX.mudo, textAlign: 'center' }}>{botao.aviso}</span>
+              )}
+              {perfil.comandar && !cmdOff && botao.acao === 'ligar' && (
+              <button type="button" onClick={() => abrirIrr('simples')}
+                style={{ alignSelf: 'center', minHeight: 36, padding: '0 10px', fontSize: 14, fontWeight: 700, color: NX.acao }}>
+                Irrigação avançada ›
+              </button>
               )}
               {/* Com início agendado o botão principal só cancela: o Planejamento segue acessível
                   (trocar o agendamento, ver a Agenda). */}
@@ -1171,12 +1007,12 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
           <button type="button" onClick={() => setModal('cost')}
             style={{ width: '100%', boxSizing: 'border-box', ...s.card, display: 'grid', alignItems: 'center', minHeight: 76, ...custoGrid }}>
             <span style={{ ...col(2), padding: '0 20px', minWidth: 0 }}>
-              <span style={{ fontSize: 13, color: NX.mudo, whiteSpace: 'nowrap' }}>Custo desta irrigação</span>
-              <span style={{ fontSize: 22, fontWeight: 800, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{brl(custoDia?.custos.custo_total)}</span>
+              <span style={{ fontSize: 13, color: NX.mudo, whiteSpace: 'nowrap' }}>{irrH?.inicio ? 'Custo desta irrigação' : 'Custo de hoje'}</span>
+              <span style={{ fontSize: 22, fontWeight: 800, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{brl(custoIrr?.custo_total)}</span>
             </span>
             <span style={{ ...col(2), padding: '0 20px', borderLeft: `1px solid ${NX.linha}`, minWidth: 0 }}>
               <span style={{ fontSize: 13, color: NX.mudo, whiteSpace: 'nowrap' }}>Energia</span>
-              <span style={{ fontSize: 22, fontWeight: 800, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{custoDia ? `${fmt(custoDia.consumo.energia_total_kwh, 0)} kWh` : '—'}</span>
+              <span style={{ fontSize: 22, fontWeight: 800, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{custoIrr ? `${fmt(custoIrr.energia_kwh, 0)} kWh` : '—'}</span>
             </span>
             <span style={{
               display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '0 20px', height: 44, fontSize: 14, fontWeight: 800, color: VERDE, whiteSpace: 'nowrap',
@@ -1186,9 +1022,9 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
             </span>
           </button>
 
-          <GraficoPotencia equipamentoId={idMedicao} titulo={fonteMedicao ? 'Potência do bombeamento' : 'Gráfico de potência'} resumo={ptKw != null ? `${fmt(ptKw, 1)} kW agora` : '—'} />
+          <GraficoPivo equipamentoId={idMedicao} resumo={ptKw != null ? `${fmt(ptKw, 1)} kW agora` : '—'} />
 
-          <HistoricoEventosCard equipamentoId={id} recarga={recargaHist} />
+          <HistoricoEventosCard equipamentoId={id} recarga={recargaHist} variante="estado" />
         </div>
       ) : calibrando ? (
         // A calibração muda zero e sentido: ao voltar, a Configuração relê estado e config.
@@ -1213,7 +1049,7 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
         {modal === 'irr' && (
           <IrrigacaoAvancada
             key={`${irrAba}:${on}`}
-            nome={titulo} angulo={angulo} ultima={ultima} lamina100={lamina100} tempoVolta100={cfgPivo?.parametros?.tempo_volta_100 ?? 21} ponta={ponta} feriadosPonta={cfgPivo?.feriados_ponta}
+            nome={titulo} angulo={angulo ?? anguloUltimo} geo={semCalibracao ? null : pos?.calibracao?.geo ?? null} ultima={ultima} lamina100={lamina100} tempoVolta100={cfgPivo?.parametros?.tempo_volta_100 ?? 21} ponta={ponta} feriadosPonta={cfgPivo?.feriados_ponta}
             enviando={!!enviando} abaInicial={irrAba} semCanhaoMotivo={semCanhaoMotivo}
             programacoes={prog.progs} onRemoverProgramacao={prog.remover} onSalvarProgramacao={prog.salvar}
             agenda={prog.agenda} onImportarAgenda={prog.importarAgenda} onLimparAgenda={prog.limparAgenda}
@@ -1227,55 +1063,7 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
         )}
       </NxDialog>
 
-      {/* Custos por horário */}
-      <NxDialog open={modal === 'cost'} onClose={() => setModal(null)} label="Custos por horário" width={520}>
-        <div style={col(12)}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={col(2)}>
-              <span style={{ fontSize: 19, fontWeight: 800 }}>Custos por horário</span>
-              <span style={{ fontSize: 13, color: NX.mudo }}>{titulo} · tarifa com impostos · {custoPer === 'mes' ? 'mês até hoje' : girando ? 'irrigação em andamento' : 'hoje'}</span>
-            </span>
-            <button type="button" aria-label="Fechar" onClick={() => setModal(null)} style={{ width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={NX.mudo} strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-            </button>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 4, padding: 4, borderRadius: 12, background: NX.seg }}>
-            <button type="button" aria-pressed={custoPer === 'dia'} onClick={() => setCustoPer('dia')} style={s.dTab(custoPer === 'dia')}>Irrigação</button>
-            <button type="button" aria-pressed={custoPer === 'mes'} onClick={() => setCustoPer('mes')} style={s.dTab(custoPer === 'mes')}>Mês</button>
-            <button type="button" disabled aria-pressed={false} title="Sem dados por safra" style={{ ...s.dTab(false), color: NX.desab }}>Safra</button>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr 1fr 1fr', fontSize: 11, fontWeight: 700, color: NX.mudo, letterSpacing: 0.4, padding: '4px 0' }}>
-            <span>POSTO</span><span style={{ textAlign: 'right' }}>kWh</span><span style={{ textAlign: 'right' }}>R$/kWh</span><span style={{ textAlign: 'right' }}>R$</span>
-          </div>
-          {!custoSel ? (
-            <div style={{ fontSize: 14, color: NX.mudo, padding: '8px 0', borderTop: `1px solid ${NX.linha}` }}>Sem custo calculado para o período (confira a unidade e a tarifa do equipamento).</div>
-          ) : (
-            <>
-              {linhasCusto.map((r) => (
-                <div key={r.k} style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr 1fr 1fr', fontSize: 14, padding: '8px 0', borderTop: `1px solid ${NX.linha}` }}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span style={{ width: 10, height: 10, borderRadius: 3, background: corPosto(r.k) }} />{r.k}</span>
-                  <span style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{fmt(r.kwh, 0)}</span>
-                  <span style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{r.tarifa != null ? fmt(r.tarifa, 2) : '—'}</span>
-                  <span style={{ textAlign: 'right', fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{brl(r.rs)}</span>
-                </div>
-              ))}
-              <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr 1fr 1fr', fontSize: 14, padding: '8px 0', borderTop: `1px solid ${NX.linha}`, color: NX.mudo }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span style={{ width: 10, height: 10, borderRadius: 3, background: NX.neutro }} />Demanda</span>
-                <span style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>—</span>
-                <span style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>—</span>
-                <span style={{ textAlign: 'right', fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{custoPer === 'mes' && Number(custoSel.custos.custo_demanda) > 0 ? brl(custoSel.custos.custo_demanda) : 'a apurar'}</span>
-              </div>
-            </>
-          )}
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 16, fontWeight: 800, borderTop: `2px solid ${NX.texto}`, paddingTop: 10 }}>
-            <span>Total</span><span>{brl(custoSel?.custos.custo_total)}</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 13, color: NX.mudo }}>
-            <span>{fonteMedicao ? 'Bombeamento' : 'Pivô'} {custoSel ? fmt(custoSel.consumo.energia_total_kwh, 0) : '—'} kWh · {brl(custoSel?.custos.custo_total)}{fonteMedicao && b?.compartilhada_com.length ? ` · bomba compartilhada com ${b.compartilhada_com.join(', ')}` : ''}</span>
-            <span style={{ whiteSpace: 'nowrap' }}>R$/mm/ha: —</span>
-          </div>
-        </div>
-      </NxDialog>
+      <PivoCustos aberto={modal === 'cost'} onFechar={() => setModal(null)} medidorId={idMedicao} nome={titulo} irrigacao={irrH} />
     </NxShell>
   );
 }

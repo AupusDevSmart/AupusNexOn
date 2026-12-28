@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { IrrigacaoAvancada, CONFIG_PADRAO, complementoFaixas, grausDosSegmentos, paradaValida, previsao, resumoConfig, type ConfigIrrigacao, type EnvioIrrigacao } from './PivoIrrigacao';
 import { AtalhosRapidos, PainelRapido, comMovimento, envioDoRascunho, mudancas, rascunhoDe, type Rascunho } from './PivoRapido';
 import { linhasParaItens, textoAgenda } from './pivoAgendaPlanilha';
@@ -259,6 +259,21 @@ describe('Planejamento de irrigação', () => {
     expect(cfg.canhao).toBe(true);
     // o canhão fica ligado do fim do trecho marcado até o começo dele (o resto da volta)
     expect(cfg.faixasCanhao).toEqual([expect.objectContaining({ liga: ate, desliga: de })]);
+  });
+
+  it('com a calibração, o círculo do canhão ganha o satélite do mapa da ficha; sem ela, o desenho de sempre (NEXON-257)', () => {
+    const geo = { centro: { lat: -16.5, lon: -49.3 }, ponta: { lat: -16.4964, lon: -49.3 } };
+    const circulo = () => {
+      fireEvent.click(screen.getByRole('switch', { name: /^Canhão final/ }));
+      fireEvent.click(screen.getByText('Marcar onde não irrigar'));
+      return screen.getByRole('img', { name: /^Canhão final/ });
+    };
+    abrir({ geo });
+    expect(circulo().querySelectorAll('[data-satelite] image').length).toBeGreaterThan(0);
+    expect(screen.getByText(/Imagem: Esri/)).toBeTruthy();
+    cleanup();
+    abrir();
+    expect(circulo().querySelector('[data-satelite]')).toBeNull();
   });
 
   it('canhão com a volta toda marcada sem irrigar vai DESLIGADO (não "ligado a volta toda")', () => {

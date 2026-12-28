@@ -1,6 +1,7 @@
 import type { Tom } from '@/core/components/common/padrao';
+import { tempoCurto } from '@/features/supervisorio/v2/components/disjuntor/medicao';
 import type {
-  ConfirmacaoEvento, CriticidadeEvento, EventoHistorico, MarcadorEvento, TomEtiqueta, TomPasso,
+  CategoriaEvento, ConfirmacaoEvento, CriticidadeEvento, EventoHistorico, MarcadorEvento, TomEtiqueta, TomPasso,
 } from '@/services/historico-eventos.services';
 
 /**
@@ -42,6 +43,21 @@ export function tomDoMarcador(e: Pick<EventoHistorico, 'marcador' | 'etiqueta' |
   if (e.marcador && TOM_MARCADOR[e.marcador]) return TOM_MARCADOR[e.marcador];
   const t = tomDoEvento(e);
   return t === 'info' ? 'neutro' : t;
+}
+
+const CONTINUOS: readonly CategoriaEvento[] = ['alarme', 'comunicacao', 'energia'];
+
+/**
+ * NEXON-257 (pivô): a única bolinha do evento, pelo estado ATUAL — alarme em curso vermelho «Ativo · há 12 min»,
+ * encerrado verde «Normalizado · 30 min»; comando e parada ficam com a etiqueta da API.
+ */
+export function estadoAtual(e: Pick<EventoHistorico, 'em' | 'fim_em' | 'categoria' | 'etiqueta' | 'criticidade' | 'marcador'>, agora = Date.now()): { texto: string | null; tom: Tom } {
+  const texto = e.etiqueta?.texto ?? null;
+  // Detecção em teste («Só registrado…») é neutra: não é alarme em curso.
+  if (!texto || !CONTINUOS.includes(e.categoria) || e.etiqueta!.tom === 'neutro') return { texto, tom: e.etiqueta ? tomDaEtiqueta(e.etiqueta.tom) : tomDoMarcador(e) };
+  const duracao = tempoCurto(Math.max(0, (e.fim_em ? new Date(e.fim_em).getTime() : agora) - new Date(e.em).getTime()));
+  if (!e.fim_em) return { texto: `${texto} · há ${duracao}`, tom: 'perigo' };
+  return { texto: texto.includes('·') ? texto : `${texto} · ${duracao}`, tom: 'sucesso' };
 }
 
 export interface Selo {
