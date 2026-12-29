@@ -91,7 +91,7 @@ function ensureIoTScripts(): Promise<void> {
     //
     // O catalogo de dispositivos foi movido pro backend (GET /iot-catalog/device-catalog.js)
     // — ele revalida sozinho via ETag. Os demais ainda sao estaticos.
-    const IOT_SCRIPTS_VERSION = '20261216-abb-fc16';
+    const IOT_SCRIPTS_VERSION = '20261229-lora-bin';
     const scripts = [
       `${BASE_URL}/iot-catalog/device-catalog.js`,
       // Pivo na TON (lib pivo_local + glue), usado pelos 2 geradores: gerado por tools/sync-pivo-lib.mjs
@@ -99,6 +99,8 @@ function ensureIoTScripts(): Promise<void> {
       // Agenda de leitura por tipo de equipamento (leitura_s do catálogo), usada pelos 2 geradores
       `/iot-firmware-agenda.js?v=${IOT_SCRIPTS_VERSION}`,
       `/iot-firmware-controle.js?v=${IOT_SCRIPTS_VERSION}`,
+      // Protocolo LoRa binario (lib lora_nexon + glue lnx), so' nas TONs marcadas: gerado por tools/sync-lora-lib.mjs
+      `/iot-firmware-lora.js?v=${IOT_SCRIPTS_VERSION}`,
       `/iot-firmware-base.v2.js?v=${IOT_SCRIPTS_VERSION}`,
       `/iot-firmware-generator.v2.js?v=${IOT_SCRIPTS_VERSION}`,
       // TON-V2 (placa SCH-TON-v1b): base + gerador em arquivos SEPARADOS.

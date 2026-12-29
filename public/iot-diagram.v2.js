@@ -165,6 +165,9 @@ var COMPONENT_TYPES = {
             { key: '_topic_preview', label: 'Tópicos Dispositivos', type: 'topic_preview' },
             { key: 'equipamento_id', label: 'Equipamento NexOn (ID)', type: 'text', placeholder: 'CUID 26 chars — necessário para Implantar OTA' },
             { key: 'mqtt_tls', label: 'MQTT com TLS (8883)', type: 'toggle' },   // NEXON-222: so pelo Wi-Fi; Ethernet segue sem TLS. Ausente = desligado
+            // Protocolo LoRa binario (rev 16, docs/IOT-LORA-PROTOCOLO-BINARIO.md). Ausente = JSON de sempre.
+            { key: 'lora_protocolo', label: 'Protocolo LoRa', type: 'select', options: [['', 'JSON (atual)'], ['binario', 'Binário rev 16 (gateway = TM, satélite = SL)']] },
+            { key: 'lora_endereco', label: 'Endereço LoRa (1–30, binário)', type: 'text', placeholder: 'ex.: 11 — gravado na TON com "lnx end"' },
             // LoRa modo TX/RX removido: half-duplex bidirecional sempre. Role
             // (gateway/satellite) e' resolvido automaticamente pelo layout
             // (tem internet + peer LoRa = gateway; sem internet + peer = satellite).
@@ -246,6 +249,9 @@ var COMPONENT_TYPES = {
             { key: '_topic_preview', label: 'Tópicos Dispositivos', type: 'topic_preview' },
             { key: 'equipamento_id', label: 'Equipamento NexOn (ID)', type: 'text', placeholder: 'CUID 26 chars — necessário para Implantar OTA' },
             { key: 'mqtt_tls', label: 'MQTT com TLS (8883)', type: 'toggle' },   // NEXON-222: so pelo Wi-Fi; Ethernet segue sem TLS. Ausente = desligado
+            // Protocolo LoRa binario (rev 16, docs/IOT-LORA-PROTOCOLO-BINARIO.md). Ausente = JSON de sempre.
+            { key: 'lora_protocolo', label: 'Protocolo LoRa', type: 'select', options: [['', 'JSON (atual)'], ['binario', 'Binário rev 16 (gateway = TM, satélite = SL)']] },
+            { key: 'lora_endereco', label: 'Endereço LoRa (1–30, binário)', type: 'text', placeholder: 'ex.: 11 — gravado na TON com "lnx end"' },
             // LoRa modo TX/RX removido — half-duplex bidirecional sempre.
             // Vide nota acima em ton2.
         ]
@@ -663,6 +669,13 @@ var COMPONENT_TYPES = {
             ],
         };
         if (hasLora) def.antennaIcon = COMPONENT_TYPES.ton2.antennaIcon;
+        if (hasLora) {
+            // Protocolo LoRa binario (rev 16): logo depois do TLS. Ausente = JSON de sempre.
+            var iTls = def.fields.findIndex(function (f) { return f.key === 'mqtt_tls'; });
+            def.fields.splice(iTls + 1, 0,
+                { key: 'lora_protocolo', label: 'Protocolo LoRa', type: 'select', options: [['', 'JSON (atual)'], ['binario', 'Binário rev 16 (gateway = TM, satélite = SL)']] },
+                { key: 'lora_endereco', label: 'Endereço LoRa (1–30, binário)', type: 'text', placeholder: 'ex.: 11 — gravado na TON com "lnx end"' });
+        }
         if (hasRelays) def.relayIcon = COMPONENT_TYPES.ton3.relayIcon;
         return def;
     }

@@ -19,4 +19,16 @@ void pivo_so_no_poll(bool so_poll);        // satelite mestre-puxa: status so' n
 int  pivo_cmd(const String& cmd, char* msg, size_t msg_sz);
 // Bomba remota (03/12/2026): ack LoRa de outra TON para um comando que o pivo mandou (pivo_lora_cmd).
 void pivo_lora_ack(const char* cmd_id, const char* status);
+// Estado para o protocolo LoRa binario (lnx.cpp). bo[] = rele de cada papel: 0 bomba, 1 valvula,
+// 2 direita, 3 esquerda, 4 percentimetro, 5 canhao (0 = sem). angulo -1 = sem leitura.
+struct PivoInfo {
+    uint8_t estado;      // 0 parado, 1 partindo, 2 girando
+    uint8_t motivo;      // pivo::Motivo da ultima parada
+    uint8_t alertas;
+    int16_t angulo;
+    uint8_t bo[6];
+    uint8_t bo_lig;      // BO "pivo ligado" (supremo), 0 = sem
+    bool    bomba_remota;
+};
+void pivo_info(PivoInfo* o);
 #endif

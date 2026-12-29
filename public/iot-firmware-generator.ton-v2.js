@@ -320,6 +320,20 @@ var FirmwareGeneratorTonV2 = class FirmwareGeneratorTonV2 {
         // Roda DEPOIS de processar todas as conexoes pra ter wifi e lora_peers populados.
         result.lora_role = this._resolveLoraRole(ton, result);
 
+        // Protocolo LoRa binario (rev 16, docs/IOT-LORA-PROTOCOLO-BINARIO.md): opcao por TON, desligada por
+        // padrao (prop ausente = JSON de sempre, firmware byte-identico). Gateway = TM; satelite = SL.
+        if (ton.props && ton.props.lora_protocolo === 'binario' && result.has_lora) {
+            if (result.lora_role === 'gateway') result.lnx = 'tm';
+            else if (result.lora_role === 'satellite') result.lnx = 'sl';
+            else result.warnings.push('Protocolo LoRa binário vale só para gateway (com internet) ou satélite (só rádio) — esta TON segue no JSON');
+            if (result.lnx && typeof LoraNexonGen === 'undefined') {
+                result.warnings.push('iot-firmware-lora.js não carregou — recarregue a página antes de gerar o firmware (protocolo LoRa binário).');
+                result.lnx = null;
+            }
+            const e = parseInt(ton.props.lora_endereco, 10);
+            result.lnx_ton = e >= 1 && e <= 30 ? e : 0;
+        }
+
         // Controle pelo MED (Fase B, docs/IOT-CONTROLE-MED-CONCESSIONARIA-IMPLEMENTACAO.md §5): TON com
         // inversor que aceita limite de P / Q pelo catalogo leva a lib controle_ufv (setpoint com
         // validade, modo seguro, BI manual, read-back). Inerte ate' o backend mandar "ctl geral/cfg".
@@ -843,6 +857,12 @@ var FirmwareGeneratorTonV2 = class FirmwareGeneratorTonV2 {
         // (gerado de firmware-libs/pivo_local/ por tools/sync-pivo-lib.mjs). docs/IOT-PIVO-TON-LOCAL.md
         if (spec.pivo && spec.has_relays) {
             Object.assign(files, PivoLocalGen.files());
+        }
+
+        // Protocolo LoRa binario (rev 16): lib lora_nexon + sessao + glue lnx, de public/iot-firmware-lora.js
+        // (gerado de firmware-libs/lora_nexon/ por tools/sync-lora-lib.mjs). So' nas TONs marcadas.
+        if (spec.lnx) {
+            Object.assign(files, LoraNexonGen.files());
         }
 
         // Posto de combustivel: lib pura + glue (so' com bomba no diagrama e TON com reles)
@@ -2077,6 +2097,15 @@ static void _publish_tcp_inv_${idx}(tcp_publish_fn publish) {
 #define LORA_CONFIG         SERIAL_8N1
 #define LORA_ROLE           "${(spec.lora_role || 'tx').toUpperCase()}"
 `;
+            if (spec.lnx) {
+                h += `// Protocolo LoRa binario (rev 16): 1 = TM (gateway) · 2 = SL. Chave e endereco ficam na NVS
+// ("lnx chave <32 hexa>", "lnx end <ton> [rede]") — nunca no firmware. docs/IOT-LORA-PROTOCOLO-BINARIO.md
+#define LNX_MODO            ${spec.lnx === 'tm' ? 1 : 2}
+#define LNX_DRIVER          ${spec.pivo && spec.has_relays ? 1 : 2}     // 1 pivo · 2 bombeamento
+#define LNX_HW              2
+#define LNX_TON_PADRAO      ${spec.lnx_ton || 0}     // endereco do diagrama (a NVS manda)
+`;
+            }
         }
 
         // WiFi (multi-rede até 4: lista em NVS semeada por esta; /cmd/wifi troca sem reflash)
@@ -3648,7 +3677,7 @@ ${spec.lora_role === 'gateway' ? `
         }
     }
 ` : ''}
-    Serial.printf("[MQTT] Recebido: %s -> %s\\n", topic, buf);
+    Serial.printf("[MQTT] Recebido: %s -> %s\\n", topic, ${spec.lnx ? 'strstr(buf, "lnx chave") ? "(lnx chave ****)" : buf' : 'buf'});
 ${spec.bomba ? `    if (strstr(topic, "/cmd/rfid_sync") != nullptr) {   // posto: lista de autorizados (retida)
         extern void bomba_set_lista(const char*);
         bomba_set_lista(buf);
@@ -4351,13 +4380,16 @@ void lora_init() {
     Serial.printf("[LORA] E220 AUX=%s\\n", digitalRead(LORA_AUX) ? "OK" : "FALHA");
 }
 
-void lora_send(const char* msg) {
+void lora_send(const char* msg) {${spec.lnx === 'sl' ? `
+    (void)msg;   // SL do protocolo binario: o JSON antigo nao vai ao ar (src/lnx.cpp fala pelo radio)
+}
+` : `
     unsigned long t = millis();
     while (!digitalRead(LORA_AUX) && millis() - t < 1000) { delay(1); esp_task_wdt_reset(); }
     LORA_SERIAL.println(msg);
     LORA_SERIAL.flush();
 }
-
+`}
 bool lora_available() { return LORA_SERIAL.available() > 0; }
 String lora_read() {
     if (!LORA_SERIAL.available()) return "";
@@ -9283,6 +9315,7 @@ void carregador_loop() {
         cpp += `#include "mqtt.h"\n`;
         if (spec.wifi) cpp += `#include "ota.h"\n`;
         if (spec.has_lora) cpp += `#include "lora.h"\n`;
+        if (spec.lnx) cpp += `#include "lnx.h"     // protocolo LoRa binario (src/lnx.cpp)\n`;
         if (spec.rs485_devices.length > 0) cpp += `#include "modbus_meter.h"\n`;
         if (spec.ssu) cpp += `#include "ssu.h"\n`;
         if (spec.tcp_devices.length > 0) cpp += `#include "inverter_tcp.h"\n`;
@@ -9540,6 +9573,11 @@ ${spec.wifi ? `    // Caixa-preta: publica o anel inteiro em <base>/log
     if (cmd.indexOf("habilitar") >= 0)   { carregador_habilitar();   snprintf(result_msg, msg_sz, "carga_on");  return true; }
 `;
         }
+        // ===== Protocolo LoRa binario: "lnx chave|end|ton|parar|ordem|..." (src/lnx.cpp) =====
+        if (spec.lnx) {
+            cpp += `    { int r = lnx_cmd(cmd, result_msg, msg_sz); if (r >= 0) return r == 1; }   // protocolo LoRa binario (src/lnx.cpp)
+`;
+        }
         // ===== Comandos do pivo (so' com pivo nesta TON): "pivo io|tempos|enc|ligar|desligar|perc|canhao|status|cfg" =====
         if (spec.pivo && spec.has_relays) {
             cpp += `    { int r = pivo_cmd(cmd, result_msg, msg_sz); if (r >= 0) return r == 1; }   // pivo (src/pivo.cpp)
@@ -9597,7 +9635,7 @@ static void process_command(const char* raw) {
 
     char msg[64] = {0};
     bool ok = _process_command_inner(effective, msg, sizeof(msg));
-    Serial.printf("[CMD] %s -> %s (%s)\\n", effective, ok ? "OK" : "FAIL", msg);
+    Serial.printf("[CMD] %s -> %s (%s)\\n", ${spec.lnx ? 'strstr(effective, "lnx chave") ? "lnx chave ****" : effective' : 'effective'}, ok ? "OK" : "FAIL", msg);
 
     if (cmd_id[0]) {
         _publish_cmd_ack(cmd_id, ok ? "ok" : "error", msg);
@@ -9723,7 +9761,7 @@ ${spec.controle_ufv ? '    ctl_init();     // controle pelo MED: cadastro do NVS
             cpp += `
     // LoRa
     lora_init();
-`;
+${spec.lnx ? '    lnx_init();     // protocolo LoRa binario: chave, endereco e contadores da NVS\n' : ''}`;
         }
 
         if (spec.wifi) {
@@ -10152,7 +10190,25 @@ ${spec.bomba && spec.has_relays ? '        g_cmd_from_serial = true;\n' : ''}   
 ${spec.bomba && spec.has_relays ? '        g_cmd_from_serial = false;\n' : ''}    }
 `;
 
-        if (spec.has_lora) {
+        if (spec.has_lora && spec.lnx) {
+            const lnxPub = spec.wifi ? 'mqtt_publish_sub' : '[](const char* sub, const char* payload){ Serial.printf("[LNX] %s: %s\\n", sub, payload); }';
+            cpp += `
+    // LoRa — protocolo binario (src/lnx.cpp): quadros por silencio da UART, sessao ${spec.lnx === 'tm' ? 'TM (fila, reenvios, eventos em lnx/evento)' : 'SL'}.
+    // ${spec.lnx === 'tm' ? 'Linhas JSON de TONs ainda nao regravadas seguem para o tratamento antigo (convivencia, §16).' : 'A SL binaria nao fala JSON pelo radio.'}
+    lnx_loop(${lnxPub}, ${spec.lnx === 'tm' ? '[](const char* linha){ Serial.printf("[LORA] RX: %s\\n", linha); lora_handle_rx(linha); }' : 'nullptr'});
+`;
+            if (spec.lnx === 'sl' && !(spec.pivo && spec.has_relays) && (spec.rs485_devices || []).length > 0) {
+                cpp += `    // Bomba: medias do medidor a cada 15 s para as leituras 16/17 (em vez do POLL JSON).
+    { static unsigned long _lnxMed = 0; if (millis() - _lnxMed >= 15000UL) { _lnxMed = millis(); modbus_publish_all(lnx_medidor); } }
+`;
+            }
+            if (spec.lnx === 'tm') {
+                cpp += `
+    // LoRa tick (JSON antigo): satelites ainda nao regravados.
+    lora_loop_tick();
+`;
+            }
+        } else if (spec.has_lora) {
             cpp += `
     // LoRa RX — dispatcher consciente do papel (gateway vs satellite).
     if (lora_available()) {

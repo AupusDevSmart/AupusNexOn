@@ -1021,3 +1021,19 @@ int pivo_cmd(const String& cmd, char* msg, size_t sz) {
     }
     return _erro(msg, sz, "pivo_cmd_desconhecido");
 }
+
+// Protocolo LoRa binario (lnx.cpp, so' nas TONs com o protocolo novo): leitura do estado sem
+// passar pelo texto do "pivo status". So' le; quem comanda continua sendo o pivo_cmd.
+void pivo_info(PivoInfo* o) {
+    if (!o) return;
+    memset(o, 0, sizeof(*o));
+    o->angulo = -1;
+    if (!_m) return;
+    o->estado = (uint8_t)_m->estado();
+    o->motivo = _m->motivo();
+    o->alertas = _m->alertas();
+    if (_m->temPosicao()) o->angulo = (int16_t)(lroundf(_m->angulo()) % 360);
+    for (int k = 0; k < 6; k++) o->bo[k] = _bo[k];
+    o->bo_lig = _ligValida() ? _bo_lig : 0;
+    o->bomba_remota = _rbAtiva();
+}

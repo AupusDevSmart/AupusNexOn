@@ -158,7 +158,7 @@ public:
     SaidaMestre receber(const uint8_t* b, size_t n, uint32_t agora);
 
     // Pergunta de identificacao (codigo 31) para a TON, com desafio dado pelo glue (aleatorio).
-    void identificar(uint8_t ton, uint16_t desafio, uint32_t id = 0);
+    void identificar(uint8_t ton, uint16_t desafio, uint32_t id = 0, uint8_t prio = P_PARADO);
 
     bool emTransacao() const { return emCurso_; }
 

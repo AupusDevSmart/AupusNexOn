@@ -170,11 +170,11 @@ bool Mestre::enfileira(const Pedido& p) {
     return true;
 }
 
-void Mestre::identificar(uint8_t ton, uint16_t desafio, uint32_t id) {
+void Mestre::identificar(uint8_t ton, uint16_t desafio, uint32_t id, uint8_t prio) {
     if (ton == 0 || ton >= MAX_TONS) return;
     tons[ton].desafio = desafio;
     Pedido p;
-    p.prio = P_PARADO;
+    p.prio = prio;
     p.ton = ton;
     p.id = id;
     p.q.codigo = C_IDENT;
