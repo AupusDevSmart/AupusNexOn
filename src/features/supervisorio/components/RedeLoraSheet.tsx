@@ -144,13 +144,25 @@ export function RedeLoraSheet(props: Props) {
         return null;
       };
       const enviar = (l: string) => writer.write(new TextEncoder().encode(l + '\n'));
-      buf = '';
-      await enviar(linhaChave);
-      const r1 = await esperar(/lnx_chave_ok|lnx_\w*(erro|invalid)\w*/, 4000);
+      // Abrir a porta pode reiniciar o ESP32 (DTR/RTS): solta o reset e espera o boot terminar
+      // ("Pronto!") antes de mandar — comando no meio do boot se perde.
+      try { await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch { /* */ }
+      add('Esperando a placa ficar pronta…');
+      await esperar(/Pronto!/, 8000);
+      await sleep(500);
+      const pedir = async (linha: string, re: RegExp) => {
+        for (let i = 0; i < 2; i++) {
+          buf = '';
+          await enviar(linha);
+          const r = await esperar(re, 4000);
+          if (r) return r;
+        }
+        return null;
+      };
+      const r1 = await pedir(linhaChave, /lnx_chave_ok|lnx_\w*(erro|invalid)\w*/);
       if (!r1 || !r1.startsWith('lnx_chave_ok')) throw new Error(`A TON não aceitou a chave (${r1 ?? 'sem resposta na USB'}). Confira se é a satélite certa e se o firmware é o binário.`);
       add('Chave gravada na satélite (lnx chave ****).', 'ok');
-      await enviar(`lnx end ${props.endereco} ${rede}`);
-      const r2 = await esperar(/lnx_end_ok|lnx_\w*(erro|invalid)\w*/, 4000);
+      const r2 = await pedir(`lnx end ${props.endereco} ${rede}`, /lnx_end_ok|lnx_\w*(erro|invalid)\w*/);
       if (!r2 || !r2.startsWith('lnx_end_ok')) throw new Error(`A TON não aceitou o endereço ${props.endereco} (${r2 ?? 'sem resposta na USB'}).`);
       add(`Endereço ${props.endereco} na rede ${rede} gravado.`, 'ok');
       add('Reiniciando a satélite pela USB…');
