@@ -91,7 +91,7 @@ function ensureIoTScripts(): Promise<void> {
     //
     // O catalogo de dispositivos foi movido pro backend (GET /iot-catalog/device-catalog.js)
     // — ele revalida sozinho via ETag. Os demais ainda sao estaticos.
-    const IOT_SCRIPTS_VERSION = '20261229-lora-bin';
+    const IOT_SCRIPTS_VERSION = '20261229-pivo-cfg';
     const scripts = [
       `${BASE_URL}/iot-catalog/device-catalog.js`,
       // Pivo na TON (lib pivo_local + glue), usado pelos 2 geradores: gerado por tools/sync-pivo-lib.mjs
@@ -1423,16 +1423,34 @@ export function IoTDiagram({ unidadeId, unidadeNome }: IoTDiagramProps) {
       console.warn('[iot-diagram] Falha ao projetar vínculos modbus_bo (usando props.io_config):', err);
     }
     const editorForGen = hydrateIoConfigBo(editorRef.current, vinculosBo);
+    // LoRa binário (29/12/2026): a TON do pivô recebe a Configuração do pivô NA GRAVAÇÃO (PIVO_CFG_PADRAO) —
+    // o binário não tem mensagem de configuração. Só TONs marcadas como binário; sem isso o firmware não muda.
+    const pivoCfgPorTon: Record<string, string> = {};
+    await Promise.all((editorForGen?.components ?? [])
+      .filter((c: any) => c?.props?.lora_protocolo === 'binario' && String(c?.props?.equipamento_id || '').trim())
+      .map(async (c: any) => {
+        const tonId = String(c.props.equipamento_id).trim();
+        try {
+          const r: any = await api.get(`/pivos/ton/${tonId}/cfg-padrao`);
+          let d: any = r?.data;
+          while (d && typeof d === 'object' && 'data' in d && !('args' in d)) d = d.data;
+          if (d?.args) pivoCfgPorTon[tonId] = String(d.args);
+        } catch (err) {
+          console.warn('[iot-diagram] Configuração do pivô para a gravação indisponível:', tonId, err);
+        }
+      }));
     // Dispatch V1 + V2: cada gerador só enxerga os próprios tipos (V1 filtra
     // ton1..ton4; V2 filtra ton1v2..ton4v2) — diagrama misto gera N+M projetos.
     const gen = new window.FirmwareGenerator(editorForGen);
     (gen as any)._bombaIoByEquip = bombaIoByEquip;
     (gen as any)._carregadorIoByEquip = bombaIoByEquip;
+    (gen as any)._pivoCfgPorTon = pivoCfgPorTon;
     const projects = gen.generateAll();
     if (window.FirmwareGeneratorTonV2) {
       const genV2 = new window.FirmwareGeneratorTonV2(editorForGen);
       (genV2 as any)._bombaIoByEquip = bombaIoByEquip;
       (genV2 as any)._carregadorIoByEquip = bombaIoByEquip;
+      (genV2 as any)._pivoCfgPorTon = pivoCfgPorTon;
       projects.push(...genV2.generateAll());
     }
     (window as any).IOT_SIMULATE = false;
