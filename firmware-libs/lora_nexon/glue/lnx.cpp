@@ -735,10 +735,11 @@ int lnx_cmd(const String& cmd, char* msg, size_t sz) {
         if (tp != 0 && tp != 1) return _erro(msg, sz, "lnx_leituras_invalido");
         q.codigo = C_CONSULTA_LEIT; q.dados[0] = (uint8_t)tp; q.ndados = 1;
     } else if (!strcmp(v, "ordem")) {
-        unsigned long f[10]; const char* ms = strtok_r(nullptr, " ", &sv);
+        // <mascara hex> + 8 numeros: perc modo graus desliga liga espera perda queda (f[0]..f[8]).
+        unsigned long f[9]; const char* ms = strtok_r(nullptr, " ", &sv);
         if (!ms) return _erro(msg, sz, "lnx_ordem_invalida");
         f[0] = strtoul(ms, nullptr, 16);
-        for (int i = 1; i < 10; i++) { const char* x = strtok_r(nullptr, " ", &sv); if (!x) return _erro(msg, sz, "lnx_ordem_invalida"); f[i] = strtoul(x, nullptr, 10); }
+        for (int i = 1; i < 9; i++) { const char* x = strtok_r(nullptr, " ", &sv); if (!x) return _erro(msg, sz, "lnx_ordem_invalida"); f[i] = strtoul(x, nullptr, 10); }
         OrdemPivo o;
         o.mascara = (uint8_t)f[0]; o.percentimetro = (uint8_t)f[1]; o.modo = (uint8_t)f[2]; o.graus = (uint16_t)f[3];
         o.canhaoDesliga = (uint16_t)f[4]; o.canhaoLiga = (uint16_t)f[5];
