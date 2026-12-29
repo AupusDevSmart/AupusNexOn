@@ -600,7 +600,7 @@ export const DiagramViewport: React.FC<DiagramViewportProps> = ({ children, onBa
             <filter id="unifilar-node-shadow" x="-30%" y="-30%" width="160%" height="160%">
               <feDropShadow dx="0" dy="1" stdDeviation="1.2" floodColor="#0f172a" floodOpacity="0.25" />
             </filter>
-            {/* Grade de pontos do modo visualização (papel técnico); a grade cheia é a do modo edição */}
+            {/* Grade de pontos: só na edição (na visualização o fundo fica limpo) */}
             <pattern id="unifilar-pontos" width={40} height={40} patternUnits="userSpaceOnUse">
               <circle cx={20} cy={20} r={1.1} fill="currentColor" />
             </pattern>
@@ -620,7 +620,7 @@ export const DiagramViewport: React.FC<DiagramViewportProps> = ({ children, onBa
             }}
           />
 
-          {editor.mode === 'view' && (
+          {(editor.mode === 'edit' || editor.mode === 'connecting') && (
             <rect
               x={viewBox.split(' ')[0]}
               y={viewBox.split(' ')[1]}
