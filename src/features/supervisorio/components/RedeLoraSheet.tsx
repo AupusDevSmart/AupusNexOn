@@ -26,7 +26,8 @@ const DRIVERS: Record<number, string> = { 0: 'descobrir', 1: 'pivô', 2: 'bombea
 
 const dados = (r: any) => r?.data?.data ?? r?.data;
 const erroMsg = (e: any) => {
-  const m = e?.response?.data?.message ?? e?.response?.data?.data?.message ?? e?.message ?? String(e);
+  const d = e?.response?.data;
+  const m = d?.error?.message ?? d?.message ?? d?.data?.message ?? e?.message ?? String(e);
   return Array.isArray(m) ? m.join('; ') : String(m);
 };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -60,17 +61,36 @@ export function RedeLoraSheet(props: Props) {
       add('Mandando a chave e a rede para a central…');
       const c = dados(await api.post(`/iot/lora/${tonEquipId}/configurar`, { rede: sit?.rede ?? 0 }));
       add(c?.criada ? 'Chave da instalação criada e gravada na central.' : 'Central já tinha a chave da instalação: reenviada.', 'ok');
+      if (!props.satelites.length) add('Nenhuma satélite binária ligada a esta central no diagrama (marque "Binário" e o endereço nela).', 'erro');
+      // A TM só aceita cadastrar satélites com a chave ATIVA (vale no boot): sem ela responde lnx_sem_chave.
+      let reiniciou = false;
+      const reiniciar = async () => {
+        add('Reiniciando a central para a chave valer…');
+        try { await api.post(`/iot/lora/${tonEquipId}/reiniciar`); add('Central reiniciando — esperando ela voltar…', 'ok'); }
+        catch (e) { add(`Não reiniciou pelo sistema (${erroMsg(e)}): desligue e ligue a central agora.`, 'erro'); }
+        reiniciou = true;
+        await sleep(20_000);
+      };
       for (const s of props.satelites) {
         add(`Cadastrando ${s.nome} (endereço ${s.endereco}, ${DRIVERS[s.driver]})…`);
-        try {
-          await api.post(`/iot/lora/${tonEquipId}/tons`, { ton_id: s.ton_id, endereco: s.endereco, driver: s.driver, rota: 0 });
-          add(`${s.nome} cadastrada.`, 'ok');
-        } catch (e) { add(`${s.nome}: ${erroMsg(e)}`, 'erro'); }
+        const fim = Date.now() + 120_000;
+        for (;;) {
+          try {
+            await api.post(`/iot/lora/${tonEquipId}/tons`, { ton_id: s.ton_id, endereco: s.endereco, driver: s.driver, rota: 0 });
+            add(`${s.nome} cadastrada.`, 'ok');
+            break;
+          } catch (e) {
+            const m = erroMsg(e);
+            const semChave = /lnx_sem_chave/.test(m);
+            const semResposta = /timeout|tempo|sem resposta|nao conectado|não conectado|offline|503|504/i.test(m);
+            if (semChave && !reiniciou) { await reiniciar(); continue; }
+            if ((semChave || semResposta) && reiniciou && Date.now() < fim) { await sleep(5_000); continue; }
+            add(`${s.nome}: ${m}`, 'erro');
+            break;
+          }
+        }
       }
-      if (!props.satelites.length) add('Nenhuma satélite binária ligada a esta central no diagrama (marque "Binário" e o endereço nela).', 'erro');
-      add('Reiniciando a central para a chave valer…');
-      try { await api.post(`/iot/lora/${tonEquipId}/reiniciar`); add('Central reiniciando (volta em ~20 s).', 'ok'); }
-      catch (e) { add(`Não reiniciou pelo sistema (${erroMsg(e)}): desligue e ligue a central.`, 'erro'); }
+      if (c?.criada && !reiniciou) await reiniciar();
       add('Falta gravar a chave em cada satélite: abra a satélite no diagrama → Rede LoRa → Gravar chave pela USB.');
     } catch (e) {
       add(erroMsg(e), 'erro');
