@@ -675,9 +675,10 @@
 }
 .trip-blink { animation: tripBlink 1.1s ease-in-out infinite; }
 
-/* Basemap OSM em dark tunado pro COA (keyless): escuro, cores suavizadas — sem manchas
-   verdes berrantes (invert cru) nem cinza chapado. Ajustar saturate/brightness ao gosto. */
-.coa-tiles-dark { filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.5); }
+/* Basemap OSM em dark pro COA (keyless — CARTO/dark_all exige chave): mapa invertido em
+   CINZA e tingido de azul-marinho (sepia → hue-rotate), sem as manchas verdes e as estradas
+   rosadas do invert colorido. brightness final = quão escuro fica o fundo. */
+.coa-tiles-dark { filter: invert(1) grayscale(1) contrast(0.95) sepia(0.8) hue-rotate(190deg) saturate(2) brightness(0.55); }
 @layer utilities {
   /* Faixa que rola na horizontal sem mostrar barra (abas no header do celular). */
   .scrollbar-none {
