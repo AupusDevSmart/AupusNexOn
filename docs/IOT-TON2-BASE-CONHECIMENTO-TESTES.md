@@ -46,7 +46,7 @@ MCU confirmado igual: **ESP32-S3-WROOM-1-N8R2** (mesmo board `lolin_s3`, 8MB, se
 
 1. **8 entradas ópticas** (era 6): X12-1..8, TLP183. **DIN1-8 = MCP 0x26 GP0-GP7.** GP6/GP7 deixaram
    de ser M0/M1 do LoRa.
-2. **LoRa M0/M1 ATERRADOS** (era MCP GP6/GP7): módulo fixo em modo transparente/normal. `lora config` /
+2. **LoRa M0/M1 ATERRADOS** (na v1a ficavam sem ligação no esquemático — ver correção de 29/12/2026 na tabela de pinos): módulo fixo em modo transparente/normal. `lora config` /
    `lora pair` do firmware de bancada **não funcionam mais** — E220 precisa vir configurado de fábrica ou
    ser configurado externamente.
 3. **8 relés** (era 6): MKB-1M-05 (bobina 5V) + ULN2803, conectores X1-X8 (3 terminais cada).
@@ -120,7 +120,7 @@ MCU **ESP32-S3-WROOM-1-N8R2** · board PlatformIO `lolin_s3` · flash 8MB `qio_q
 |---|---|---|
 | I2C principal | SDA=4, SCL=5 | 100 kHz; MCP23008 IN **0x26**, MCP23008 OUT **0x27** (⚠️ esquemático dizia 0x20/0x21 — real é 0x26/0x27) |
 | RS485 (MAX485) | UART1 TX=18, RX=17, DE/RE=8 | **9600 8N1 fixo** no gerador |
-| LoRa E220-900T30D | UART2 TX=16, RX=15, AUX=47; M0/M1 = **MCP 0x26 GP6/GP7** | 9600 8N1, modo transparente; bench pareia canal 18/addr 0x0000/22 dBm |
+| LoRa E220-900T30D | UART2 TX=16, RX=15, AUX=47; M0/M1 **não vão ao MCP** (corrigido 29/12/2026: no SCH-TON-v1a o GP6 é a entrada OPT6/X12-7 e o GP7 está livre; M0/M1 só têm rótulo no pino do módulo) | 9600 8N1, transparente, configuração de fábrica: canal 0x12 = 868,125 MHz, 2,4 kbps. O `lora pair` do bench nunca configurou o módulo (sem acesso a M0/M1, e usava M0=0/M1=1, convenção do E22; o E220 configura com M0=M1=1) |
 | Ethernet W5500 | SPI2 MOSI=11, SCLK=12, MISO=13, CS=10, RST=14 | 8 MHz; pilha TCP/IP **própria do chip** (separada do lwIP!) |
 | SD Card | SPI3 MOSI=35, SCLK=36, MISO=37, CS=38 | 8 MHz; workaround GPIO matrix (zona MSPI) |
 | Saídas transistor TR1-4 | IO1, IO2, IO42, IO41 (BC817) | |
