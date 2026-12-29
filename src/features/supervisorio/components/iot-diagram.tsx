@@ -15,6 +15,7 @@ import { TonBiConfigModal } from './TonBiConfigModal';
 import { TonAiConfigModal } from './TonAiConfigModal';
 import { ConfigScsTonModal } from './ConfigScsTonModal';
 import { VinculosTonSheet } from './VinculosTonSheet';
+import { RedeLoraSheet, type SateliteLora } from './RedeLoraSheet';
 import { DeviceIoConfigModal, tipoTemIo, type DeviceIoConfig } from './DeviceIoConfigModal';
 import { GuiaInstalacaoA966 } from './GuiaInstalacaoA966';
 import { InstrucoesInstalacaoModal, type ContextoInstalacao } from './InstrucoesInstalacaoModal';
@@ -244,6 +245,36 @@ export function IoTDiagram({ unidadeId, unidadeNome }: IoTDiagramProps) {
   }, []);
 
   // Sheet de vínculos da TON (Comando/Status/Medições) — Fase 7.
+  // Rede LoRa binária (central: Preparar rede; satélite: Gravar chave pela USB) — RedeLoraSheet.
+  const [redeLora, setRedeLora] = useState<
+    | { papel: 'tm'; id: string; nome: string; satelites: SateliteLora[] }
+    | { papel: 'sl'; id: string; nome: string; tmId: string | null; tmNome: string | null; endereco: number }
+    | null>(null);
+  const abrirRedeLora = useCallback((compId: string, valores: any) => {
+    const ed = editorRef.current;
+    if (!ed) return;
+    const comps: any[] = ed.components || [], conns: any[] = ed.connections || [];
+    const ligs = (id: string) => conns.filter((c: any) => c.from.componentId === id || c.to.componentId === id);
+    const outro = (c: any, id: string) => comps.find((x: any) => x.id === (c.from.componentId === id ? c.to.componentId : c.from.componentId));
+    const internet = (id: string) => ligs(id).some((c: any) => c.style === 'wifi' || c.style === 'ethernet');
+    const peers = (id: string) => ligs(id).filter((c: any) => c.style === 'lora_radio').map((c: any) => outro(c, id)).filter(Boolean);
+    const eid = (c: any) => String(c?.props?.equipamento_id ?? '').trim();
+    const nome = String(valores.name ?? 'TON');
+    if (internet(compId)) {
+      const satelites: SateliteLora[] = peers(compId)
+        .filter((p: any) => p.props?.lora_protocolo === 'binario' && eid(p) && !internet(p.id))
+        .map((p: any) => {
+          const vizinhos = ligs(p.id).map((c: any) => outro(c, p.id)).filter(Boolean);
+          const driver = vizinhos.some((v: any) => v.type === 'pivo') ? 1 : 0;
+          return { ton_id: eid(p), nome: String(p.props?.name ?? 'TON'), endereco: parseInt(p.props?.lora_endereco, 10) || 0, driver };
+        })
+        .filter((x: SateliteLora) => x.endereco >= 1 && x.endereco <= 30);
+      setRedeLora({ papel: 'tm', id: String(valores.equipamento_id).trim(), nome, satelites });
+    } else {
+      const tm = peers(compId).find((p: any) => internet(p.id) && eid(p));
+      setRedeLora({ papel: 'sl', id: String(valores.equipamento_id).trim(), nome, tmId: tm ? eid(tm) : null, tmNome: tm ? String(tm.props?.name ?? 'TON') : null, endereco: parseInt(valores.lora_endereco, 10) || 0 });
+    }
+  }, []);
   const [vinculosTon, setVinculosTon] = useState<{ id: string; nome: string; aba: 'comando' | 'status' | 'alarme' | 'medicao' } | null>(null);
 
   /**
@@ -2369,6 +2400,17 @@ export function IoTDiagram({ unidadeId, unidadeNome }: IoTDiagramProps) {
                 </Button>
               ));
             })()}
+            {String(propsComp?.type ?? '').toLowerCase().startsWith('ton') && propsValues.lora_protocolo === 'binario' && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!String(propsValues.equipamento_id ?? '').trim()}
+                title="Chave e cadastro da rede LoRa binária (central e satélites)"
+                onClick={() => propsComp && abrirRedeLora(propsComp.id, propsValues)}
+              >
+                Rede LoRa
+              </Button>
+            )}
             {/* Botao "Configurar I/O" — devices com BI/BO no catalogo (relé, etc.). */}
             {tipoTemIo(propsComp?.type) && (
               <Button type="button" variant="outline" onClick={async () => {
@@ -2396,6 +2438,10 @@ export function IoTDiagram({ unidadeId, unidadeNome }: IoTDiagramProps) {
           </div>
         </SheetContent>
       </Sheet>
+
+      {redeLora && (redeLora.papel === 'tm'
+        ? <RedeLoraSheet open onClose={() => setRedeLora(null)} papel="tm" tonEquipId={redeLora.id} tonNome={redeLora.nome} satelites={redeLora.satelites} />
+        : <RedeLoraSheet open onClose={() => setRedeLora(null)} papel="sl" tonEquipId={redeLora.id} tonNome={redeLora.nome} tmEquipId={redeLora.tmId} tmNome={redeLora.tmNome} endereco={redeLora.endereco} />)}
 
       {vinculosTon && (
         <VinculosTonSheet
