@@ -82,10 +82,11 @@ export function RedeLoraSheet(props: Props) {
           } catch (e) {
             const m = erroMsg(e);
             const semChave = /lnx_sem_chave/.test(m);
-            const semResposta = /timeout|tempo|sem resposta|nao conectado|não conectado|offline|503|504/i.test(m);
+            const st = Number((e as any)?.response?.status) || 0;   // 500 = timeout do ack (a mensagem vem escondida)
+            const semResposta = st >= 500 || /timeout|tempo|sem resposta|nao conectado|não conectado|offline/i.test(m);
             if (semChave && !reiniciou) { await reiniciar(); continue; }
             if ((semChave || semResposta) && reiniciou && Date.now() < fim) { await sleep(5_000); continue; }
-            add(`${s.nome}: ${m}`, 'erro');
+            add(`${s.nome}: ${st >= 500 ? 'a central não respondeu (está ligada e online?)' : m}`, 'erro');
             break;
           }
         }
