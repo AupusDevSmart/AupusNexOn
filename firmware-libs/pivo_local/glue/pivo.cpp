@@ -236,7 +236,11 @@ static Config _montarConfig() {
     c.espera_libera_ms = _ligValida() ? PIVO_ESPERA_LIBERA_MS : 0;
     c.perfil = _perfil;
     c.agua_min_ms = (uint32_t)_agua_min * 1000UL;
-    if (_perfil == PERFIL_SUPREMO) c.espera_libera_ms = PIVO_SUP_ESPERA_SEG_MS;
+    // Supremo: prazo da seguranca + retorno do sentido = confirma_giro da config (minimo 15 s).
+    if (_perfil == PERFIL_SUPREMO) {
+        uint32_t cg = _tp[1] * 1000UL;
+        c.espera_libera_ms = cg > PIVO_SUP_ESPERA_SEG_MS ? cg : PIVO_SUP_ESPERA_SEG_MS;
+    }
     c.tem_valvula   = _bo[BO_VALVULA] != 0;
     c.tem_canhao    = _bo[BO_CANHAO] != 0;
     c.tem_pressao   = _bi[BI_PRESSAO] != 0;
