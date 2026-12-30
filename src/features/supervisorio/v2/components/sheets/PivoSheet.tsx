@@ -52,7 +52,7 @@ interface Situacao {
   sentido: 'direita' | 'esquerda' | null; percentual: number | null; com_agua: boolean | null;
   origem: 'nexon' | 'painel' | null; chave: 'local' | 'remoto' | null; bomba_ligada: boolean | null;
   lido_em: string | null;
-  botao: { acao: 'ligar' | 'desligar_modificar' | 'cancelar_agendamento'; rotulo: string; ativo: boolean; aviso: string | null };
+  botao: { acao: 'ligar' | 'desligar_modificar' | 'cancelar_agendamento' | 'desligar_bomba'; rotulo: string; ativo: boolean; aviso: string | null };
 }
 interface Passo { t: string; etapa: string; msg: string; ok: boolean | null }
 /** Onde está um sinal da bomba/válvula: "TON4v2 · 46:A8" + "BO5" (Topologia IoT). */
@@ -762,6 +762,8 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
   // NEXON-257: rótulo, trava e motivo vêm prontos do servidor; em Local a tela não comanda nada.
   const botao = sit?.botao ?? null;
   const desligaAgenda = botao?.acao === 'cancelar_agendamento';
+  // Pivô parado com a bomba ligada (30/12/2026): o botão principal desliga a bomba direto.
+  const desligaBomba = botao?.acao === 'desligar_bomba';
   const cmdOff = busy || !botao?.ativo;
   const cmdLabel = consultando ? 'Atualizando status do pivô…' : busy ? 'Executando…' : botao?.rotulo ?? 'Sem leitura do pivô';
   const cmdStyle: CSSProperties = {
@@ -826,7 +828,7 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
   /** Pedido de mudança com o pivô ligado (diálogo, painel ou atalhos) → alerta certo. */
   const pedirModificar = (e: EnvioIrrigacao) => { setEnvio(e); setConfirmKind(ajusteAoVivo(e) ? 'live' : 'restart'); setConfirmOpen(true); };
 
-  const confirmQ = confirmKind === 'stop' ? (desligaAgenda ? 'Cancelar o início agendado?' : `Desligar ${titulo}?`)
+  const confirmQ = confirmKind === 'stop' ? (desligaAgenda ? 'Cancelar o início agendado?' : desligaBomba ? `Desligar a bomba de ${titulo}?` : `Desligar ${titulo}?`)
     : confirmKind === 'live' && envio ? (ehParado(envio.config) ? `Deixar ${titulo} parado?` : ajusteAoVivo(envio)?.perc ? `Mudar o percentímetro para ${fmtPct(envio.config.percentual)}%?` : envio.config.canhao ? 'Mudar o canhão final?' : 'Desligar o canhão final?')
       : confirmKind === 'restart' ? `Reiniciar ${titulo} com as novas opções?`
         : envio?.inicio ? `Agendar o início de ${titulo}?` : envio && ehParado(envio.config) ? `Ligar ${titulo} parado?` : `Ligar ${titulo}?`;
@@ -835,7 +837,7 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
   const vaiParado = !!envio && ehParado(envio.config);
   const partida = !b ? '' : vaiParado ? ' A bomba liga e o pivô fica parado, irrigando no lugar.' : ' A bomba liga e o pivô gira após a pressurização.';
   const confirmNote = confirmKind === 'stop'
-    ? desligaAgenda ? `${agendadaTxt}. O pivô não vai ligar sozinho.` : `O pivô para na posição atual (${angTxt})${b ? ' e a bomba desliga' : ''}.`
+    ? desligaAgenda ? `${agendadaTxt}. O pivô não vai ligar sozinho.` : desligaBomba ? 'O pivô já está parado; a bomba desliga.' : `O pivô para na posição atual (${angTxt})${b ? ' e a bomba desliga' : ''}.`
     : confirmKind === 'live' && envio && !ajusteAoVivo(envio)?.perc && ajusteAoVivo(envio)?.canhao
       ? `${envio.config.canhao ? `Canhão ligado · ${textoZonas(complementoFaixas(envio.config.faixasCanhao ?? []))}` : 'O canhão desliga'}. Vale na hora, sem desligar o pivô.`
     : confirmKind === 'live' && envio
@@ -939,7 +941,7 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
               )}
               {perfil.comandar && (
               <button type="button" disabled={cmdOff} aria-busy={consultando || busy} style={cmdStyle}
-                onClick={() => (desligaAgenda ? pedirDesligar() : abrirIrr('simples'))}>
+                onClick={() => (desligaAgenda || desligaBomba ? pedirDesligar() : abrirIrr('simples'))}>
                 {(consultando || busy) && <span aria-hidden style={{ width: 16, height: 16, borderRadius: '50%', border: '2px solid currentColor', borderTopColor: 'transparent', animation: 'nxGira .8s linear infinite' }} />}
                 {cmdLabel}
               </button>
