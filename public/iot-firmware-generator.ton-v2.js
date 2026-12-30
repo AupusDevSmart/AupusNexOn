@@ -2106,11 +2106,11 @@ static void _publish_tcp_inv_${idx}(tcp_publish_fn publish) {
 #define LNX_TON_PADRAO      ${spec.lnx_ton || 0}     // endereco do diagrama (a NVS manda)
 `;
                 // Configuracao do pivo (Configuracao do pivo no NexON) embutida: o binario nao tem mensagem
-                // de configuracao. A TON aplica so' com a memoria vazia (29/12/2026).
+                // de configuracao. A TON aplica com a memoria vazia ou quando a gravacao traz config diferente (30/12/2026).
                 const _pcfg = spec.lnx === 'sl' && spec.pivo && spec.has_relays && this._pivoCfgPorTon
                     ? String(this._pivoCfgPorTon[spec.equipamentoId] || '').trim() : '';
                 if (/^[0-9]{6} [0-9]{6} [01]{6}( [0-9]{1,7}){10,13}$/.test(_pcfg)) {
-                    h += `#define PIVO_CFG_PADRAO     "${_pcfg}"     // pivo cfg (so' com a memoria vazia)\n`;
+                    h += `#define PIVO_CFG_PADRAO     "${_pcfg}"     // pivo cfg (aplica se mudou desde a ultima gravacao)\n`;
                 }
             }
         }

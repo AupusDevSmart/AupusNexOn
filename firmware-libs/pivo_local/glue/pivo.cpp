@@ -280,8 +280,10 @@ void pivo_init() {
     bool estava = false;
     bool temPlano = false;
     bool temCfg = false;   // ja' recebeu configuracao alguma vez (pivo cfg/io/tempos/enc)
+    uint16_t cpSalvo = 0;  // CRC da configuracao EMBUTIDA ja' aplicada ("cp"); 0 = nenhuma
     if (pr.begin("pivo", true)) {
         temCfg = pr.isKey("tp2") || pr.isKey("ck");
+        cpSalvo = pr.getUShort("cp", 0);
         if (pr.getBytesLength("pl") == sizeof(Plano)) { pr.getBytes("pl", &_plano_salvo, sizeof(Plano)); temPlano = true; }
         _gp_salvo = pr.getFloat("gp", 0);
         _ms_salvo = pr.getUInt("ms", 0);
@@ -347,12 +349,18 @@ void pivo_init() {
     }
 #ifdef PIVO_CFG_PADRAO
     // Configuracao do pivo EMBUTIDA na gravacao (29/12/2026): o gerador copia a Configuracao do pivo no
-    // NexON. Vale so' com a memoria vazia (TON recem-gravada); um "pivo cfg" depois continua mandando.
-    // Necessario no LoRa binario, que nao tem mensagem de configuracao.
-    if (!temCfg) {
-        char r[48];
-        int ok = pivo_cmd(String("pivo cfg ") + PIVO_CFG_PADRAO, r, sizeof(r));
-        Serial.printf("[PIVO] init: configuracao da gravacao %s: %s\n", ok == 1 ? "aplicada" : "RECUSADA", r);
+    // NexON. Necessario no LoRa binario, que nao tem mensagem de configuracao.
+    // 30/12/2026: vale com a memoria vazia E sempre que a gravacao trouxer uma configuracao DIFERENTE da
+    // ultima embutida aplicada (CRC em "cp") — regravar a TON com o cadastro novo ja' basta, sem Serial.
+    // Mesma gravacao reiniciando nao reaplica: um "pivo cfg/io" posterior continua valendo.
+    {
+        const uint16_t cpNovo = _crc16(PIVO_CFG_PADRAO);
+        if (!temCfg || cpSalvo != cpNovo) {
+            char r[48];
+            int ok = pivo_cmd(String("pivo cfg ") + PIVO_CFG_PADRAO, r, sizeof(r));
+            Serial.printf("[PIVO] init: configuracao da gravacao %s: %s\n", ok == 1 ? "aplicada" : "RECUSADA", r);
+            if (ok == 1) { Preferences pw; if (pw.begin("pivo", false)) { pw.putUShort("cp", cpNovo); pw.end(); } }
+        }
     }
 #endif
     Serial.printf("[PIVO] init: BO ligado=%u perfil=%s\n", _bo_lig, _perfil == PERFIL_SUPREMO ? "fockink_supremo" : "padrao");
