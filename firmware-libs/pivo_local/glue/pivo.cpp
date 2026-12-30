@@ -771,8 +771,11 @@ static int _cmdLigar(char* args, char* msg, size_t sz) {
         if (n < 0) return _erro(msg, sz, "pivo_faixa_invalida");
         p.n_faixas = (uint8_t)n;
     }
-    // I/O minimo para o plano
-    if ((p.dir == 'D' && !_bo[BO_DIR]) || (p.dir == 'E' && !_bo[BO_ESQ]) || !_bo[BO_PERC] || (p.com_agua && !_bo[BO_BOMBA] && !_rbAtiva()))
+    // I/O minimo para o plano. Com agua: bomba propria, bomba remota (JSON) ou so' a valvula — 30/12/2026,
+    // LoRa binario: a bomba fica em OUTRA TON e quem a liga e' o NexON (pela TM) antes da ordem; esta TON
+    // abre a valvula e espera a pressao normalmente.
+    if ((p.dir == 'D' && !_bo[BO_DIR]) || (p.dir == 'E' && !_bo[BO_ESQ]) || !_bo[BO_PERC] ||
+        (p.com_agua && !_bo[BO_BOMBA] && !_bo[BO_VALVULA] && !_rbAtiva()))
         return _erro(msg, sz, "pivo_io_incompleto");
     if (_perfil == PERFIL_SUPREMO && !_ligValida()) return _erro(msg, sz, "pivo_io_incompleto");   // supremo sem K5
     if ((p.parada == POR_GRAUS || p.temFaixa()) && !_enc_res) return _erro(msg, sz, "pivo_sem_encoder");
