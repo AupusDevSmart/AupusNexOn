@@ -949,12 +949,6 @@ export function PivoSheet({ equipamentoId, nome, onClose }: { equipamentoId: str
               {perfil.comandar && !busy && botao?.aviso && (
               <span style={{ fontSize: 13, color: NX.mudo, textAlign: 'center' }}>{botao.aviso}</span>
               )}
-              {perfil.comandar && !cmdOff && botao.acao === 'ligar' && (
-              <button type="button" onClick={() => abrirIrr('simples')}
-                style={{ alignSelf: 'center', minHeight: 36, padding: '0 10px', fontSize: 14, fontWeight: 700, color: NX.acao }}>
-                Irrigação avançada ›
-              </button>
-              )}
               {/* Com início agendado o botão principal só cancela: o Planejamento segue acessível
                   (trocar o agendamento, ver a Agenda). */}
               {perfil.comandar && desligaAgenda && (

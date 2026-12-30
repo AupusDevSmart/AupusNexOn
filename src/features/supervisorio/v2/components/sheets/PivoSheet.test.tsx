@@ -86,10 +86,10 @@ describe('ficha do pivô: estado e botão vêm do servidor (NEXON-257)', () => {
     expect(await screen.findByText('Desligar')).toBeTruthy();
   });
 
-  it('parado: Ligar com o link Irrigação avançada', async () => {
+  it('parado: só o Ligar (sem o link Irrigação avançada, que abria a mesma tela)', async () => {
     abrir(parado);
     expect((await botao('Ligar')).disabled).toBe(false);
-    expect(screen.getByText('Irrigação avançada ›')).toBeTruthy();
+    expect(screen.queryByText(/Irrigação avançada/)).toBeNull();
     expect(screen.getByText(/Parado · Pronto para ligar/)).toBeTruthy();
   });
 
